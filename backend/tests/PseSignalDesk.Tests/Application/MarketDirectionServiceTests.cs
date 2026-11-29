@@ -161,6 +161,41 @@ public sealed class MarketDirectionServiceTests
         })
     };
 
+    [Fact]
+    public void Evaluate_restores_trend_pillar_from_proxy_ratios_without_printing_zero_psei()
+    {
+        var snapshot = new DailyMarketSnapshot
+        {
+            TradeDate = new DateOnly(2026, 11, 27),
+            PseiClose = 0m,
+            PseiSma50 = 0m,
+            PseiSma200 = 0m,
+            IndexVsSma50Pct = 2.4m,
+            IndexVsSma200Pct = 6.1m,
+            IndexSma50VsSma200Pct = 3.6m,
+            BreadthAboveSma50Pct = 68m,
+            BreadthAboveSma200Pct = 64m,
+            Stage2Count = 18,
+            EvaluatedStockCount = 30,
+            MarketRegime = MarketRegime.BULLISH,
+            NetForeignFlowPhp = 350_000_000m,
+            UsdPhp = 57.5m,
+            Us10YClosePct = 4.1m,
+            PseiRealizedVol20dPct = 15m,
+            SectorRotationJson = MarketDataMapper.SerializeSectorRotation(new[]
+            {
+                new SectorRotationDto("Banks", 4, 2.5m, 80m, 75m, 1.8m, 72m, SectorQuadrant.Leading)
+            })
+        };
+
+        var forecast = MarketDirectionService.Evaluate(snapshot);
+
+        Assert.Equal("UPTREND", forecast.Direction);
+        Assert.Equal("HIGH", forecast.Confidence);
+        Assert.True(forecast.BullishScore > 60, $"Expected bullish proxy trend score > 60, got {forecast.BullishScore}");
+        Assert.DoesNotContain(forecast.Reasons, reason => reason.Contains("0.00", StringComparison.Ordinal));
+    }
+
     private static SignalRun BuildRun(params EdgeVerdict[] verdicts)
     {
         var run = new SignalRun

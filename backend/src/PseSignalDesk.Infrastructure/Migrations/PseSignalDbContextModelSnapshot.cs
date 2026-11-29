@@ -47,6 +47,15 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.Property<string>("ForeignFlowSource")
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal?>("IndexSma50VsSma200Pct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("IndexVsSma200Pct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("IndexVsSma50Pct")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("MarketRegime")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -658,6 +667,10 @@ namespace PseSignalDesk.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("BarrierStatsJson")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
                     b.Property<decimal?>("Beta252d")
                         .HasColumnType("TEXT");
 
@@ -800,8 +813,21 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.Property<decimal>("BaselineLogLoss")
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal?>("ConditionalAvgLossR")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("ConditionalAvgWinR")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("EmbargoBars")
                         .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("ExpectedCalibrationError")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExpectedRWeightsJson")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("FeatureStatsJson")
                         .IsRequired()
@@ -829,6 +855,9 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.Property<decimal>("OptimalKellyFractionMultiplier")
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal?>("PolicyExpectancyR")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateOnly>("TrainEndDate")
                         .HasColumnType("TEXT");
 
@@ -852,6 +881,11 @@ namespace PseSignalDesk.Infrastructure.Migrations
 
                     b.Property<decimal>("ValidationExpectancyR")
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("ValidationFoldCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
 
                     b.Property<decimal>("ValidationProfitFactor")
                         .HasColumnType("TEXT");

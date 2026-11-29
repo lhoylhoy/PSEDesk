@@ -1,8 +1,138 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-11-28 (the `train-all` refit + observable-coverage floor — backend **578 + 1 skipped**, frontend **90**)
-**Last feature pass:** 2026-11-28 (`MoneyManagerTrainingService.MinimumFeatureObservations`, four books refit to 14 weights)
-**Current task:** Pillars 1A and 2A are implemented, verified and now **refit** (uncommitted per repo convention). Open: split adjustment (still blocked on the corporate-action outcome rule), the ±12pp tilt widening (**decided against** on the 2026-11-28 numbers), Pillar 3 (runners / total-return ledger, blocked on label-ledger parity) and Pillar 4 (verification sweep).
+**Last updated:** 2026-11-29 (forecast accuracy, calibration & parity upgrade across backend + DTO types: backend **587 + 1 skipped**, frontend **93** tests + `tsc`/`vite build` clean)
+**Last feature pass:** 2026-11-29 (EF Core migration `20261128133534_AddForecastAccuracyAndProxyTrend`, proxy trend pillar, 18-feature model + collinear pruning + 3-fold expanding purged CV + Ridge expected-R head, barrier-label/outcome/backtest parity, server-edge LLM alignment)
+**Current task:** Completed forecast accuracy & pipeline parity sweep (uncommitted per repo convention). Open/future: Split quarantine / corporate-action adjustment (`Pillar 1B`) when ready.
+
+## Session note (2026-11-29) — Forecast accuracy, calibration, and ledger/backtest/LLM parity
+
+Completed the multi-phase accuracy overhaul across the regime scorer, empirical barrier priors, logistic + expected-R money manager, backtest/outcome parity, and prompt/ranking pipeline:
+
+1. **Proxy index trend pillar (eliminated permanent 0/20 bias when PSEi OHLCV is unavailable):**
+   - Added `IndexVsSma50Pct`, `IndexVsSma200Pct`, `IndexSma50VsSma200Pct` on `DailyMarketSnapshot` and `MarketDataBatch`.
+   - `PseMarketDataProvider.ComputeIndexRegime` now computes scale-free trend ratios from the heavyweight liquid proxy without writing synthetic PSEi index levels (`PseiSma50`/`PseiSma200` remain `0`), and `MarketDirectionService.ScoreIndexTrend` falls back to those ratios cleanly.
+   - Added EF Core migration `20261128133534_AddForecastAccuracyAndProxyTrend`.
+2. **Horizon-aware empirical barriers, calibrated priors, and cached snapshot restoration:**
+   - Replaced the fixed `0.42m` prior in `ProbabilisticEdgeService` with `NeutralPriorWinRateFor(SignalHorizon)`, tightened barrier labeling (`Sma200 > 0`, `AtrPct >= 1%`, effective slippage-inclusive fee rate, `+1R` break-even ratchet and `+1.5R` `EMA20` trail), added single-pass O(n) `ComputeHorizonBarrierStatistics`, and persisted `StockDailyMetric.BarrierStatsJson` so cached same-day runs restore barrier payoff distributions.
+   - Bounded cumulative structural tilts to `[-0.14m, +0.10m]`, separated payoff pricing (`BarrierStatistics` or model `ConditionalAvgWinR`/`ConditionalAvgLossR` fallback), and blended logistic EV with the Ridge `ExpectedR` head (when promoted).
+3. **18-feature money manager, collinear pruning, unweighted probability calibration, and 3-fold expanding purged CV:**
+   - Extended `TrainedModelFeatures` from 14 to 18 (`dist_from_sma150_pct`, `market_breadth_above_sma50_pct`, `index_realized_vol_20d_pct`, `sector_composite_score`) fed by a causal `BuildCausalDailyContext` series in `MoneyManagerTrainingService`.
+   - Auto-pruned near-constant, minority-class `< 25`, and `|r| >= 0.95` collinear features (`above_sma_150` drops cleanly to weight `0`), removed `|RealizedR|` distortion from logistic sample weights (keeping `1/sqrt(cluster)`), separated full `Intercept` calibration from `±6pp` `FeatureLogOdds` tilt in `LearnedEdgeModel.ResidualTilt`, added `LogisticModelTrainer.FitRidge` for winsorized expected-R prediction, and switched fits `>= 240` trials to 3 expanding chronological purged CV folds with ECE (`ExpectedCalibrationError`) and `PolicyExpectancyR`.
+4. **Outcome grading, backtest parity, and server-edge LLM alignment:**
+   - `SignalOutcomeService.ResolveItem` now executes the `+1R` break-even ratchet and `+1.5R` `EMA20` trail.
+   - `BacktestService` retains entries in the final `ForwardWindowBars` sessions (excluded from walk-forward training until resolved), ranks daily candidates by `HorizonScore`, and upgrades `WalkForwardEdge.Refit` to purged 75/25 OOS validation with collinear pruning and conditional payoff EV.
+   - `SignalPipelineService` computes server edge pre-prompt (`ServerWinProbability`, `ServerExpectedValueR`, `ServerEdgeVerdict`) surfaced by `OllamaPromptBuilder`, and stably orders `BuildRun` picks by `EdgeVerdict` tier (`TRADE` -> `SMALL_SIZE` -> `WATCH_ONLY`) while keeping LLM relative order inside each tier.
+
+| Verification check | Outcome |
+| --- | --- |
+| `dotnet build PseSignalDesk.slnx` | Clean (`0` warnings, `0` errors) |
+| `dotnet test` (goldens updated via `PSEDESK_UPDATE_GOLDEN=1`) | `587` passed, `1` skipped (`Benchmark_reports_elapsed_time_and_allocations`), `0` failed |
+| `frontend` (`tsc --noEmit && npm test && npm run build`) | `0` errors, `93/93` passed, `vite build` clean |
+| `POST /api/signals/train-all` + `backtest` on temp copy `/tmp/pse_signals_verify.db` | Migration succeeded; `DAY`/`WEEK`/`MONTH` held-out Brier improved (`0.2099`/`0.2335`/`0.2319` vs pre-change `0.2235`/`0.2352`/`0.2415`); `MONTH` `PolicyExpectancyR +0.5804R`; `YEAR` 3-fold CV exposed historical instability (`PRIOR_FALLBACK`); `above_sma_150` weight = `0` on all 4 horizons; operator DB untouched |
+
+## Session note (2026-11-28) — the palette is automatic now (the light/dark switch is gone)
+
+The header's `Light | Dark` segmented switch was removed at the operator's request: the terminal now picks its
+palette from **the reader's local clock** — light from **06:00 until 18:00**, dark from 18:00 until 06:00 — with
+no toggle, no stored preference and no `prefers-color-scheme` fallback.
+
+**What changed** (5 TypeScript source files, `index.html` and 1 new test file)
+
+1. `frontend/src/lib/theme.ts` — the policy is now pure and testable: `themeForTime(now)` returns `light` on
+   `[LIGHT_START_HOUR, LIGHT_END_HOUR)` and `dark` otherwise, `millisecondsUntilThemeChange(now)` returns the
+   distance to the next 06:00/18:00 boundary, and `useAutomaticTheme()` paints `data-theme` (plus the
+   `theme-color` meta), re-arms a `setTimeout` to that boundary with 1 s of slack and re-syncs on
+   `visibilitychange` because a background tab throttles timers. `THEME_STORAGE_KEY`, `readStoredTheme`,
+   `storeTheme`, `preferredTheme`, `isThemeMode` and the old `useTheme` tuple are deleted.
+2. `frontend/index.html` — the dependency-free pre-paint script computes the same 06/18 boundary from
+   `new Date().getHours()` so the first frame is already correct, and deletes the retired `psedesk.theme` key.
+   The two boundaries are deliberately duplicated there; both copies must change together.
+3. `frontend/src/components/TerminalHeader.tsx` — `ThemeSwitch`, the ☀/☾ glyph option and the `theme` /
+   `onThemeChange` props are removed from the desktop row and the phone "Desk controls" sheet; the sheet copy
+   no longer promises a theme control.
+4. `frontend/src/App.tsx` — calls `useAutomaticTheme()` for the side effect and no longer threads a theme value;
+   the `toggle-theme` shortcut branch is gone.
+5. `frontend/src/lib/shortcuts.ts` and its test — `L` / `toggle-theme` is retired (the test now pins that `L`
+   resolves to `null`, so a stale binding cannot come back invisibly).
+6. `frontend/src/lib/legalConsent.ts` — the "Your data" card now says the browser keeps only the acceptance flag
+   and the view mode. `CURRENT_LEGAL_VERSION` stays `2026-11-v2`: the notice discloses **less** storage, so no
+   re-prompt is warranted.
+
+| Command / probe | Result |
+| --- | --- |
+| `cd frontend && npm run build` | `tsc --noEmit` clean, `✓ 135 modules transformed`, `✓ built in 208ms` |
+| `cd frontend && npm test` | `ℹ tests 93 · ℹ pass 93 · ℹ fail 0` (90 → 93) |
+| `grep -c 'Light / dark\\|toggle-theme\\|Colour theme' dist/assets/*.js` | all zero — the control's strings are absent from the bundle |
+| headless Chrome, served `dist/`, 21:00 host clock, legal gate seeded | `data-theme="dark"`, `theme-color #05080d`, `[aria-label="Colour theme"]` → none, no ☀/☾ in the header, `psedesk.theme` → `null` (the pre-paint script deleted the seeded stale key) |
+| same page, `Emulation.setTimezoneOverride: America/New_York` (08:00), reloaded | `data-theme="light"`, `theme-color #f3f6fb`, still no switch, stale key still `null` |
+
+**Decision recorded**: time-of-day is read from the browser's local clock, not the exchange clock. The desk is a
+personal PH-research notebook but may be read from any timezone, and "daytime where the reader is" is the
+behaviour the operator asked for; 06:00–18:00 is the single pair of constants (`LIGHT_START_HOUR` /
+`LIGHT_END_HOUR`) that changes it. A stale `psedesk.theme` is deleted rather than ignored so the privacy card
+stays literally true.
+
+## Session note (2026-11-28) — scrollbars rest invisible and appear on hover
+
+The desk drew every bar all the time: `.scroll-x` painted a 6px `--color-line` thumb whether or not the reader
+was near the surface, so each wide Pro table, the ledger, the replay and the horizon rail sat inside a
+permanent grey gutter, and a Windows dialog reserved a full-width bar down its edge. The request was literal —
+show the scroller only while it is hovered.
+
+**What changed** (2 files; CSS plus one class swap)
+
+1. `frontend/src/index.css` — `.scroll-x:not(.no-scrollbar)` and the new `.scroll-y` keep
+   `scrollbar-width: thin` and a **transparent** thumb by default; inside `@media (hover: hover)` the thumb
+   colour flips from `transparent` to `var(--color-line)` on `:hover` and `:focus-visible`. The gutter stays
+   reserved (thin width + transparent thumb; WebKit `::-webkit-scrollbar` stays 6px), so revealing the bar
+   never reflows the columns under it. `:focus-within` was deliberately not used: Radix moves focus into a
+   dialog on open, which would have made every sheet's bar permanently visible. `hover: none` / coarse
+   pointers keep the always-thin bar because a finger cannot hover, and `.no-scrollbar` chip rails stay
+   bar-less (`:not()` still arbitrates the two utilities).
+2. `frontend/src/components/ui/Dialog.tsx` — the sheet's `overflow-y-auto overscroll-contain` became
+   `.scroll-y`, the vertical twin (`overflow-y: auto`, `overscroll-behavior-y: contain`, momentum, 6px bar on
+   the same hover rule). `.dialog-sheet` (motion/layout) is untouched.
+
+| Command / probe | Result |
+| --- | --- |
+| `cd frontend && npm run build` | `tsc --noEmit` clean, `✓ built in 201ms`; CSS `index-DCPZaEnS.css` 62.86 kB |
+| `cd frontend && npm test` | `ℹ tests 90 · ℹ pass 90 · ℹ fail 0` |
+| built-CSS grep | `.scroll-y{…}` and `@media (hover:hover){…scrollbar-color:transparent transparent…}` emitted; `scroll-y` present in the dialog chunk |
+| headless Chrome 900×700 + stdlib CDP (`/tmp/scroll-probe.html`) | `hover: hover` true; thumb at rest `rgba(0, 0, 0, 0)` with `scrollbar-color` transparent; after `Input.dispatchMouseEvent` onto the rail the thumb is `rgb(30, 45, 61)` = `--color-line`; same flip on the `.scroll-y` sheet |
+| `.no-scrollbar` probe | `scrollbar-width: none`, `::-webkit-scrollbar { display: none }` — chip rails still hide their bar |
+| computed layout probe | `.scroll-x` / `.scroll-y` report `scrollbar-width: thin` and a 6px WebKit bar in both states — hover changes colour only |
+
+**Decision recorded**: the reveal is a **colour** change, never a width change, so hovering a 14-column table
+cannot shift it by 6px; and the rule is opt-in (`.scroll-x` / `.scroll-y`), not a global `*::-webkit-scrollbar`,
+so the body's own page scrollbar and the tab rail keep their current behaviour.
+
+## Session note (2026-11-28) — the sizer card's padding token, and a silently dropped utility
+
+The rendered `RiskSizerBar` markup carried `class="… p-3.5.5"` and its odds bar and tiles sat flush against the
+card border inside `TickerDetailDialog`. `p-3.5.5` is not a step on Tailwind's spacing scale, `cn()` is a plain
+joiner that validates nothing, and Tailwind emits no rule for an unknown step — so the token reached the DOM and
+produced zero CSS (it is in the bundle text but there is no `.p-3.5.5` rule in the sheet).
+
+| Command | Result |
+| --- | --- |
+| `cd frontend && npm run build` | `tsc --noEmit` clean, `✓ built in 225ms`; CSS hash unchanged (`index-C24awTrx.css`) — `p-3` was already emitted for other cards |
+| `cd frontend && npm test` | `ℹ tests 90 · ℹ pass 90 · ℹ fail 0` |
+| `grep -rn 'p-3\.5\.5' frontend/src frontend/dist` | no match |
+| css probe (`dist/assets/index-*.css`) | `.p-3{padding:calc(var(--spacing) * 3)}` present; `.text-fg-subtle` emits after `.text-fg`, so the subtle override was already winning |
+
+**What changed** (`frontend/src/components/RiskSizerBar.tsx`, 1 file)
+
+1. Both `<section>` wrappers — the pre-ledger notice and the live card — now use `p-3`, the padding every sibling
+   `rounded-xl border border-line/70 bg-ink-850/60` card uses in `TickerDetailDialog`, `ScorecardDialog` and
+   `PortfolioDialog`.
+2. The `Risk-sized` tile passes `tone={shares > 0 ? undefined : 'text-fg-subtle'}` instead of `'text-fg'`, so the
+   rendered class list no longer repeats `text-fg text-fg` (`SizerTile`'s base class already sets it).
+
+**Decision recorded**
+
+- **A malformed utility fails silently; there is no guard.** `cn()` joins strings, so an unknown class costs a
+  missing style, never a build error. The visual regression is the only detector today — a class-token check
+  would be new tooling, so it was not added for a one-character typo.
 
 ## Session note (2026-11-28) — the refit, and a dividend column that cannot learn yet
 
@@ -780,7 +910,8 @@ here — see `techContext.md`), so the two extremes are reasoned from the emitte
 **What it built.** Three new stops in `@theme` (`xs` 30rem, `3xl` 120rem, `4xl` 160rem); `.shell` as the
 single `clamp()` gutter (replacing `px-3 py-4 sm:px-5 sm:py-6`) plus `env(safe-area-inset-left/right)` on
 `body`; `.text-fluid-hero` / `.text-fluid-metric` for the two sizes that were wrong at both ends; `.scroll-x`
-(momentum, `overscroll-behavior-x: contain`, 6px bar, `:not(.no-scrollbar)` so the two utilities cannot fight
+(momentum, `overscroll-behavior-x: contain`, a reserved 6px bar that now rests transparent until hover,
+`:not(.no-scrollbar)` so the two utilities cannot fight
 over `scrollbar-width`); `.tap` (44px floor, `pointer: coarse` only) on `Button`'s base and the compact row
 actions; `@container` roots on `DialogContent`, the advice card and `DropPanel`, with the inner grids moved
 from viewport prefixes to `@sm:`/`@md:`/`@lg:`/`@xl:`/`@4xl:`/`@5xl:`/`@7xl:`; `dvh` sheet heights, the
@@ -1017,7 +1148,7 @@ A single-operator research desk for the Philippine Stock Exchange, with all four
 - **Sizing.** `OrderTicketCalculator` builds one ticket per pick from a `BookSizingSnapshot` (risk budget, free cash, heat, sector room, 2% of 20-day turnover, governor multipliers, the live-drift throttle, slippage/ADV participation, execution guidance), settles the fees including the PHP 20 commission floor, and routes a same-ticker order into a legal pyramid add.
 - **Grading and replay.** The forward-outcome ledger grades only plans the tape actually filled; `BacktestService` replays the same rules causally (point-in-time filings, median liquidity, fees dated to each trade, gap-open stop fills) into a multi-slot, benchmarked equity curve with a rolling walk-forward refit.
 - **Paper book.** A cash ledger with raise-stop, close, trim and pyramid merge, plus expectancy / profit factor / payoff telemetry, drawdown posture and alerts.
-- **Terminal.** **Simple** (a compact call bar, then one row per trade signal; the row opens the ticker's detail sheet) and **Pro** (dense table and tiles) read one payload; persisted light/dark, bottom-sheet dialogs, card fallbacks from 320px up, a zero-dependency SWR cache with intent preloaders, and a first-run legal gate.
+- **Terminal.** **Simple** (a compact call bar, then one row per trade signal; the row opens the ticker's detail sheet) and **Pro** (dense table and tiles) read one payload; an automatic day/night palette (light 06:00–18:00, dark overnight, no switch), bottom-sheet dialogs, card fallbacks from 320px up, a zero-dependency SWR cache with intent preloaders, and a first-run legal gate.
 - **Knowledge base.** 8 built-in documents / 46 sections in SQLite, BM25 + cosine RRF retrieval with mandatory guardrails and horizon/sector/trap boosts, optional embeddings, and uploads behind a rights attestation.
 
 ## Verified in the Yahoo-delisting pass (2026-11-26)

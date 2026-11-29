@@ -37,7 +37,7 @@ import {
   queryKeys,
   queryStaleTime,
 } from './lib/queryCache';
-import { useTheme } from './lib/theme';
+import { useAutomaticTheme } from './lib/theme';
 import { useViewMode } from './lib/viewMode';
 import type {
   Horizon,
@@ -85,7 +85,8 @@ export default function App() {
   const [legalAccepted, setLegalAccepted] = useState(() => hasAcceptedCurrentLegalVersion());
   // Persisted presentation layer: plain-English advice by default, dense terminal on demand.
   const [viewMode, setViewMode] = useViewMode();
-  const [theme, setTheme] = useTheme();
+  // The palette is not a preference: it follows the reader's local clock (light 06:00–18:00).
+  useAutomaticTheme();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [data, setData] = useState<LatestSignalsResponse | null>(null);
   const [loadState, setLoadState] = useState<LoadState>('loading');
@@ -493,9 +494,6 @@ export default function App() {
         case 'view-pro':
           setViewMode('pro');
           return;
-        case 'toggle-theme':
-          setTheme(theme === 'dark' ? 'light' : 'dark');
-          return;
         case 'guide':
           setGuideOpen(true);
           return;
@@ -508,7 +506,7 @@ export default function App() {
           return;
       }
     },
-    [anyDialogOpen, busy, handleRunNow, setTheme, setViewMode, shortcutsOpen, theme],
+    [anyDialogOpen, busy, handleRunNow, setViewMode, shortcutsOpen],
   );
 
   useEffect(() => {
@@ -589,8 +587,6 @@ export default function App() {
           busy={busy}
           viewMode={viewMode}
           onViewModeChange={setViewMode}
-          theme={theme}
-          onThemeChange={setTheme}
           quotationImport={
             viewMode === 'pro' ? (
               <QuotationReportImportButton

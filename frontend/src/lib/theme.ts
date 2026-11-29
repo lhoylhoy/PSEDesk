@@ -1,15 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /**
- * Colour theme for the terminal. Both themes paint the same components: the palette lives in
- * CSS custom properties on `:root[data-theme=…]`, so no component needs a theme prop and the
- * server payload never changes. Light is the default for a first visit on a light system —
- * a consumer finance reader should not be dropped into a dark trading terminal.
+ * Colour theme for the terminal — automatic, from the reader's own clock.
+ *
+ * Light from 06:00 until 18:00 local time, dark from 18:00 until 06:00: the trading day reads
+ * on the pale palette and a desk opened before the open or after the close reads as a night
+ * terminal. There is no switch and no stored choice; both palettes are CSS custom properties on
+ * `:root[data-theme=…]`, so one attribute repaints the whole app and the server payload never
+ * changes.
+ *
+ * The two boundaries are duplicated in the dependency-free pre-paint script in `index.html`
+ * (it has to run before this module loads) — change both together.
  */
 export type ThemeMode = 'light' | 'dark';
 
-export const THEME_STORAGE_KEY = 'psedesk.theme';
 export const THEME_ATTRIBUTE = 'data-theme';
+
+/** Local hours (0–23): light on `[LIGHT_START_HOUR, LIGHT_END_HOUR)`, dark otherwise. */
+export const LIGHT_START_HOUR = 6;
+export const LIGHT_END_HOUR = 18;
 
 /** Browser chrome colours, matched to `ink-950` in both palettes. */
 const THEME_COLORS: Record<ThemeMode, string> = {
@@ -17,47 +26,25 @@ const THEME_COLORS: Record<ThemeMode, string> = {
   dark: '#05080d',
 };
 
-export function isThemeMode(value: string | null | undefined): value is ThemeMode {
-  return value === 'light' || value === 'dark';
+/** The palette for a moment in the reader's local day. */
+export function themeForTime(now: Date): ThemeMode {
+  const hour = now.getHours();
+  return hour >= LIGHT_START_HOUR && hour < LIGHT_END_HOUR ? 'light' : 'dark';
 }
 
-/** What the operating system asks for; light when the browser cannot say. */
-export function preferredTheme(): ThemeMode {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return 'light';
+/**
+ * Milliseconds until the next 06:00 / 18:00 boundary, so the palette flips on the wall clock
+ * instead of polling. Always positive: a boundary that has just passed belongs to tomorrow.
+ */
+export function millisecondsUntilThemeChange(now: Date): number {
+  const boundaryHour = themeForTime(now) === 'light' ? LIGHT_END_HOUR : LIGHT_START_HOUR;
+  let next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), boundaryHour, 0, 0, 0);
+
+  if (next.getTime() <= now.getTime()) {
+    next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, boundaryHour, 0, 0, 0);
   }
 
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
-/** Stored choice first, then the system preference, then light. */
-export function readStoredTheme(): ThemeMode {
-  if (typeof window === 'undefined') {
-    return 'light';
-  }
-
-  try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (isThemeMode(stored)) {
-      return stored;
-    }
-  } catch {
-    // Blocked storage (private browsing) falls through to the system preference.
-  }
-
-  return preferredTheme();
-}
-
-export function storeTheme(theme: ThemeMode): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-  } catch {
-    // A blocked storage quota must never break the terminal.
-  }
+  return next.getTime() - now.getTime();
 }
 
 /** Paints the palette by flipping one attribute on `<html>`. */
@@ -76,16 +63,46 @@ export function applyTheme(theme: ThemeMode): void {
   }
 }
 
-/** Persisted light/dark switch. */
-export function useTheme(): [ThemeMode, (theme: ThemeMode) => void] {
-  const [theme, setTheme] = useState<ThemeMode>(readStoredTheme);
+/**
+ * Automatic palette. Recomputes on the next boundary (with a second of slack, so a timer that
+ * fires a hair early cannot spin) and catches up when a throttled background tab returns.
+ */
+export function useAutomaticTheme(): ThemeMode {
+  const [theme, setTheme] = useState<ThemeMode>(() => themeForTime(new Date()));
 
   useEffect(() => {
     applyTheme(theme);
-    storeTheme(theme);
   }, [theme]);
 
-  const update = useCallback((next: ThemeMode) => setTheme(next), []);
+  useEffect(() => {
+    let timer: number | undefined;
 
-  return [theme, update];
+    const sync = () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+      const now = new Date();
+      setTheme(themeForTime(now));
+      timer = window.setTimeout(sync, millisecondsUntilThemeChange(now) + 1_000);
+    };
+
+    sync();
+
+    // Background tabs throttle timers, so the palette could be stale on return.
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        sync();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
+
+  return theme;
 }

@@ -15,7 +15,6 @@ import {
   preloadSignalTable,
 } from '../lib/preloaders';
 import { keysForAction } from '../lib/shortcuts';
-import type { ThemeMode } from '../lib/theme';
 import type { ViewMode } from '../lib/viewMode';
 import { Button } from './ui/Button';
 import { DeskLogo } from './DeskLogo';
@@ -56,9 +55,6 @@ interface TerminalHeaderProps {
   /** `simple` (default) shows everyday advice; `pro` restores the dense terminal. */
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
-  /** Light/dark presentation; both themes show exactly the same data. */
-  theme: ThemeMode;
-  onThemeChange: (theme: ThemeMode) => void;
   /** The DQR import control, hoisted so the phone sheet can reach it on Pro. */
   quotationImport?: ReactNode;
 }
@@ -66,8 +62,6 @@ interface TerminalHeaderProps {
 type SegmentOption<T extends string> = {
   value: T;
   label: string;
-  /** Decorative leading glyph (the sun/moon pair). */
-  icon?: string;
   /** Keyboard accelerator documented on the segment, e.g. `S`. */
   shortcut?: string;
   /** Warm-up hook for a heavier mode; never fired on mount. */
@@ -75,9 +69,9 @@ type SegmentOption<T extends string> = {
 };
 
 /**
- * One 40px-tall segmented switch. Both appearance controls are the same control with different
- * options, so height, radius and the Simple-mode type floor live in exactly one place — and a
- * desktop row of segments lines up with the 40px buttons and date picker beside it.
+ * One 40px-tall segmented switch for the detail level, so height, radius and the Simple-mode
+ * type floor live in exactly one place — and a desktop row of segments lines up with the 40px
+ * buttons and date picker beside it.
  */
 function SegmentedControl<T extends string>({
   label,
@@ -120,11 +114,6 @@ function SegmentedControl<T extends string>({
               : 'text-fg-subtle hover:text-fg',
           )}
         >
-          {option.icon ? (
-            <span aria-hidden className="mr-1">
-              {option.icon}
-            </span>
-          ) : null}
           {option.label}
         </button>
       ))}
@@ -143,21 +132,6 @@ function ViewModeSwitch({ value, onChange }: { value: ViewMode; onChange: (mode:
       options={[
         { value: 'simple', label: 'Simple', shortcut: keysForAction('view-simple').join(' ') },
         { value: 'pro', label: 'Pro', shortcut: keysForAction('view-pro').join(' '), preload: preloadSignalTable },
-      ]}
-    />
-  );
-}
-
-/** Sun/moon switch. Both palettes are defined in index.css, so this only flips the attribute. */
-function ThemeSwitch({ value, onChange }: { value: ThemeMode; onChange: (theme: ThemeMode) => void }) {
-  return (
-    <SegmentedControl
-      label="Colour theme"
-      value={value}
-      onChange={onChange}
-      options={[
-        { value: 'light', label: 'Light', icon: '☀' },
-        { value: 'dark', label: 'Dark', icon: '☾' },
       ]}
     />
   );
@@ -323,8 +297,6 @@ export function TerminalHeader({
   busy,
   viewMode,
   onViewModeChange,
-  theme,
-  onThemeChange,
   quotationImport,
 }: TerminalHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -531,7 +503,6 @@ export function TerminalHeader({
         {/* Below lg the ☰ sheet already holds both sheets, so the tab rail keeps the whole row
             instead of being squeezed until the fourth horizon is clipped. */}
         <div className="hidden items-center gap-2 lg:flex">
-          <ThemeSwitch value={theme} onChange={onThemeChange} />
           <ViewModeSwitch value={viewMode} onChange={onViewModeChange} />
           <span className="type-caption hidden whitespace-nowrap text-fg-subtle xl:inline">
             {dates.length} day{dates.length === 1 ? '' : 's'} saved
@@ -546,7 +517,7 @@ export function TerminalHeader({
             <div className="min-w-0">
               <DialogTitle className="type-title text-fg">Desk controls</DialogTitle>
               <DialogDescription className="type-caption mt-1 text-fg-subtle">
-                Trading day, detail level, theme and every sheet — one tap away.
+                Trading day, detail level and every sheet — one tap away.
               </DialogDescription>
             </div>
             <DialogClose asChild>
@@ -564,10 +535,7 @@ export function TerminalHeader({
               {datePicker()}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <ViewModeSwitch value={viewMode} onChange={onViewModeChange} />
-              <ThemeSwitch value={theme} onChange={onThemeChange} />
-            </div>
+            <ViewModeSwitch value={viewMode} onChange={onViewModeChange} />
 
             <div className="grid grid-cols-2 gap-2">
               <Button variant="secondary" onClick={sheetAction(onOpenResearch)} disabled={busy !== null}>

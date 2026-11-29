@@ -106,8 +106,21 @@ public sealed record BarrierStatistics(
 /// </summary>
 public sealed class ProbabilisticEdgeService
 {
-    /// <summary>Neutral prior win rate used to shrink small empirical samples.</summary>
+    /// <summary>Neutral prior win rate used to shrink small empirical samples (legacy WEEK-era default).</summary>
     public const decimal NeutralPriorWinRate = 0.42m;
+
+    /// <summary>
+    /// Horizon-specific empirical prior win rates calibrated on multi-year PSE barrier studies.
+    /// Shorter horizons suffer higher friction/noise and hit targets less frequently than a
+    /// textbook 0.42 coin flip.
+    /// </summary>
+    public static decimal NeutralPriorWinRateFor(SignalHorizon horizon) => horizon switch
+    {
+        SignalHorizon.DAY => 0.34m,
+        SignalHorizon.WEEK => 0.37m,
+        SignalHorizon.MONTH => 0.39m,
+        _ => 0.38m
+    };
 
     /// <summary>Pseudo-observations of the prior, so five lucky trades cannot claim an 80% edge.</summary>
     public const int PriorSampleSize = 12;
@@ -181,48 +194,69 @@ public sealed class ProbabilisticEdgeService
     };
 
     /// <summary>
-    /// All four horizon base rates in <b>one</b> pass. The ATR and 50D series are built once
-    /// (previously every trial rebuilt the prefix and re-ran Wilder smoothing), so pricing the
-    /// DAY, WEEK, MONTH and YEAR books costs one sweep of the ticker's history instead of four
-    /// quadratic ones.
+    /// All four horizon base rates in <b>one</b> pass.
     /// </summary>
     public static IReadOnlyDictionary<SignalHorizon, decimal?> ComputeHorizonBaseRates(IReadOnlyList<OhlcvBar> bars)
     {
+        var statsByHorizon = ComputeHorizonBarrierStatistics(bars);
         var rates = new Dictionary<SignalHorizon, decimal?>(AllHorizons.Count);
+
+        foreach (var horizon in AllHorizons)
+        {
+            var stats = statsByHorizon[horizon];
+            rates[horizon] = stats.Trials == 0 ? null : stats.WinRate;
+        }
+
+        return rates;
+    }
+
+    /// <summary>
+    /// All four horizon barrier payoff distributions in <b>one</b> O(n) indicator pass.
+    /// </summary>
+    public static IReadOnlyDictionary<SignalHorizon, BarrierStatistics> ComputeHorizonBarrierStatistics(
+        IReadOnlyList<OhlcvBar> bars)
+    {
+        var stats = new Dictionary<SignalHorizon, BarrierStatistics>(AllHorizons.Count);
 
         if (bars is null || bars.Count < MinimumHistoryBars)
         {
             foreach (var horizon in AllHorizons)
             {
-                rates[horizon] = null;
+                stats[horizon] = BarrierStatistics.None;
             }
 
-            return rates;
+            return stats;
         }
 
         var series = ComputeSeries(bars);
 
         foreach (var horizon in AllHorizons)
         {
-            rates[horizon] = ComputeBaseRate(bars, series, HorizonProfile.For(horizon));
+            stats[horizon] = ComputeBarrierStatistics(bars, series, HorizonProfile.For(horizon));
         }
 
-        return rates;
+        return stats;
     }
 
-    private sealed record IndicatorSeries(decimal?[] Atr, decimal?[] Sma50);
+    private sealed record IndicatorSeries(decimal?[] Atr, decimal?[] Sma50, decimal?[] Sma200, decimal?[] Ema20);
 
     /// <summary>
-    /// Prefix indicators for the trial sweep. <c>atr[i]</c> and <c>sma50[i]</c> equal what
-    /// <see cref="QuantitativeFilterService.ComputeAtr"/> and
-    /// <see cref="QuantitativeFilterService.ComputeSma"/> return for the history ending at
-    /// bar <c>i</c>, but they are extended incrementally instead of recomputed per trial.
+    /// Prefix indicators for the trial sweep. <c>atr[i]</c>, <c>sma50[i]</c>, <c>sma200[i]</c>
+    /// and <c>ema20[i]</c> equal what <see cref="QuantitativeFilterService"/> returns for the
+    /// history ending at bar <c>i</c>, extended incrementally instead of recomputed per trial.
     /// </summary>
     private static IndicatorSeries ComputeSeries(IReadOnlyList<OhlcvBar> bars)
     {
         var atr = new decimal?[bars.Count];
         var sma50 = new decimal?[bars.Count];
+        var sma200 = new decimal?[bars.Count];
+        var closes = new decimal[bars.Count];
         var trueRange = new decimal[bars.Count];
+
+        for (var index = 0; index < bars.Count; index++)
+        {
+            closes[index] = bars[index].Close;
+        }
 
         for (var index = 1; index < bars.Count; index++)
         {
@@ -276,32 +310,31 @@ public sealed class ProbabilisticEdgeService
             }
         }
 
-        return new IndicatorSeries(atr, sma50);
+        var smaLongPeriod = QuantitativeFilterService.SmaLongPeriod;
+
+        if (bars.Count >= smaLongPeriod)
+        {
+            var running = 0m;
+
+            for (var index = 0; index < smaLongPeriod; index++)
+            {
+                running += bars[index].Close;
+            }
+
+            sma200[smaLongPeriod - 1] = running / smaLongPeriod;
+
+            for (var index = smaLongPeriod; index < bars.Count; index++)
+            {
+                running += bars[index].Close - bars[index - smaLongPeriod].Close;
+                sma200[index] = running / smaLongPeriod;
+            }
+        }
+
+        var ema20 = QuantitativeFilterService.ComputeEmaSeries(closes);
+
+        return new IndicatorSeries(atr, sma50, sma200, ema20);
     }
 
-    private static decimal? ComputeBaseRate(
-        IReadOnlyList<OhlcvBar> bars,
-        IndicatorSeries series,
-        HorizonProfile profile)
-    {
-        var stats = ComputeBarrierStatistics(bars, series, profile);
-
-        return stats.Trials == 0 ? null : stats.WinRate;
-    }
-
-    /// <summary>
-    /// Rolls the horizon's own barriers over the ticker's history and records what each trial
-    /// paid. Three things differ from a naive hit-rate sweep:
-    /// <list type="bullet">
-    /// <item>friction is the statutory round trip <b>as it applied on that trial's date</b>
-    /// (<c>1.190%</c> before CMEPA, <c>0.690%</c> after), so a 2023 trial is not credited with
-    /// 2025's cheaper tax;</item>
-    /// <item>a session that opens through the stop fills at the open, not at the stop, which is
-    /// what the order would really have paid;</item>
-    /// <item>an expired window is recorded with the R it actually delivered instead of being
-    /// scored as a full target hit.</item>
-    /// </list>
-    /// </summary>
     private static BarrierStatistics ComputeBarrierStatistics(
         IReadOnlyList<OhlcvBar> bars,
         IndicatorSeries series,
@@ -310,6 +343,7 @@ public sealed class ProbabilisticEdgeService
         var stopMultiple = profile.AtrStopMultiplier > 0m ? profile.AtrStopMultiplier : StopAtrMultiple;
         var targetMultiple = profile.AtrTargetMultiplier > 0m ? profile.AtrTargetMultiplier : TargetAtrMultiple;
         var barrierWindow = Math.Max(1, profile.ForwardWindowBars);
+        var priorBase = NeutralPriorWinRateFor(profile.Horizon);
 
         var trials = 0;
         var wins = 0;
@@ -328,28 +362,43 @@ public sealed class ProbabilisticEdgeService
             }
 
             var entry = bars[index].Close;
-            if (entry <= 0m || series.Sma50[index] is not decimal average || entry <= average)
+            if (entry <= 0m ||
+                series.Sma50[index] is not decimal average ||
+                entry <= average ||
+                (series.Sma200[index] is decimal longAverage && entry <= longAverage) ||
+                atrValue / entry < 0.01m)
             {
-                // Only trend-aligned entries belong in this ticker's base rate.
+                // Only trend-aligned setups with enough range to survive friction belong in the base rate.
                 continue;
             }
 
-            var stop = entry - (stopMultiple * atrValue);
-            var target = entry + (targetMultiple * atrValue);
-            if (stop <= 0m || !PseBoardLotService.IsTradablePrice(entry))
+            var rawStop = entry - (stopMultiple * atrValue);
+            var rawTarget = entry + (targetMultiple * atrValue);
+            if (rawStop <= 0m || !PseBoardLotService.IsTradablePrice(entry))
             {
                 continue;
             }
 
             var tradeDate = bars[index].Date;
-            var feeRate = PseBoardLotService.RoundTripFeeRateOn(tradeDate);
-            var netRisk = PseBoardLotService.ComputeNetRiskPerShare(entry, stop, feeRate);
+            var avgTurnover20d = ComputeTrailingAvgTurnover(bars, index, 20);
+            var atrPct = atrValue / entry * 100m;
+            var feeRate = avgTurnover20d > 0m
+                ? PseBoardLotService.ComputeEffectiveRoundTripFeeRate(
+                    entry,
+                    MoneyManagerTrainingService.DefaultPositionBudgetPhp,
+                    avgTurnover20d,
+                    atrPct,
+                    tradeDate)
+                : PseBoardLotService.RoundTripFeeRateOn(tradeDate);
+            var netRisk = PseBoardLotService.ComputeNetRiskPerShare(entry, rawStop, feeRate);
             if (netRisk <= 0m)
             {
                 continue;
             }
 
             var (buyRate, sellRate) = PseBoardLotService.SplitRoundTripFee(feeRate, tradeDate);
+            var breakEvenStop = PseBoardLotService.ComputeBreakEvenStopPrice(entry);
+            var stop = rawStop;
             decimal? realizedR = null;
 
             for (var forward = index + 1; forward <= index + barrierWindow; forward++)
@@ -360,16 +409,41 @@ public sealed class ProbabilisticEdgeService
                 // target/stop ambiguity still resolves as a stop (conservative).
                 if (PseBoardLotService.ResolveStopFillPrice(stop, bar.Open, bar.Low) is decimal stopFill)
                 {
-                    stopOuts++;
                     realizedR = RealizedR(entry, stopFill, buyRate, sellRate, netRisk);
+                    if (realizedR > 0m)
+                    {
+                        expiries++;
+                    }
+                    else
+                    {
+                        stopOuts++;
+                    }
                     break;
                 }
 
-                if (bar.High >= target)
+                if (bar.High >= rawTarget)
                 {
                     targetHits++;
-                    realizedR = RealizedR(entry, target, buyRate, sellRate, netRisk);
+                    realizedR = RealizedR(entry, rawTarget, buyRate, sellRate, netRisk);
                     break;
+                }
+
+                if (forward < index + barrierWindow)
+                {
+                    var unrealizedR = RealizedR(entry, bar.Close, buyRate, sellRate, netRisk);
+                    if (unrealizedR >= 1.0m && stop < breakEvenStop && breakEvenStop < rawTarget)
+                    {
+                        stop = breakEvenStop;
+                    }
+
+                    if (unrealizedR >= 1.5m && series.Ema20[forward] is decimal ema && ema > 0m)
+                    {
+                        var trailed = PseBoardLotService.RoundToValidTick(ema);
+                        if (trailed > stop && trailed < rawTarget)
+                        {
+                            stop = trailed;
+                        }
+                    }
                 }
             }
 
@@ -398,7 +472,7 @@ public sealed class ProbabilisticEdgeService
             return BarrierStatistics.None;
         }
 
-        var shrunk = (wins + (NeutralPriorWinRate * PriorSampleSize)) / (trials + PriorSampleSize);
+        var shrunk = (wins + (priorBase * PriorSampleSize)) / (trials + PriorSampleSize);
 
         return new BarrierStatistics(
             trials,
@@ -409,6 +483,24 @@ public sealed class ProbabilisticEdgeService
             decimal.Round(shrunk, 4, MidpointRounding.AwayFromZero),
             wins == 0 ? 0m : decimal.Round(winSum / wins, 4, MidpointRounding.AwayFromZero),
             losses == 0 ? 0m : decimal.Round(lossSum / losses, 4, MidpointRounding.AwayFromZero));
+    }
+
+    private static decimal ComputeTrailingAvgTurnover(IReadOnlyList<OhlcvBar> bars, int endIndex, int window)
+    {
+        var start = Math.Max(0, endIndex - window + 1);
+        var count = endIndex - start + 1;
+        if (count <= 0)
+        {
+            return 0m;
+        }
+
+        var sum = 0m;
+        for (var i = start; i <= endIndex; i++)
+        {
+            sum += bars[i].Close * bars[i].Volume;
+        }
+
+        return sum / count;
     }
 
     /// <summary>Net R of one simulated exit, using each leg's own date-correct rate.</summary>
@@ -472,32 +564,48 @@ public sealed class ProbabilisticEdgeService
         // far less often than a tight one. This is what makes an unreachable target
         // lower P(win) instead of inflating the gross ratio.
         var geometry = netRisk / (netReward + netRisk);
-        var empirical = request.EmpiricalWinRate ?? NeutralPriorWinRate;
+        var priorBase = NeutralPriorWinRateFor(request.Profile.Horizon);
+        var empirical = request.EmpiricalWinRate ?? priorBase;
         var probability = (empirical + geometry) / 2m;
+        var structuralTilt = 0m;
 
-        probability += request.WeinsteinStage switch
+        structuralTilt += request.WeinsteinStage switch
         {
-            "STAGE_2" => 0.02m,
-            "STAGE_4" => -0.03m,
+            "STAGE_2" => 0.015m,
+            "STAGE_4" => -0.035m,
             _ => 0m
         };
 
         if (request.RelativeStrength63d is decimal relativeStrength)
         {
-            probability += relativeStrength switch
+            if (request.Profile.Horizon is SignalHorizon.DAY or SignalHorizon.WEEK)
             {
-                >= 2m => 0.03m,
-                > 0m => 0.015m,
-                <= -2m => -0.03m,
-                _ => -0.01m
-            };
+                // On short horizons, chasing names already +15pp ahead of the index gives back gains.
+                structuralTilt += relativeStrength switch
+                {
+                    >= 15m => -0.015m,
+                    > 0m => 0.01m,
+                    <= -2m => -0.02m,
+                    _ => 0m
+                };
+            }
+            else
+            {
+                structuralTilt += relativeStrength switch
+                {
+                    >= 2m => 0.02m,
+                    > 0m => 0.01m,
+                    <= -2m => -0.025m,
+                    _ => -0.01m
+                };
+            }
         }
 
         if (request.VolatilityContractionRatio is decimal contraction)
         {
-            probability += contraction switch
+            structuralTilt += contraction switch
             {
-                < 0.85m => 0.015m,
+                < 0.85m => 0.01m,
                 > 1.15m => -0.015m,
                 _ => 0m
             };
@@ -505,7 +613,7 @@ public sealed class ProbabilisticEdgeService
 
         if (request.BreadthAboveSma50Pct is decimal breadth)
         {
-            probability += breadth switch
+            structuralTilt += breadth switch
             {
                 >= 60m => 0.01m,
                 <= 35m => -0.02m,
@@ -513,22 +621,27 @@ public sealed class ProbabilisticEdgeService
             };
         }
 
-        probability += request.MarketRegime switch
+        structuralTilt += request.MarketRegime switch
         {
             MarketRegime.BULLISH => 0.01m,
-            MarketRegime.BEARISH => -0.04m,
+            MarketRegime.BEARISH => -0.05m,
             _ => 0m
         };
 
         // Fee-drag reality check: when the round trip is at least half the session's ATR, a
-        // short-horizon stop has to survive noise that costs more than the move can pay. A
-        // chopped 1%-range tape is not a DAY/WEEK edge no matter how clean the chart.
-        if (request.AtrPct is decimal atrPct &&
-            atrPct > 0m &&
-            request.Profile.Horizon is SignalHorizon.DAY or SignalHorizon.WEEK &&
-            (feeRate * 100m) >= atrPct * 0.5m)
+        // short-horizon stop has to survive noise that costs more than the move can pay. Conversely,
+        // names with healthy daily range (2.2%-5.5% ATR) clear round-trip friction more reliably.
+        if (request.AtrPct is decimal atrPct && atrPct > 0m)
         {
-            probability -= 0.025m;
+            if (request.Profile.Horizon is SignalHorizon.DAY or SignalHorizon.WEEK &&
+                (feeRate * 100m) >= atrPct * 0.5m)
+            {
+                structuralTilt -= 0.025m;
+            }
+            else if (atrPct >= 2.2m && atrPct <= 5.5m)
+            {
+                structuralTilt += 0.01m;
+            }
         }
 
         // Income tilt: a MONTH/YEAR position in a Stage 1/2 base that pays at least 4% cash
@@ -538,12 +651,12 @@ public sealed class ProbabilisticEdgeService
             request.Profile.Horizon is SignalHorizon.MONTH or SignalHorizon.YEAR &&
             request.WeinsteinStage is "STAGE_2" or "STAGE_1")
         {
-            probability += 0.015m;
+            structuralTilt += 0.015m;
         }
 
         // Sector rotation: money flowing into the name's own cluster is a tailwind that a
         // single-stock chart cannot show. Lagging sectors cost more than a weak one.
-        probability += request.SectorQuadrant switch
+        structuralTilt += request.SectorQuadrant switch
         {
             SectorQuadrant.Leading => 0.02m,
             SectorQuadrant.Improving => 0.01m,
@@ -556,7 +669,7 @@ public sealed class ProbabilisticEdgeService
         // public read on what a net-foreign-flow column would have shown.
         if (request.UpDownVolumeRatio20d is decimal upDownVolume)
         {
-            probability += upDownVolume switch
+            structuralTilt += upDownVolume switch
             {
                 >= 1.25m => 0.015m,
                 < 0.70m => -0.015m,
@@ -568,16 +681,13 @@ public sealed class ProbabilisticEdgeService
         // probability on top of the modelled fees, so it is charged instead of absorbed.
         if (request.TickSpreadPct is decimal tickSpreadPct && tickSpreadPct >= 0.50m)
         {
-            probability -= 0.01m;
+            structuralTilt -= 0.01m;
         }
 
-        // Confirmed foreign demand from the official PSE Daily Quotation Report. The ratio is
-        // net foreign flow over 20-day turnover, so the tilt survives differences in name size.
-        // A confirmed distribution print costs more than an equivalent accumulation print
-        // pays, because a foreign seller can keep selling into strength.
+        // Confirmed foreign demand from the official PSE Daily Quotation Report.
         if (request.NetForeignTurnoverRatio is decimal foreignRatio)
         {
-            probability += foreignRatio switch
+            structuralTilt += foreignRatio switch
             {
                 >= QuantitativeFilterService.ForeignFlowStrongRatio => 0.02m,
                 > 0m => 0.005m,
@@ -587,9 +697,7 @@ public sealed class ProbabilisticEdgeService
             };
         }
 
-        // Rate gravity: a cash yield that no longer clears the US 10-year is not income, it is
-        // duration risk. The drag lands hardest on the income books and on the bond proxies
-        // (REITs, utilities, telcos) whose valuation is a spread trade against Treasuries.
+        // Rate gravity: a cash yield that no longer clears the US 10-year is duration risk.
         if (request.TrailingDividendYieldPct is decimal cashYield &&
             request.Us10YClosePct is decimal us10Y &&
             us10Y > 0m)
@@ -602,26 +710,27 @@ public sealed class ProbabilisticEdgeService
 
             if (yieldSpread < 0m)
             {
-                probability -= 0.02m * horizonWeight * sectorWeight;
+                structuralTilt -= 0.02m * horizonWeight * sectorWeight;
             }
             else if (yieldSpread >= 2m)
             {
-                probability += 0.01m * horizonWeight * sectorWeight;
+                structuralTilt += 0.01m * horizonWeight * sectorWeight;
             }
         }
 
+        // Cap cumulative additive structural tilts so correlated bullish dials cannot stack into
+        // unrealistic probabilities before the learned residual / calibration layer runs.
+        probability += Math.Clamp(structuralTilt, -0.14m, 0.10m);
+
         // Walk-forward calibration: the realized outcome of this desk's own past verdicts
-        // versus the probability it claimed. Clamped, because a small sample must not be
-        // allowed to rewrite the model.
+        // versus the probability it claimed.
         if (request.CalibrationOffsetPct is decimal calibrationOffset)
         {
             probability += Math.Clamp(calibrationOffset / 100m, -0.05m, 0.05m);
         }
 
-        // The self-trained money-manager model: only a promoted model is ever present here,
-        // and it may move the odds by at most six points from the prior it was fitted against.
-        // The trainer fits only on non-bearish sessions, so applying a bull/neutral learned residual
-        // in a BEARISH regime would extrapolate out of distribution.
+        // The self-trained money-manager model: only a promoted model is ever present here.
+        // Intercept recalibration corrects systemic prior bias while feature weights stay bounded.
         var learnedTilt = 0m;
         var applyLearnedModel = request.LearnedModel is not null &&
                                 request.LearnedFeatures is not null &&
@@ -639,9 +748,9 @@ public sealed class ProbabilisticEdgeService
 
         probability -= Math.Min(0.045m, softWarnings * 0.015m);
 
-        // Conviction may tilt the odds by at most +/-4 points: it is a weak signal, not
+        // Conviction may tilt the odds by at most +/-2.5 points: it is a weak signal, not
         // the odds themselves.
-        var convictionTilt = Math.Clamp((request.ConvictionScore - 50m) / 50m, -1m, 1m) * 0.04m;
+        var convictionTilt = Math.Clamp((request.ConvictionScore - 50m) / 50m, -1m, 1m) * 0.025m;
         probability = decimal.Round(Math.Clamp(probability + convictionTilt, 0.05m, 0.95m), 4, MidpointRounding.AwayFromZero);
 
         var expectedValue = PseBoardLotService.ComputeExpectedValueR(probability, netRiskReward);
@@ -649,11 +758,9 @@ public sealed class ProbabilisticEdgeService
         var expectedLossR = 1m;
         var expiryRate = 0m;
 
-        // Payoff separation. The hit rate says *how often* the bet pays; it says nothing about
-        // how much. An empirical sample that shows most winning windows expiring just above
-        // entry cannot be valued at the full net reward, and a sample whose losing windows
-        // scratch above the stop cannot be valued at a full -1R either. Both numbers come from
-        // the ticker's own resolved history, so expected value is priced off what it delivered.
+        // Payoff separation: price expected value using the conditional payoffs delivered on
+        // this ticker's own history (or the promoted horizon model's training payoff ratio when
+        // per-ticker barrier stats are absent).
         if (request.BarrierStats is { Trials: > 0 } barrier)
         {
             var winPayoff = barrier.AverageWinR > 0m
@@ -667,6 +774,28 @@ public sealed class ProbabilisticEdgeService
             kelly = PseBoardLotService.ComputeQuarterKellyFraction(
                 probability,
                 expectedLossR > 0m ? winPayoff / expectedLossR : winPayoff);
+        }
+        else if (applyLearnedModel &&
+                 request.LearnedModel is { ConditionalAvgWinR: > 0m, ConditionalAvgLossR: > 0m } lmPayoff)
+        {
+            var winPayoff = Math.Min(netRiskReward, lmPayoff.ConditionalAvgWinR.Value);
+            expectedLossR = lmPayoff.ConditionalAvgLossR.Value;
+            expectedValue = PseBoardLotService.ComputeExpectedValueR(probability, winPayoff, expectedLossR);
+            kelly = PseBoardLotService.ComputeQuarterKellyFraction(
+                probability,
+                expectedLossR > 0m ? winPayoff / expectedLossR : winPayoff);
+        }
+
+        if (applyLearnedModel &&
+            request.LearnedModel is { HasExpectedRModel: true } lmWithR &&
+            request.LearnedFeatures is not null)
+        {
+            var directExpectedR = lmWithR.PredictExpectedR(request.LearnedFeatures);
+            expectedValue = decimal.Round((expectedValue + directExpectedR) / 2m, 4, MidpointRounding.AwayFromZero);
+            if (expectedValue <= 0m)
+            {
+                kelly = 0m;
+            }
         }
 
         // A promoted model also owns how much of full Kelly the desk should stake. The

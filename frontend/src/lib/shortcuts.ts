@@ -22,7 +22,6 @@ export type ShortcutActionId =
   | 'scorecard'
   | 'view-simple'
   | 'view-pro'
-  | 'toggle-theme'
   | 'guide'
   | 'help';
 
@@ -86,7 +85,6 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     items: [
       { keys: ['S'], label: 'Simple — the everyday list', action: 'view-simple' },
       { keys: ['P'], label: 'Pro — the full quant table', action: 'view-pro' },
-      { keys: ['L'], label: 'Light / dark', action: 'toggle-theme' },
     ],
   },
   {
@@ -113,7 +111,6 @@ const KEY_ACTIONS: Record<string, ShortcutActionId> = {
   d: 'scorecard',
   s: 'view-simple',
   p: 'view-pro',
-  l: 'toggle-theme',
   g: 'guide',
   '?': 'help',
 };

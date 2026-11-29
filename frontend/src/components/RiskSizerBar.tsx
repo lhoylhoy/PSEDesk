@@ -32,7 +32,7 @@ export function RiskSizerBar({ item, className }: RiskSizerBarProps) {
   // rate against a 0% break-even would read as a real (and terrible) forecast.
   if (!(item.winProbability > 0) || !(item.breakEvenWinRate > 0)) {
     return (
-      <section className={cn('rounded-xl border border-line/70 bg-ink-850/60 p-3.5.5', className)}>
+      <section className={cn('rounded-xl border border-line/70 bg-ink-850/60 p-3', className)}>
         <h3 className="type-eyebrow text-fg-subtle">
           Risk sizer · fee-adjusted · Quarter-Kelly
         </h3>
@@ -50,7 +50,7 @@ export function RiskSizerBar({ item, className }: RiskSizerBarProps) {
   const expectedValueTone = item.expectedValueR > 0 ? 'text-mint-400' : 'text-rose-400';
 
   return (
-    <section className={cn('rounded-xl border border-line/70 bg-ink-850/60 p-3.5.5', className)}>
+    <section className={cn('rounded-xl border border-line/70 bg-ink-850/60 p-3', className)}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="type-eyebrow text-fg-subtle">
@@ -112,7 +112,7 @@ export function RiskSizerBar({ item, className }: RiskSizerBarProps) {
               ? `${formatInteger(sizing.lots)} lot${sizing.lots === 1 ? '' : 's'} · ${formatPrice(sizing.grossRiskPhp)} at risk`
               : `budget ${formatPrice(MODEL_POSITION_BUDGET_PHP)} unused`
           }
-          tone={sizing.shares > 0 ? 'text-fg' : 'text-fg-subtle'}
+          tone={sizing.shares > 0 ? undefined : 'text-fg-subtle'}
         />
       </dl>
 

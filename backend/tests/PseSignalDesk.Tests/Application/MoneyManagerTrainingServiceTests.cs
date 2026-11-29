@@ -452,4 +452,55 @@ public sealed class MoneyManagerTrainingServiceTests
             return Task.CompletedTask;
         }
     }
+
+    [Fact]
+    public void Fit_prunes_collinear_and_degenerate_features_and_populates_cv_calibration_and_expected_r()
+    {
+        // Build 300 chronological non-overlapping weekly trials so 3-fold expanding purged CV runs.
+        var trials = new List<MoneyManagerTrainingService.TrainingTrial>(300);
+        var startDate = new DateOnly(2024, 1, 1);
+
+        for (var index = 0; index < 300; index++)
+        {
+            var entryDate = startDate.AddDays(index * 10);
+            var exitDate = entryDate.AddDays(4);
+            var signal = (index % 5) - 2m; // -2 .. +2
+            var won = signal > 0m || (signal == 0m && index % 2 == 0);
+            var realizedR = won ? 2.0m : -1.0m;
+
+            var features = new decimal?[TrainedModelFeatures.Length];
+            features[0] = signal; // relative_strength_63d (informative)
+            features[2] = won ? 1m : 0m; // stage_2 (informative binary)
+            features[3] = features[2]; // above_sma_150: strictly identical (r = 1.0 -> auto-pruned)
+            features[15] = 40m + signal * 5m;
+            features[16] = 18m;
+            features[17] = 5m + signal;
+
+            trials.Add(new MoneyManagerTrainingService.TrainingTrial(
+                Ticker: $"STK{index % 6}",
+                EntryDate: entryDate,
+                ExitDate: exitDate,
+                Won: won,
+                RealizedR: realizedR,
+                NetRiskReward: 2.0m,
+                StructuralPrior: 0.42m,
+                Features: features));
+        }
+
+        var model = MoneyManagerTrainingService.Fit(SignalHorizon.WEEK, trials);
+        var weights = TrainedModelJson.ReadWeights(model.WeightsJson);
+        var expectedRModel = TrainedModelJson.ReadExpectedRModel(model.ExpectedRWeightsJson);
+
+        Assert.Equal(3, model.ValidationFoldCount);
+        Assert.True(model.ExpectedCalibrationError >= 0m);
+        Assert.True(model.ConditionalAvgWinR > 1.5m);
+        Assert.True(model.ConditionalAvgLossR > 0.5m);
+        Assert.Equal(0d, weights["above_sma_150"]);
+        Assert.NotNull(expectedRModel);
+        Assert.NotEmpty(expectedRModel!.Weights);
+
+        // With equal-weighted binary outcomes and a strong positive signal, trained probability
+        // stays well below 1.0 and should outperform or match the prior without 2:1 payoff distortion.
+        Assert.True(model.TrainedLogLoss <= model.BaselineLogLoss + 0.05m);
+    }
 }

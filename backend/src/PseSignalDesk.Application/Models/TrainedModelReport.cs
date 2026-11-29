@@ -38,7 +38,10 @@ public sealed record TrainedModelSummaryDto(
     decimal ValidationProfitFactor,
     decimal OptimalKellyFractionMultiplier,
     IReadOnlyList<LearnedFactorWeightDto> Weights,
-    string Summary);
+    string Summary,
+    decimal? ExpectedCalibrationError = null,
+    decimal? PolicyExpectancyR = null,
+    int ValidationFoldCount = 1);
 
 /// <summary>Status vocabulary shared by the API, the prompt and the terminal.</summary>
 public static class TrainedModelStatus
@@ -94,10 +97,16 @@ public static class TrainedModelPresenter
             : 0m;
 
         var topFactor = weights.FirstOrDefault();
+        var foldNote = model.ValidationFoldCount > 1
+            ? $" across {model.ValidationFoldCount} purged folds"
+            : string.Empty;
+        var eceNote = model.ExpectedCalibrationError is decimal ece
+            ? $", ECE {ece:0.000}"
+            : string.Empty;
         var summary = model.IsActive
-            ? $"Learned on {model.TrainSampleCount} trades and validated on {model.ValidationSampleCount} held-out trades: " +
+            ? $"Learned on {model.TrainSampleCount} trades and validated on {model.ValidationSampleCount} held-out trades{foldNote}: " +
               $"Brier {model.TrainedBrierScore:0.000} against a {model.BaselineBrierScore:0.000} neutral prior " +
-              $"({improvement:+0.0;-0.0}% better). Live sizing uses a " +
+              $"({improvement:+0.0;-0.0}% better{eceNote}). Live sizing uses a " +
               $"{model.OptimalKellyFractionMultiplier:0.00}x Kelly fraction" +
               (topFactor is null ? "." : $", leaning hardest on {topFactor.Label.ToLowerInvariant()}.")
             : DescribeRejection(model);
@@ -124,7 +133,10 @@ public static class TrainedModelPresenter
             model.ValidationProfitFactor,
             model.OptimalKellyFractionMultiplier,
             weights,
-            summary);
+            summary,
+            model.ExpectedCalibrationError,
+            model.PolicyExpectancyR,
+            model.ValidationFoldCount);
     }
 
     /// <summary>

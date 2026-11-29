@@ -22,7 +22,6 @@ const ALL_ACTIONS: ShortcutActionId[] = [
   'scorecard',
   'view-simple',
   'view-pro',
-  'toggle-theme',
   'guide',
   'help',
 ];
@@ -114,4 +113,10 @@ test('an open picker owns the keyboard, a closed one does not', () => {
   // Our own controls stay live.
   assert.equal(isTypingTarget({ role: 'tab' }), false);
   assert.equal(isTypingTarget({ tagName: 'BUTTON' }), false);
+});
+
+test('the retired theme key stays unbound', () => {
+  // The palette is automatic by local time now; L must not fire a stale action or a no-op.
+  assert.equal(resolveShortcut({ key: 'l' }), null);
+  assert.equal(resolveShortcut({ key: 'L' }), null);
 });

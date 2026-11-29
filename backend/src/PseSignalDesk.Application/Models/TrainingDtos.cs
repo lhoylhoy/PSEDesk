@@ -16,7 +16,7 @@ namespace PseSignalDesk.Application.Models;
 /// </summary>
 public static class TrainedModelFeatures
 {
-    public const int Length = 14;
+    public const int Length = 18;
 
     /// <summary>Stable JSON keys. Order is the model's column order and must never change.</summary>
     public static readonly string[] Keys =
@@ -34,7 +34,11 @@ public static class TrainedModelFeatures
         "rsi_distance_from_50",
         "log10_turnover_20d",
         "dist_from_ema20_atr",
-        "trailing_dividend_yield_pct"
+        "trailing_dividend_yield_pct",
+        "dist_from_sma150_pct",
+        "market_breadth_above_sma50_pct",
+        "index_realized_vol_20d_pct",
+        "sector_composite_score"
     };
 
     public static readonly string[] Labels =
@@ -52,7 +56,11 @@ public static class TrainedModelFeatures
         "RSI14 distance from 50",
         "Log10 of 20D turnover",
         "Distance above EMA20 (in ATR)",
-        "Trailing 12M cash dividend yield (%)"
+        "Trailing 12M cash dividend yield (%)",
+        "Distance above 150D average (%)",
+        "Market breadth above 50D (%)",
+        "Index 20D realized volatility (%)",
+        "Sector rotation composite score"
     };
 
 
@@ -64,7 +72,11 @@ public static class TrainedModelFeatures
     }
 
     /// <summary>Builds the vector from a stored metric row, using the same column order as <see cref="Keys"/>.</summary>
-    public static decimal?[] FromMetric(StockDailyMetric metric)
+    public static decimal?[] FromMetric(
+        StockDailyMetric metric,
+        decimal? breadthAboveSma50Pct = null,
+        decimal? indexRealizedVol20dPct = null,
+        decimal? sectorCompositeScore = null)
     {
         ArgumentNullException.ThrowIfNull(metric);
 
@@ -92,7 +104,13 @@ public static class TrainedModelFeatures
                 ? decimal.Round((metric.ClosePrice - metric.Ema20) / metric.Atr14, 6)
                 : null,
             // Unreported stays null (mean-imputed) instead of being read as a 0% payer.
-            metric.TrailingDividendYieldPct);
+            metric.TrailingDividendYieldPct,
+            metric.Sma150 is decimal s150 && s150 > 0m
+                ? decimal.Round((metric.ClosePrice - s150) / s150 * 100m, 6)
+                : null,
+            breadthAboveSma50Pct,
+            indexRealizedVol20dPct,
+            sectorCompositeScore);
     }
 
     /// <summary>
@@ -114,7 +132,11 @@ public static class TrainedModelFeatures
         decimal? rsiDistanceFrom50,
         decimal? log10Turnover20d,
         decimal? distFromEma20Atr,
-        decimal? trailingDividendYieldPct) =>
+        decimal? trailingDividendYieldPct,
+        decimal? distFromSma150Pct = null,
+        decimal? marketBreadthAboveSma50Pct = null,
+        decimal? indexRealizedVol20dPct = null,
+        decimal? sectorCompositeScore = null) =>
         new[]
         {
             relativeStrength63d,
@@ -130,13 +152,20 @@ public static class TrainedModelFeatures
             rsiDistanceFrom50,
             log10Turnover20d,
             distFromEma20Atr,
-            trailingDividendYieldPct
+            trailingDividendYieldPct,
+            distFromSma150Pct,
+            marketBreadthAboveSma50Pct,
+            indexRealizedVol20dPct,
+            sectorCompositeScore
         };
 }
 
 
 /// <summary>Mean and scale of one feature, fitted on the training slice only.</summary>
 public sealed record FeatureStat(double Mean, double Scale);
+
+/// <summary>Direct winsorized E[Net R] ridge regression head.</summary>
+public sealed record ExpectedRModelPayload(double Intercept, IReadOnlyDictionary<string, double> Weights);
 
 /// <summary>
 /// Reads and writes the two JSON blobs stored on the trained model. Kept in one place so the
@@ -187,4 +216,24 @@ public static class TrainedModelJson
 
     public static string WriteStats(IReadOnlyDictionary<string, FeatureStat> stats) =>
         JsonSerializer.Serialize(stats, Options);
+
+    public static ExpectedRModelPayload? ReadExpectedRModel(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<ExpectedRModelPayload>(json, Options);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public static string WriteExpectedRModel(ExpectedRModelPayload payload) =>
+        JsonSerializer.Serialize(payload, Options);
 }

@@ -12,16 +12,23 @@ public sealed record LearnedEdgeModel(
     double Intercept,
     IReadOnlyDictionary<string, double> Weights,
     IReadOnlyDictionary<string, FeatureStat> Stats,
-    decimal KellyFractionMultiplier)
+    decimal KellyFractionMultiplier,
+    decimal? ConditionalAvgWinR = null,
+    decimal? ConditionalAvgLossR = null,
+    double? ExpectedRIntercept = null,
+    IReadOnlyDictionary<string, double>? ExpectedRWeights = null)
 {
-    /// <summary>A learned tilt may move the odds by at most six probability points.</summary>
+    /// <summary>A learned feature tilt may move the calibrated odds by at most six probability points.</summary>
     public const decimal MaximumTilt = 0.06m;
 
-    /// <summary>How much of the model's deviation from its own base rate is applied.</summary>
+    /// <summary>How much of the model's feature deviation from its calibrated prior is applied.</summary>
     public const decimal BlendWeight = 0.50m;
 
     /// <summary>The neutral full-Kelly fraction the Quarter-Kelly stake already represents.</summary>
     public const decimal NeutralKellyMultiplier = 0.25m;
+
+    /// <summary>Whether a direct winsorized E[Net R] ridge head is available.</summary>
+    public bool HasExpectedRModel => ExpectedRIntercept.HasValue && ExpectedRWeights is { Count: > 0 };
 
     /// <summary>Builds the live view, or null when no promoted model exists for the horizon.</summary>
     public static LearnedEdgeModel? FromActive(TrainedHorizonModel? model)
@@ -39,6 +46,8 @@ public sealed record LearnedEdgeModel(
             return null;
         }
 
+        var expectedR = TrainedModelJson.ReadExpectedRModel(model.ExpectedRWeightsJson);
+
         return new LearnedEdgeModel(
             model.Horizon.ToString(),
             (double)model.Intercept,
@@ -46,7 +55,11 @@ public sealed record LearnedEdgeModel(
             stats,
             model.OptimalKellyFractionMultiplier > 0m
                 ? model.OptimalKellyFractionMultiplier
-                : NeutralKellyMultiplier);
+                : NeutralKellyMultiplier,
+            model.ConditionalAvgWinR,
+            model.ConditionalAvgLossR,
+            expectedR?.Intercept,
+            expectedR?.Weights);
     }
 
     /// <summary>Probability the model assigns to one candidate's factor snapshot.</summary>
@@ -58,31 +71,24 @@ public sealed record LearnedEdgeModel(
         decimal.Round((decimal)Sigmoid(Intercept), 6, MidpointRounding.AwayFromZero);
 
     /// <summary>
-    /// The learned log-odds beyond the structural prior: <c>intercept + w · z</c> over the
-    /// standardized factors. A missing input is mean-imputed, which is exactly zero after
-    /// standardization, so it contributes nothing instead of inventing a level.
+    /// Feature-only log-odds (<c>w · z</c>), excluding the base-rate intercept.
     /// </summary>
-    public double ResidualLogOdds(decimal?[] features)
+    public double FeatureLogOdds(decimal?[] features)
     {
         ArgumentNullException.ThrowIfNull(features);
 
-        var eta = Intercept;
+        var eta = 0d;
 
         for (var index = 0; index < TrainedModelFeatures.Length && index < features.Length; index++)
         {
             var key = TrainedModelFeatures.Keys[index];
 
-            if (!Weights.TryGetValue(key, out var weight))
+            if (!Weights.TryGetValue(key, out var weight) || weight == 0d)
             {
                 continue;
             }
 
-            var standardized = features[index] is decimal value &&
-                               Stats.TryGetValue(key, out var stat) &&
-                               stat.Scale > 0d
-                ? ((double)value - stat.Mean) / stat.Scale
-                : 0d;
-
+            var standardized = StandardizeValue(features[index], key);
             eta += weight * standardized;
         }
 
@@ -90,8 +96,21 @@ public sealed record LearnedEdgeModel(
     }
 
     /// <summary>
+    /// The learned log-odds beyond the structural prior: <c>intercept + w · z</c> over the
+    /// standardized factors.
+    /// </summary>
+    public double ResidualLogOdds(decimal?[] features) => Intercept + FeatureLogOdds(features);
+
+    private double StandardizeValue(decimal? rawValue, string key) =>
+        rawValue is decimal value &&
+        Stats.TryGetValue(key, out var stat) &&
+        stat.Scale > 0d
+            ? ((double)value - stat.Mean) / stat.Scale
+            : 0d;
+
+    /// <summary>
     /// Bounded probability tilt: half the model's deviation from its own base rate, capped at
-    /// six points. A learned model may inform the odds, never dominate them.
+    /// six points.
     /// </summary>
     public decimal Tilt(decimal?[] features)
     {
@@ -104,24 +123,57 @@ public sealed record LearnedEdgeModel(
     }
 
     /// <summary>
-    /// Residual tilt: the model was fitted with <c>logit(p_prior)</c> as a per-trial offset, so
-    /// its weights describe the edge the structural prior missed. Applying
-    /// <c>sigmoid(logit(prior) + intercept + w · z) - prior</c> therefore updates the prior
-    /// instead of double-counting the stage, relative-strength, volatility-contraction, ATR and
-    /// accumulation factors the prior already priced. The result is blended by
-    /// <see cref="BlendWeight"/> and clamped to <see cref="MaximumTilt"/> exactly like
-    /// <see cref="Tilt"/>.
+    /// Residual tilt with full intercept recalibration: the learned <see cref="Intercept"/>
+    /// corrects systematic base-rate bias in <paramref name="priorProbability"/> without hitting
+    /// the ±6pp wall, while multi-feature deviations (<c>w · z</c>) remain blended at 50% and
+    /// clamped to <see cref="MaximumTilt"/>.
     /// </summary>
     public decimal ResidualTilt(decimal priorProbability, decimal?[] features)
     {
         ArgumentNullException.ThrowIfNull(features);
 
         var prior = Math.Clamp(priorProbability, 0.01m, 0.99m);
-        var posterior = (decimal)Sigmoid(Logit((double)prior) + ResidualLogOdds(features));
-        var deviation = (posterior - prior) * BlendWeight;
+        var priorLogit = Logit((double)prior);
+        var calibratedPrior = (decimal)Sigmoid(priorLogit + Intercept);
+        var fullPosterior = (decimal)Sigmoid(priorLogit + Intercept + FeatureLogOdds(features));
+        var featureTilt = Math.Clamp(
+            (fullPosterior - calibratedPrior) * BlendWeight,
+            -MaximumTilt,
+            MaximumTilt);
+        var finalProb = Math.Clamp(calibratedPrior + featureTilt, 0.05m, 0.95m);
+
+        return decimal.Round(finalProb - prior, 4, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Predicts expected net R directly from the winsorized ridge regression head, clamped to
+    /// <c>[-1.5, 2.0]</c> so extreme factor readings cannot extrapolate unrealistically.
+    /// </summary>
+    public decimal PredictExpectedR(decimal?[] features)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+
+        if (!HasExpectedRModel)
+        {
+            return 0m;
+        }
+
+        var prediction = ExpectedRIntercept!.Value;
+        var weights = ExpectedRWeights!;
+
+        for (var index = 0; index < TrainedModelFeatures.Length && index < features.Length; index++)
+        {
+            var key = TrainedModelFeatures.Keys[index];
+            if (!weights.TryGetValue(key, out var weight) || weight == 0d)
+            {
+                continue;
+            }
+
+            prediction += weight * StandardizeValue(features[index], key);
+        }
 
         return decimal.Round(
-            Math.Clamp(deviation, -MaximumTilt, MaximumTilt),
+            Math.Clamp((decimal)prediction, -1.5m, 2.0m),
             4,
             MidpointRounding.AwayFromZero);
     }

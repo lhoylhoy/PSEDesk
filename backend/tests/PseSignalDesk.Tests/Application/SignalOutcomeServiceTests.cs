@@ -634,6 +634,40 @@ public sealed class SignalOutcomeServiceTests
         Assert.Null(scorecard.RankingQuality);
     }
 
+    [Fact]
+    public void ResolveItem_ratchets_stop_after_one_r_and_trails_ema20_after_one_point_five_r()
+    {
+        var breakEvenItem = BuildItem();
+        breakEvenItem.TargetPrice = 115m; // 1R = +5 -> BE trigger at 105
+        var breakEvenDay2 = BuildSession(RunDate.AddDays(2), close: 99m, high: 103m, low: 98.5m);
+        breakEvenDay2.OpenPrice = 102m;
+        var breakEvenSessions = new[]
+        {
+            BuildSession(RunDate.AddDays(1), close: 106.5m, high: 107m, low: 100m),
+            breakEvenDay2
+        };
+
+        var breakEvenResolved = SignalOutcomeService.ResolveItem(breakEvenItem, breakEvenSessions, forwardWindowBars: 10);
+
+        Assert.True(breakEvenResolved);
+        // Stop moved from PHP 95 (-1R) up to fee-paid break-even after +1R was touched.
+        Assert.True(breakEvenItem.RealizedNetR >= 0m, $"Expected fee-paid break-even protection >= 0R, got {breakEvenItem.RealizedNetR}");
+
+        var trailingItem = BuildItem();
+        trailingItem.TargetPrice = 120m; // +1.5R net trigger (~PHP 109.3)
+        var session1 = BuildSession(RunDate.AddDays(1), close: 111m, high: 112m, low: 100m);
+        session1.Ema20 = 105m;
+        var session2 = BuildSession(RunDate.AddDays(2), close: 104.5m, high: 107m, low: 103.5m);
+        session2.OpenPrice = 106m;
+        session2.Ema20 = 105m;
+
+        var trailingResolved = SignalOutcomeService.ResolveItem(trailingItem, new[] { session1, session2 }, forwardWindowBars: 10);
+
+        Assert.True(trailingResolved);
+        Assert.Equal(SignalOutcomeStatus.EXPIRED_WIN, trailingItem.OutcomeStatus);
+        Assert.True(trailingItem.RealizedNetR > 0.5m, $"Expected positive trailed R, got {trailingItem.RealizedNetR}");
+    }
+
     private static SignalItem BuildQuantItem(
         string ticker,
         int rank,

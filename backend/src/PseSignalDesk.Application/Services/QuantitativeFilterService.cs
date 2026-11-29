@@ -137,14 +137,14 @@ public sealed class QuantitativeFilterService
         // Each horizon is graded against its own barrier geometry and forward window. Before
         // this, one WEEK-shaped base rate priced all four books, which quietly mis-stated DAY
         // and YEAR odds. One sweep of the history yields all four rates.
-        var empiricalWinRates = computeEmpiricalBaseRate
-            ? ProbabilisticEdgeService.ComputeHorizonBaseRates(bars)
+        var horizonStats = computeEmpiricalBaseRate
+            ? ProbabilisticEdgeService.ComputeHorizonBarrierStatistics(bars)
             : null;
 
-        var empiricalWinRateWeek = empiricalWinRates?[SignalHorizon.WEEK];
-        var empiricalWinRateDay = empiricalWinRates?[SignalHorizon.DAY];
-        var empiricalWinRateMonth = empiricalWinRates?[SignalHorizon.MONTH];
-        var empiricalWinRateYear = empiricalWinRates?[SignalHorizon.YEAR];
+        var empiricalWinRateWeek = horizonStats?[SignalHorizon.WEEK] is { Trials: > 0 } weekStats ? weekStats.WinRate : (decimal?)null;
+        var empiricalWinRateDay = horizonStats?[SignalHorizon.DAY] is { Trials: > 0 } dayStats ? dayStats.WinRate : (decimal?)null;
+        var empiricalWinRateMonth = horizonStats?[SignalHorizon.MONTH] is { Trials: > 0 } monthStats ? monthStats.WinRate : (decimal?)null;
+        var empiricalWinRateYear = horizonStats?[SignalHorizon.YEAR] is { Trials: > 0 } yearStats ? yearStats.WinRate : (decimal?)null;
 
         // Institutional footprints: accumulation (up/down volume, money flow), trend quality
         // (efficiency ratio) and risk quality (beta, worst drawdown).
@@ -282,7 +282,8 @@ public sealed class QuantitativeFilterService
             MaxDrawdown252dPct = maxDrawdown,
             TrailingDividendPerShare = dividends.TrailingPerShare,
             TrailingDividendYieldPct = dividends.YieldPct,
-            LastExDividendDate = dividends.LastExDate
+            LastExDividendDate = dividends.LastExDate,
+            BarrierStatsJson = MarketDataMapper.SerializeBarrierStats(horizonStats)
         };
     }
 

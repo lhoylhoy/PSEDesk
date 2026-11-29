@@ -181,7 +181,10 @@ public sealed record SignalCandidateInput(
     decimal? ReferenceEntryPrice = null,
     decimal? ReferenceStopLoss = null,
     decimal? ReferenceTargetPrice = null,
-    decimal? ReferenceNetRiskReward = null);
+    decimal? ReferenceNetRiskReward = null,
+    decimal? ServerWinProbability = null,
+    decimal? ServerExpectedValueR = null,
+    string? ServerEdgeVerdict = null);
 
 public sealed record PriorSignalInput(
     string Ticker,

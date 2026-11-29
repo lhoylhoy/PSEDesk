@@ -127,4 +127,22 @@ public class DailyMarketSnapshot
     /// travels with the number so a stored session never implies a source it did not have.
     /// </summary>
     public string? ForeignFlowSource { get; set; }
+
+    /// <summary>
+    /// Scale-free percentage distance of the index (or 12-heavyweight proxy) close versus its
+    /// 50-day average: <c>(close - sma50) / sma50 * 100</c>. Allows <c>MarketDirectionService</c>
+    /// to score the trend pillar under proxy fallback without printing fake PSEi points.
+    /// </summary>
+    public decimal? IndexVsSma50Pct { get; set; }
+
+    /// <summary>
+    /// Scale-free percentage distance of the index (or proxy) close versus its 200-day average.
+    /// </summary>
+    public decimal? IndexVsSma200Pct { get; set; }
+
+    /// <summary>
+    /// Scale-free percentage spread between the 50-day and 200-day index (or proxy) averages:
+    /// <c>(sma50 - sma200) / sma200 * 100</c>.
+    /// </summary>
+    public decimal? IndexSma50VsSma200Pct { get; set; }
 }

@@ -203,6 +203,13 @@ public class StockDailyMetric
     public DateOnly? LastExDividendDate { get; set; }
 
     /// <summary>
+    /// Compact JSON map of per-horizon empirical barrier payoff distributions
+    /// (<c>{ trials, wins, targetHits, stopOuts, expiries, winRate, averageWinR, averageLossR }</c>).
+    /// Persisted so subsequent horizon runs sharing the day's snapshot retain full payoff separation.
+    /// </summary>
+    public string? BarrierStatsJson { get; set; }
+
+    /// <summary>
     /// The empirical barrier hit rate that matches the book being priced: DAY/MONTH/YEAR use
     /// their own column and fall back to the WEEK figure for rows persisted before the
     /// per-horizon columns existed. Pricing a DAY plan off a WEEK base rate is the bug this

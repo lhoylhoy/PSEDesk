@@ -160,42 +160,83 @@ public static class MarketDirectionService
         var hasSma50 = snapshot.PseiSma50 > 0m;
         var hasSma200 = snapshot.PseiSma200 > 0m;
 
-        if (hasSma50)
+        if (hasSma50 || hasSma200)
         {
-            tilt += snapshot.PseiClose >= snapshot.PseiSma50 ? 8 : -8;
+            if (hasSma50)
+            {
+                tilt += snapshot.PseiClose >= snapshot.PseiSma50 ? 8 : -8;
+            }
+
+            if (hasSma200)
+            {
+                tilt += snapshot.PseiClose >= snapshot.PseiSma200 ? 7 : -7;
+            }
+
+            if (hasSma50 && hasSma200)
+            {
+                tilt += snapshot.PseiSma50 >= snapshot.PseiSma200 ? 5 : -5;
+            }
+
+            reported = true;
+
+            var position50 = hasSma50
+                ? (snapshot.PseiClose >= snapshot.PseiSma50 ? "above" : "below")
+                : "unreported against";
+            var position200 = hasSma200
+                ? (snapshot.PseiClose >= snapshot.PseiSma200 ? "above" : "below")
+                : "unreported against";
+            var alignment = hasSma50 && hasSma200
+                ? snapshot.PseiSma50 >= snapshot.PseiSma200
+                    ? " and the 50-day sits above the 200-day"
+                    : " and the 50-day sits below the 200-day"
+                : string.Empty;
+
+            reasons.Add(
+                $"The PSEi closed at {Format(snapshot.PseiClose)} — {position50} its 50-day average, " +
+                $"{position200} its 200-day{alignment}.");
+
+            return tilt;
         }
 
-        if (hasSma200)
-        {
-            tilt += snapshot.PseiClose >= snapshot.PseiSma200 ? 7 : -7;
-        }
+        var hasProxy50 = snapshot.IndexVsSma50Pct.HasValue;
+        var hasProxy200 = snapshot.IndexVsSma200Pct.HasValue;
+        reported = hasProxy50 || hasProxy200;
 
-        if (hasSma50 && hasSma200)
-        {
-            tilt += snapshot.PseiSma50 >= snapshot.PseiSma200 ? 5 : -5;
-        }
-
-        reported = hasSma50 || hasSma200;
         if (!reported)
         {
             return 0;
         }
 
-        var position50 = hasSma50
-            ? (snapshot.PseiClose >= snapshot.PseiSma50 ? "above" : "below")
+        if (snapshot.IndexVsSma50Pct is decimal vs50)
+        {
+            tilt += vs50 >= 0m ? 8 : -8;
+        }
+
+        if (snapshot.IndexVsSma200Pct is decimal vs200)
+        {
+            tilt += vs200 >= 0m ? 7 : -7;
+        }
+
+        if (snapshot.IndexSma50VsSma200Pct is decimal sma50Vs200)
+        {
+            tilt += sma50Vs200 >= 0m ? 5 : -5;
+        }
+
+        var proxy50Text = snapshot.IndexVsSma50Pct is decimal p50
+            ? (p50 >= 0m ? "above" : "below")
             : "unreported against";
-        var position200 = hasSma200
-            ? (snapshot.PseiClose >= snapshot.PseiSma200 ? "above" : "below")
+        var proxy200Text = snapshot.IndexVsSma200Pct is decimal p200
+            ? (p200 >= 0m ? "above" : "below")
             : "unreported against";
-        var alignment = hasSma50 && hasSma200
-            ? snapshot.PseiSma50 >= snapshot.PseiSma200
+        var proxyAlignment = snapshot.IndexSma50VsSma200Pct is decimal p50200
+            ? p50200 >= 0m
                 ? " and the 50-day sits above the 200-day"
                 : " and the 50-day sits below the 200-day"
             : string.Empty;
 
         reasons.Add(
-            $"The PSEi closed at {Format(snapshot.PseiClose)} — {position50} its 50-day average, " +
-            $"{position200} its 200-day{alignment}.");
+            $"The 12-heavyweight PSE proxy sits {proxy50Text} its 50-day average and " +
+            $"{proxy200Text} its 200-day{proxyAlignment}.");
 
         return tilt;
     }

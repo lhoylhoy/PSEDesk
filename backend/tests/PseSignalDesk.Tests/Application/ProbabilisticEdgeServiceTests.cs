@@ -27,7 +27,7 @@ public sealed class ProbabilisticEdgeServiceTests
         // PHP 15.00 gross on a PHP 5.00 stop is 3:1 gross but only 2.51:1 after the 0.690% round trip.
         Assert.Equal(2.51m, assessment.NetRiskReward);
         Assert.True(assessment.BreakEvenWinRate > 0.28m && assessment.BreakEvenWinRate < 0.29m);
-        Assert.InRange(assessment.WinProbability, 0.50m, 0.56m);
+        Assert.InRange(assessment.WinProbability, 0.44m, 0.50m);
         Assert.True(assessment.ExpectedValueR > 0.40m);
         Assert.True(assessment.QuarterKellyFraction > 0m);
         Assert.Equal(EdgeVerdict.TRADE, assessment.Verdict);
@@ -105,7 +105,7 @@ public sealed class ProbabilisticEdgeServiceTests
         // inside the ten-bar window. Twenty trials still cannot claim a 100% hit rate.
         var rate = ProbabilisticEdgeService.ComputeEmpiricalBaseRate(BuildTrendingBars(80));
 
-        Assert.Equal(0.7825m, rate);
+        Assert.Equal(0.7638m, rate);
     }
 
     [Fact]
@@ -416,6 +416,23 @@ public sealed class ProbabilisticEdgeServiceTests
         Assert.Equal(0.90m, expiryHeavy.ExpectedLossR);
         Assert.True(expiryHeavy.ExpiryRate > 0.50m);
         Assert.True(expiryHeavy.ExpectedValueR < baseline.ExpectedValueR);
+    }
+
+    [Fact]
+    public void EvaluateSetup_caps_stacked_structural_tilts_to_avoid_inflating_win_probability()
+    {
+        var strong = _service.EvaluateSetup(BuildStrongRequest(traps: null));
+        var superStacked = _service.EvaluateSetup(
+            BuildStrongRequest(traps: null) with
+            {
+                ConvictionScore = 100m,
+                EmpiricalWinRate = 0.42m,
+                BreadthAboveSma50Pct = 85m
+            });
+
+        // Stacked dials saturate at +10pp tilt instead of unbounded additive inflation.
+        Assert.InRange(strong.WinProbability, 0.44m, 0.50m);
+        Assert.True(superStacked.WinProbability <= 0.55m);
     }
 
     private static SetupEdgeRequest BuildStrongRequest(IReadOnlyList<PseTrapFlag>? traps) =>

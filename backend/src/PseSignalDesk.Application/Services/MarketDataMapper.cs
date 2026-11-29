@@ -36,7 +36,10 @@ public static class MarketDataMapper
         BrentChange20dPct = batch.BrentChange20dPct,
         EpheCloseUsd = batch.EpheCloseUsd,
         EpheChange20dPct = batch.EpheChange20dPct,
-        ForeignFlowSource = batch.ForeignFlowSource
+        ForeignFlowSource = batch.ForeignFlowSource,
+        IndexVsSma50Pct = batch.IndexVsSma50Pct,
+        IndexVsSma200Pct = batch.IndexVsSma200Pct,
+        IndexSma50VsSma200Pct = batch.IndexSma50VsSma200Pct
     };
 
     /// <summary>
@@ -78,7 +81,52 @@ public static class MarketDataMapper
             BrentChange20dPct: snapshot.BrentChange20dPct,
             EpheCloseUsd: snapshot.EpheCloseUsd,
             EpheChange20dPct: snapshot.EpheChange20dPct,
-            ForeignFlowSource: snapshot.ForeignFlowSource);
+            ForeignFlowSource: snapshot.ForeignFlowSource,
+            IndexVsSma50Pct: snapshot.IndexVsSma50Pct,
+            IndexVsSma200Pct: snapshot.IndexVsSma200Pct,
+            IndexSma50VsSma200Pct: snapshot.IndexSma50VsSma200Pct);
+    }
+
+    public static string? SerializeBarrierStats(IReadOnlyDictionary<Domain.Enums.SignalHorizon, BarrierStatistics>? statsByHorizon)
+    {
+        if (statsByHorizon is null || statsByHorizon.Count == 0)
+        {
+            return null;
+        }
+
+        var map = new Dictionary<string, BarrierStatistics>(StringComparer.Ordinal);
+        foreach (var (horizon, stats) in statsByHorizon)
+        {
+            if (stats.Trials > 0)
+            {
+                map[horizon.ToString()] = stats;
+            }
+        }
+
+        return map.Count == 0 ? null : JsonSerializer.Serialize(map, DisclosureJsonOptions);
+    }
+
+    public static BarrierStatistics? DeserializeBarrierStats(string? json, Domain.Enums.SignalHorizon horizon)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            var map = JsonSerializer.Deserialize<Dictionary<string, BarrierStatistics>>(json, DisclosureJsonOptions);
+            if (map is not null && map.TryGetValue(horizon.ToString(), out var stats) && stats.Trials > 0)
+            {
+                return stats;
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return null;
     }
 
     public static string SerializeSectorRotation(IReadOnlyList<SectorRotationDto>? rotation)

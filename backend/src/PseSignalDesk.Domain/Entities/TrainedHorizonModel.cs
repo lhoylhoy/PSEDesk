@@ -89,4 +89,22 @@ public class TrainedHorizonModel
 
     /// <summary>Graded picks behind <see cref="LiveDrift"/>, so a stale verdict is visible.</summary>
     public int LiveDriftGradedPicks { get; set; }
+
+    /// <summary>Out-of-sample Expected Calibration Error (5-bin weighted |predicted - empirical|).</summary>
+    public decimal? ExpectedCalibrationError { get; set; }
+
+    /// <summary>Mean realized R of out-of-sample trades funded by the model (EV &gt; 0).</summary>
+    public decimal? PolicyExpectancyR { get; set; }
+
+    /// <summary>Number of chronological purged CV folds aggregated in the validation metrics.</summary>
+    public int ValidationFoldCount { get; set; } = 1;
+
+    /// <summary>Mean realized R on winning training-slice trades (used for live payoff separation).</summary>
+    public decimal? ConditionalAvgWinR { get; set; }
+
+    /// <summary>Mean absolute realized R on losing training-slice trades (used for live payoff separation).</summary>
+    public decimal? ConditionalAvgLossR { get; set; }
+
+    /// <summary>JSON payload <c>{ intercept, weights }</c> for the direct winsorized E[Net R] ridge head.</summary>
+    public string? ExpectedRWeightsJson { get; set; }
 }

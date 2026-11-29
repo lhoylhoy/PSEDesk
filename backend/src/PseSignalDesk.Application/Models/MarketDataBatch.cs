@@ -33,7 +33,10 @@ public sealed record MarketDataBatch(
     decimal? BrentChange20dPct = null,
     decimal? EpheCloseUsd = null,
     decimal? EpheChange20dPct = null,
-    string? ForeignFlowSource = null)
+    string? ForeignFlowSource = null,
+    decimal? IndexVsSma50Pct = null,
+    decimal? IndexVsSma200Pct = null,
+    decimal? IndexSma50VsSma200Pct = null)
 {
     public static MarketDataBatch Empty(DateOnly tradeDate) => new(
         tradeDate,

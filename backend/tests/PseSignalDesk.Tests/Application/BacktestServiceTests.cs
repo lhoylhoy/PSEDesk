@@ -309,6 +309,26 @@ public sealed class BacktestServiceTests
         Assert.All(result.EquityCurve, point => Assert.True(point.EquityPhp > 0m));
     }
 
+    [Fact]
+    public async Task RunAsync_trades_setups_entered_inside_the_final_forward_window()
+    {
+        var bars = BuildOscillatingBars(BarCount);
+        // Add a late volume breakout inside the final ForwardWindowBars (10 sessions) at BarCount - 6,
+        // and let the final session rally through the target so it records a closed trade.
+        var lateIndex = BarCount - 6;
+        bars[lateIndex] = bars[lateIndex] with { Volume = 5_000_000L };
+        bars[^1] = bars[^1] with
+        {
+            High = bars[^1].Close + 30m,
+            Close = bars[^1].Close + 25m
+        };
+
+        var service = CreateService(bars);
+        var result = await service.RunAsync(SignalHorizon.WEEK, LastDate(BarCount), lookbackDays: 900);
+
+        Assert.Contains(result.Trades, trade => trade.EntryDate >= bars[lateIndex].Date);
+    }
+
     private static BacktestService CreateService(
         IReadOnlyList<OhlcvBar> bars,
         IReadOnlyList<OhlcvBar>? indexBars = null)

@@ -209,6 +209,27 @@ public sealed class SignalPipelineService
         var previousRun = await _repository.GetPreviousRunAsync(runDate, horizon, cancellationToken);
         var playbooks = await RetrievePlaybooksAsync(horizon, candidates, cancellationToken);
         var dataQualityWarnings = BuildDataQualityWarnings(snapshot, horizonMetrics);
+        var learnedModel = await LoadLearnedEdgeModelAsync(horizon, cancellationToken);
+        var calibrationOffsetPct = await LoadCalibrationOffsetPctAsync(horizon, cancellationToken);
+
+        if (barrierStatsByTicker is null)
+        {
+            var restored = new Dictionary<string, BarrierStatistics>(StringComparer.OrdinalIgnoreCase);
+            foreach (var candidate in candidates)
+            {
+                var stats = MarketDataMapper.DeserializeBarrierStats(candidate.BarrierStatsJson, horizon);
+                if (stats is { Trials: > 0 })
+                {
+                    restored[candidate.Ticker] = stats;
+                }
+            }
+
+            if (restored.Count > 0)
+            {
+                barrierStatsByTicker = restored;
+            }
+        }
+
         var request = BuildRequest(
             snapshot,
             horizon,
@@ -219,7 +240,10 @@ public sealed class SignalPipelineService
             sectorRotation,
             await LoadDeskMemoryAsync(horizon, cancellationToken),
             await LoadTrainedModelSummaryAsync(horizon, cancellationToken),
-            dataQualityWarnings);
+            dataQualityWarnings,
+            learnedModel,
+            calibrationOffsetPct,
+            barrierStatsByTicker);
         var result = await _signalEngine.GenerateSignalAsync(request, cancellationToken);
 
         var run = BuildRun(
@@ -235,9 +259,10 @@ public sealed class SignalPipelineService
             sectorRotation,
             snapshot.Us10YClosePct,
             snapshot.NetForeignFlowPhp,
-            await LoadLearnedEdgeModelAsync(horizon, cancellationToken),
-            await LoadCalibrationOffsetPctAsync(horizon, cancellationToken),
-            barrierStatsByTicker);
+            learnedModel,
+            calibrationOffsetPct,
+            barrierStatsByTicker,
+            snapshot.PseiRealizedVol20dPct);
 
         // Provenance travels with the book: which model, which prompt, which sampling settings
         // and what it cost. Without it a ranking can never be compared with another one.
@@ -285,8 +310,9 @@ public sealed class SignalPipelineService
 
         if (snapshot is not null && (snapshot.PseiClose <= 0m || snapshot.PseiSma50 <= 0m))
         {
-            warnings.Add(
-                "PSEi level or moving averages are unreported (proxy fallback active); treat index trend signals cautiously.");
+            warnings.Add(snapshot.IndexVsSma50Pct.HasValue
+                ? "PSEi index level/averages are unreported; trend regime is read from the 12-heavyweight proxy."
+                : "PSEi level or moving averages are unreported (proxy fallback active); treat index trend signals cautiously.");
         }
 
         if (snapshot is not null && snapshot.NetForeignFlowPhp is null)
@@ -359,7 +385,7 @@ public sealed class SignalPipelineService
         }
     }
 
-    private static OllamaSignalRequest BuildRequest(
+    private OllamaSignalRequest BuildRequest(
         DailyMarketSnapshot snapshot,
         SignalHorizon horizon,
         IReadOnlyList<StockDailyMetric> candidates,
@@ -368,8 +394,11 @@ public sealed class SignalPipelineService
         MarketBreadth breadth,
         IReadOnlyList<SectorRotationDto> sectorRotation,
         DeskMemorySummary? deskMemory = null,
-        TrainedModelSummaryDto? learnedModel = null,
-        IReadOnlyList<string>? dataQualityWarnings = null)
+        TrainedModelSummaryDto? learnedModelSummary = null,
+        IReadOnlyList<string>? dataQualityWarnings = null,
+        LearnedEdgeModel? learnedEdge = null,
+        decimal calibrationOffsetPct = 0m,
+        IReadOnlyDictionary<string, BarrierStatistics>? barrierStatsByTicker = null)
     {
         var profile = HorizonProfile.For(horizon);
         var yesterday = previousRun is null
@@ -386,6 +415,82 @@ public sealed class SignalPipelineService
                     i.Thesis))
                 .ToList();
 
+        var sectorScoreByName = sectorRotation
+            .ToDictionary(s => s.Sector, s => s.CompositeScore, StringComparer.OrdinalIgnoreCase);
+
+        var candidateInputs = candidates.Select(candidate =>
+        {
+            var quadrant = SectorRotationService.QuadrantFor(sectorRotation, candidate.Sector);
+            var input = MarketDataMapper.ToCandidate(candidate, quadrant, profile);
+
+            if (input.ReferenceEntryPrice is decimal refEntry &&
+                input.ReferenceStopLoss is decimal refStop &&
+                input.ReferenceTargetPrice is decimal refTarget &&
+                refEntry > 0m)
+            {
+                var tickSpreadPct = PseBoardLotService.ComputeTickSpreadRate(refEntry) * 100m;
+                var effectiveFeeRate = PseBoardLotService.ComputeEffectiveRoundTripFeeRate(
+                    refEntry,
+                    DefaultPositionBudgetPhp,
+                    candidate.AvgTurnover20dPhp,
+                    candidate.AtrPct);
+                var foreignRatio = candidate.NetForeignTodayPhp is decimal netForeign &&
+                                   candidate.AvgTurnover20dPhp > 0m
+                    ? netForeign / candidate.AvgTurnover20dPhp
+                    : (decimal?)null;
+                var sectorScore = sectorScoreByName.TryGetValue(candidate.Sector, out var sc) ? sc : (decimal?)null;
+
+                BarrierStatistics? bStats = null;
+                if (barrierStatsByTicker is not null &&
+                    barrierStatsByTicker.TryGetValue(candidate.Ticker, out var resolvedStats) &&
+                    resolvedStats.Trials > 0)
+                {
+                    bStats = resolvedStats;
+                }
+
+                var assessment = _edge.EvaluateSetup(new SetupEdgeRequest(
+                    refEntry,
+                    refStop,
+                    refTarget,
+                    ConvictionScore: 50m,
+                    snapshot.MarketRegime,
+                    profile,
+                    candidate.EmpiricalWinRateFor(horizon),
+                    candidate.RelativeStrength63d,
+                    candidate.VolatilityContractionRatio,
+                    candidate.WeinsteinStage,
+                    breadth.AboveSma50Pct,
+                    PseDisclosureClassifier.DetectTrapFlags(
+                        MarketDataMapper.DeserializeDisclosures(candidate.RecentDisclosuresJson)),
+                    candidate.AtrPct,
+                    candidate.TrailingDividendYieldPct,
+                    quadrant,
+                    tickSpreadPct,
+                    candidate.UpDownVolumeRatio20d,
+                    CalibrationOffsetPct: calibrationOffsetPct,
+                    SlippageInclusiveFeeRate: effectiveFeeRate,
+                    NetForeignTurnoverRatio: foreignRatio,
+                    Us10YClosePct: snapshot.Us10YClosePct,
+                    Sector: candidate.Sector,
+                    LearnedModel: learnedEdge,
+                    LearnedFeatures: TrainedModelFeatures.FromMetric(
+                        candidate,
+                        breadth.AboveSma50Pct,
+                        snapshot.PseiRealizedVol20dPct,
+                        sectorScore),
+                    BarrierStats: bStats));
+
+                input = input with
+                {
+                    ServerWinProbability = assessment.WinProbability,
+                    ServerExpectedValueR = assessment.ExpectedValueR,
+                    ServerEdgeVerdict = assessment.Verdict.ToString()
+                };
+            }
+
+            return input;
+        }).ToList();
+
         return new OllamaSignalRequest(
             snapshot.TradeDate,
             horizon,
@@ -394,10 +499,7 @@ public sealed class SignalPipelineService
             snapshot.PseiClose,
             snapshot.NetForeignFlowPhp,
             snapshot.UsdPhp,
-            candidates.Select(candidate => MarketDataMapper.ToCandidate(
-                candidate,
-                SectorRotationService.QuadrantFor(sectorRotation, candidate.Sector),
-                profile)).ToList(),
+            candidateInputs,
             yesterday,
             playbooks,
             Breadth: breadth,
@@ -410,7 +512,7 @@ public sealed class SignalPipelineService
             EpheChange20dPct: snapshot.EpheChange20dPct,
             ForeignFlowSource: snapshot.ForeignFlowSource,
             DeskMemory: deskMemory,
-            LearnedModel: learnedModel,
+            LearnedModel: learnedModelSummary,
             DataQualityWarnings: dataQualityWarnings);
     }
 
@@ -657,11 +759,14 @@ public sealed class SignalPipelineService
         decimal? marketNetForeignFlowPhp,
         LearnedEdgeModel? learnedModel,
         decimal calibrationOffsetPct,
-        IReadOnlyDictionary<string, BarrierStatistics>? barrierStatsByTicker = null)
+        IReadOnlyDictionary<string, BarrierStatistics>? barrierStatsByTicker = null,
+        decimal? pseiRealizedVol20dPct = null)
     {
         var profile = HorizonProfile.For(horizon);
         var metricByTicker = metrics.ToDictionary(m => m.Ticker, StringComparer.OrdinalIgnoreCase);
         var candidateByTicker = candidates.ToDictionary(c => c.Ticker, StringComparer.OrdinalIgnoreCase);
+        var sectorScoreByName = sectorRotation
+            .ToDictionary(s => s.Sector, s => s.CompositeScore, StringComparer.OrdinalIgnoreCase);
 
         // Preserve the exact horizon-adjusted screen order (ComputeHorizonScore, then turnover,
         // then ticker) that the prompt prints, so QuantRank agrees with the table the model saw.
@@ -674,6 +779,7 @@ public sealed class SignalPipelineService
             .Where(pick => !string.IsNullOrWhiteSpace(pick.BearCase))
             .GroupBy(pick => (pick.Ticker ?? string.Empty).Trim().ToUpperInvariant(), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.First().BearCase!.Trim(), StringComparer.OrdinalIgnoreCase);
+        var modelDeviationByTicker = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
 
         var usedTickers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var items = new List<SignalItem>();
@@ -751,6 +857,7 @@ public sealed class SignalPipelineService
             }
 
             usedTickers.Add(ticker);
+            modelDeviationByTicker[ticker] = pick.DeviationReason;
             items.Add(CreateItem(
                 candidate,
                 items.Count + 1,
@@ -776,6 +883,7 @@ public sealed class SignalPipelineService
         {
             var metric = metricByTicker[item.Ticker];
             var sectorQuadrant = SectorRotationService.QuadrantFor(sectorRotation, metric.Sector);
+            var sectorScore = sectorScoreByName.TryGetValue(metric.Sector, out var sc) ? sc : (decimal?)null;
             var tickSpreadPct = item.EntryPrice > 0m
                 ? PseBoardLotService.ComputeTickSpreadRate(item.EntryPrice) * 100m
                 : 0m;
@@ -802,6 +910,10 @@ public sealed class SignalPipelineService
                 resolvedStats.Trials > 0)
             {
                 barrierStats = resolvedStats;
+            }
+            else
+            {
+                barrierStats = MarketDataMapper.DeserializeBarrierStats(metric.BarrierStatsJson, horizon);
             }
 
             var assessment = _edge.EvaluateSetup(new SetupEdgeRequest(
@@ -830,7 +942,11 @@ public sealed class SignalPipelineService
                 Us10YClosePct: us10YClosePct,
                 Sector: metric.Sector,
                 LearnedModel: learnedModel,
-                LearnedFeatures: TrainedModelFeatures.FromMetric(metric),
+                LearnedFeatures: TrainedModelFeatures.FromMetric(
+                    metric,
+                    breadth.AboveSma50Pct,
+                    pseiRealizedVol20dPct,
+                    sectorScore),
                 BarrierStats: barrierStats));
 
             item.NetRiskRewardRatio = assessment.NetRiskReward;
@@ -855,6 +971,41 @@ public sealed class SignalPipelineService
                     item.WinProbability,
                     item.BreakEvenWinRate);
             }
+        }
+
+        // Verdict-tiered ordering: TRADE precedes SMALL_SIZE, which precedes WATCH_ONLY,
+        // preserving the LLM's relative rank within each tier so positive-EV setups are never
+        // buried beneath negative-EV names.
+        items = items
+            .Select((item, index) => (Item: item, LlmIndex: index))
+            .OrderBy(entry => VerdictTier(entry.Item.EdgeVerdict))
+            .ThenBy(entry => entry.LlmIndex)
+            .Select(entry => entry.Item)
+            .ToList();
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            var finalRank = i + 1;
+            var metric = metricByTicker[item.Ticker];
+            priorByTicker.TryGetValue(item.Ticker, out var prior);
+            var drift = prior is null
+                ? DriftStatus.NEW
+                : finalRank < prior.Rank
+                    ? DriftStatus.UPGRADED
+                    : finalRank > prior.Rank
+                        ? DriftStatus.DOWNGRADED
+                        : DriftStatus.HELD;
+
+            item.Rank = finalRank;
+            item.DriftStatus = drift;
+            item.PreviousRank = prior?.Rank;
+            item.DeviationReason = BuildDeviationReason(
+                metric,
+                finalRank,
+                drift,
+                prior,
+                modelDeviationByTicker.GetValueOrDefault(item.Ticker));
         }
 
         var tradeCount = items.Count(item => item.EdgeVerdict == EdgeVerdict.TRADE);
@@ -1187,6 +1338,13 @@ public sealed class SignalPipelineService
     /// Invariant-culture decimal formatting for server-generated sentences, so a
     /// machine with a comma decimal separator never produces "PHP 1,5" style text.
     /// </summary>
+    private static int VerdictTier(EdgeVerdict verdict) => verdict switch
+    {
+        EdgeVerdict.TRADE => 0,
+        EdgeVerdict.SMALL_SIZE => 1,
+        _ => 2
+    };
+
     private static string FormatMoney(decimal value) =>
         value.ToString("0.###", CultureInfo.InvariantCulture);
 }

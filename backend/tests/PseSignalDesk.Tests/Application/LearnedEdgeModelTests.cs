@@ -122,13 +122,17 @@ public sealed class LearnedEdgeModelTests
     {
         // A stored fit addresses its weights by key, so the twelve original columns have to keep
         // both their order and their names; only the tail may grow.
-        Assert.Equal(14, TrainedModelFeatures.Length);
+        Assert.Equal(18, TrainedModelFeatures.Length);
         Assert.Equal(TrainedModelFeatures.Length, TrainedModelFeatures.Keys.Length);
         Assert.Equal(TrainedModelFeatures.Keys.Length, TrainedModelFeatures.Labels.Length);
         Assert.Equal("relative_strength_63d", TrainedModelFeatures.Keys[0]);
         Assert.Equal("log10_turnover_20d", TrainedModelFeatures.Keys[11]);
         Assert.Equal("dist_from_ema20_atr", TrainedModelFeatures.Keys[12]);
         Assert.Equal("trailing_dividend_yield_pct", TrainedModelFeatures.Keys[13]);
+        Assert.Equal("dist_from_sma150_pct", TrainedModelFeatures.Keys[14]);
+        Assert.Equal("market_breadth_above_sma50_pct", TrainedModelFeatures.Keys[15]);
+        Assert.Equal("index_realized_vol_20d_pct", TrainedModelFeatures.Keys[16]);
+        Assert.Equal("sector_composite_score", TrainedModelFeatures.Keys[17]);
     }
 
     [Fact]
@@ -145,7 +149,7 @@ public sealed class LearnedEdgeModelTests
 
         var features = TrainedModelFeatures.FromMetric(metric);
 
-        Assert.Equal(14, features.Length);
+        Assert.Equal(18, features.Length);
         Assert.Equal(5m, features[12]);
         Assert.Equal(3.5m, features[13]);
 
@@ -253,5 +257,46 @@ public sealed class LearnedEdgeModelTests
             OptimalKellyFractionMultiplier = kellyFraction,
             IsActive = isActive
         };
+    }
+
+    [Fact]
+    public void ResidualTilt_applies_full_intercept_calibration_while_capping_feature_log_odds()
+    {
+        var zeroWeights = TrainedModelFeatures.Keys.ToDictionary(
+            key => key,
+            _ => 0d,
+            StringComparer.Ordinal);
+        var unitStats = TrainedModelFeatures.Keys.ToDictionary(
+            key => key,
+            _ => new FeatureStat(0d, 1d),
+            StringComparer.Ordinal);
+
+        var calibratedEntity = BuildModel(
+            weightsJson: TrainedModelJson.WriteWeights(zeroWeights),
+            statsJson: TrainedModelJson.WriteStats(unitStats),
+            isActive: true);
+        calibratedEntity.Intercept = -0.85m;
+        var calibrated = LearnedEdgeModel.FromActive(calibratedEntity)!;
+
+        // Pure base-rate calibration is not clipped by the +/-6pp feature cap.
+        var interceptOnlyTilt = calibrated.ResidualTilt(0.45m, new decimal?[TrainedModelFeatures.Length]);
+        Assert.True(interceptOnlyTilt < -0.10m, $"Expected full intercept recalibration beyond -10pp, got {interceptOnlyTilt}");
+
+        var featureWeights = TrainedModelFeatures.Keys.ToDictionary(
+            key => key,
+            key => key == "relative_strength_63d" ? 2.5d : 0d,
+            StringComparer.Ordinal);
+        var tiltedEntity = BuildModel(
+            weightsJson: TrainedModelJson.WriteWeights(featureWeights),
+            statsJson: TrainedModelJson.WriteStats(unitStats),
+            isActive: true);
+        tiltedEntity.Intercept = 0m;
+        var featureModel = LearnedEdgeModel.FromActive(tiltedEntity)!;
+        var features = new decimal?[TrainedModelFeatures.Length];
+        features[0] = 4m;
+
+        // Feature log-odds are blended at 50% and capped to a +/-6pp probability tilt.
+        var featureTilt = featureModel.ResidualTilt(0.45m, features);
+        Assert.Equal(0.06m, featureTilt);
     }
 }

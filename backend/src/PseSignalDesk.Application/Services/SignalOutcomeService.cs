@@ -157,6 +157,9 @@ public sealed class SignalOutcomeService
             return false;
         }
 
+        var breakEvenStop = PseBoardLotService.ComputeBreakEvenStopPrice(item.EntryPrice);
+        var currentStop = item.StopLoss;
+
         for (var index = entryIndex; index < window.Count; index++)
         {
             var session = window[index];
@@ -170,23 +173,24 @@ public sealed class SignalOutcomeService
             if (index > entryIndex || (session.OpenPrice is decimal open && open > item.EntryPrice))
             {
                 stopFill = PseBoardLotService.ResolveStopFillPrice(
-                    item.StopLoss,
+                    currentStop,
                     session.OpenPrice ?? session.ClosePrice,
                     low);
             }
             else
             {
-                stopFill = low <= item.StopLoss ? item.StopLoss : null;
+                stopFill = low <= currentStop ? currentStop : null;
             }
 
             if (stopFill is decimal stopExitPrice)
             {
+                var stopR = NetRealizedR(item.EntryPrice, stopExitPrice, netRiskPerShare, session.TradeDate);
                 ApplyResolution(
                     item,
-                    SignalOutcomeStatus.LOSS_STOP,
+                    stopR > 0m ? SignalOutcomeStatus.EXPIRED_WIN : SignalOutcomeStatus.LOSS_STOP,
                     session.TradeDate,
                     stopExitPrice,
-                    NetRealizedR(item.EntryPrice, stopExitPrice, netRiskPerShare, session.TradeDate),
+                    stopR,
                     index + 1);
                 return true;
             }
@@ -204,6 +208,23 @@ public sealed class SignalOutcomeService
                     NetRealizedR(item.EntryPrice, item.TargetPrice, netRiskPerShare, session.TradeDate),
                     index + 1);
                 return true;
+            }
+
+            // Managed exit ladder parity with the trainer, backtester and blotter: at +1R ratchet
+            // the stop to the fee-paid break-even tick, and at +1.5R trail behind EMA20.
+            var unrealizedR = NetRealizedR(item.EntryPrice, session.ClosePrice, netRiskPerShare, session.TradeDate);
+            if (unrealizedR >= 1.0m && currentStop < breakEvenStop && breakEvenStop < item.TargetPrice)
+            {
+                currentStop = breakEvenStop;
+            }
+
+            if (unrealizedR >= 1.5m && session.Ema20 > 0m)
+            {
+                var trailed = PseBoardLotService.RoundToValidTick(session.Ema20);
+                if (trailed > currentStop && trailed < item.TargetPrice)
+                {
+                    currentStop = trailed;
+                }
             }
         }
 

@@ -60,6 +60,7 @@ public class PseSignalDbContext : DbContext
             entity.Property(e => e.AvgTurnover20dPhp).HasPrecision(18, 2);
             entity.Property(e => e.MedianTurnover20dPhp).HasPrecision(18, 2);
             entity.Property(e => e.WeinsteinStage).HasMaxLength(16);
+            entity.Property(e => e.BarrierStatsJson).HasMaxLength(2000);
             entity.HasIndex(e => new { e.TradeDate, e.Ticker }).IsUnique();
             entity.HasIndex(e => e.Ticker);
         });
@@ -188,6 +189,8 @@ public class PseSignalDbContext : DbContext
             entity.Property(e => e.WeightsJson).IsRequired();
             entity.Property(e => e.FeatureStatsJson).IsRequired();
             entity.Property(e => e.LiveDrift).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(e => e.ValidationFoldCount).HasDefaultValue(1);
+            entity.Property(e => e.ExpectedRWeightsJson).HasMaxLength(4000);
             entity.HasIndex(e => e.Horizon).IsUnique();
         });
     }

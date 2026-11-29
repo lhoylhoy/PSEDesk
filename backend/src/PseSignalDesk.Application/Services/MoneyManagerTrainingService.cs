@@ -218,6 +218,7 @@ public sealed class MoneyManagerTrainingService
             .ToDictionary(horizon => horizon, _ => new List<TrainingTrial>());
         var indexBars = batch.IndexBars ?? Array.Empty<OhlcvBar>();
         var indexRegime = CausalIndexRegime.Build(indexBars);
+        var dailyContext = BuildCausalDailyContext(batch, indexBars);
         var minBars = Math.Max(
             QuantitativeFilterService.MinBarsRequired,
             HorizonProfile.For(SignalHorizon.WEEK).MinHistoryBars);
@@ -280,8 +281,17 @@ public sealed class MoneyManagerTrainingService
                     continue;
                 }
 
-                var features = TrainedModelFeatures.FromMetric(metric);
-                var regime = indexRegime.RegimeAt(bars[index].Date);
+                var sessionDate = bars[index].Date;
+                var ctx = dailyContext.GetValueOrDefault(sessionDate);
+                var sectorScore = ctx?.SectorScores.GetValueOrDefault(stock.Sector);
+                var sectorQuadrant = ctx?.SectorQuadrants.GetValueOrDefault(stock.Sector);
+
+                var features = TrainedModelFeatures.FromMetric(
+                    metric,
+                    ctx?.BreadthAboveSma50Pct,
+                    ctx?.IndexRealizedVol20dPct,
+                    sectorScore);
+                var regime = indexRegime.RegimeAt(sessionDate);
 
                 foreach (var horizon in ProbabilisticEdgeService.AllHorizons)
                 {
@@ -300,7 +310,7 @@ public sealed class MoneyManagerTrainingService
 
                     result[horizon].Add(new TrainingTrial(
                         stock.Ticker,
-                        bars[index].Date,
+                        sessionDate,
                         outcome.Value.ExitDate,
                         outcome.Value.Won,
                         outcome.Value.RealizedR,
@@ -310,7 +320,9 @@ public sealed class MoneyManagerTrainingService
                             profile,
                             outcome.Value,
                             regime,
-                            causalBaseRates[horizon][index]),
+                            causalBaseRates[horizon][index],
+                            ctx?.BreadthAboveSma50Pct,
+                            sectorQuadrant),
                         features));
                 }
             }
@@ -335,7 +347,9 @@ public sealed class MoneyManagerTrainingService
         HorizonProfile profile,
         TrainingOutcome outcome,
         MarketRegime? regime,
-        decimal? causalEmpiricalWinRate = null)
+        decimal? causalEmpiricalWinRate = null,
+        decimal? breadthAboveSma50Pct = null,
+        string? sectorQuadrant = null)
     {
         var disclosures = MarketDataMapper.DeserializeDisclosures(metric.RecentDisclosuresJson);
         var trapFlags = PseDisclosureClassifier.DetectTrapFlags(disclosures);
@@ -358,16 +372,201 @@ public sealed class MoneyManagerTrainingService
             RelativeStrength63d: metric.RelativeStrength63d,
             VolatilityContractionRatio: metric.VolatilityContractionRatio,
             WeinsteinStage: metric.WeinsteinStage,
-            BreadthAboveSma50Pct: null,
+            BreadthAboveSma50Pct: breadthAboveSma50Pct,
             TrapFlags: trapFlags,
             AtrPct: metric.AtrPct,
             TrailingDividendYieldPct: metric.TrailingDividendYieldPct,
-            SectorQuadrant: null,
+            SectorQuadrant: sectorQuadrant,
             TickSpreadPct: tickSpreadPct,
             UpDownVolumeRatio20d: metric.UpDownVolumeRatio20d,
             SlippageInclusiveFeeRate: outcome.FeeRate,
             NetForeignTurnoverRatio: foreignRatio,
             Sector: metric.Sector)).WinProbability;
+    }
+
+    private sealed record CausalDailyContext(
+        decimal? BreadthAboveSma50Pct,
+        decimal? IndexRealizedVol20dPct,
+        IReadOnlyDictionary<string, decimal> SectorScores,
+        IReadOnlyDictionary<string, string> SectorQuadrants);
+
+    /// <summary>
+    /// Computes causal daily breadth, sector rotation composite scores, and 20-session index
+    /// realized volatility across the full evaluated universe so training features and priors
+    /// see the identical cross-sectional state live serving provides.
+    /// </summary>
+    private static Dictionary<DateOnly, CausalDailyContext> BuildCausalDailyContext(
+        MarketDataBatch batch,
+        IReadOnlyList<OhlcvBar> indexBars)
+    {
+        var orderedIndex = indexBars.OrderBy(bar => bar.Date).ToList();
+        var indexVolByDate = new Dictionary<DateOnly, decimal?>();
+        var indexCloseByDate = new Dictionary<DateOnly, decimal>(orderedIndex.Count);
+        var indexDateByPos = new Dictionary<DateOnly, int>(orderedIndex.Count);
+
+        for (var i = 0; i < orderedIndex.Count; i++)
+        {
+            indexCloseByDate[orderedIndex[i].Date] = orderedIndex[i].Close;
+            indexDateByPos[orderedIndex[i].Date] = i;
+
+            if (i >= QuantitativeFilterService.MoneyFlowPeriod)
+            {
+                var windowCloses = new decimal[QuantitativeFilterService.MoneyFlowPeriod + 1];
+                for (var k = 0; k <= QuantitativeFilterService.MoneyFlowPeriod; k++)
+                {
+                    windowCloses[k] = orderedIndex[i - QuantitativeFilterService.MoneyFlowPeriod + k].Close;
+                }
+
+                indexVolByDate[orderedIndex[i].Date] =
+                    QuantitativeFilterService.ComputeRealizedVolatilityPct(windowCloses);
+            }
+        }
+
+        var metricsByDate = new Dictionary<DateOnly, List<StockDailyMetric>>();
+
+        foreach (var stock in batch.Stocks)
+        {
+            var bars = stock.Bars.OrderBy(bar => bar.Date).ToList();
+            if (bars.Count < QuantitativeFilterService.MinBarsRequired)
+            {
+                continue;
+            }
+
+            var sma50 = ComputeSimpleAverageSeries(bars, QuantitativeFilterService.SmaShortPeriod);
+            var sma150 = ComputeSimpleAverageSeries(bars, QuantitativeFilterService.WeinsteinPeriod);
+            var sma200 = ComputeSimpleAverageSeries(bars, QuantitativeFilterService.SmaLongPeriod);
+
+            for (var i = QuantitativeFilterService.MinBarsRequired - 1; i < bars.Count; i++)
+            {
+                if (sma50[i] is not decimal s50 || sma200[i] is not decimal s200)
+                {
+                    continue;
+                }
+
+                string? stage = null;
+                if (i >= QuantitativeFilterService.WeinsteinPeriod + QuantitativeFilterService.WeinsteinSlopeLookback - 1 &&
+                    sma150[i] is decimal cur150 &&
+                    sma150[i - QuantitativeFilterService.WeinsteinSlopeLookback] is decimal prev150)
+                {
+                    if (cur150 < prev150 * 0.995m)
+                    {
+                        stage = "STAGE_4";
+                    }
+                    else if (cur150 > prev150 * 1.005m && bars[i].Close >= cur150)
+                    {
+                        stage = "STAGE_2";
+                    }
+                    else
+                    {
+                        stage = bars[i].Close >= cur150 ? "STAGE_3" : "STAGE_1";
+                    }
+                }
+
+                decimal? rs63 = null;
+                if (i >= 63 &&
+                    bars[i - 63].Close > 0m &&
+                    indexDateByPos.TryGetValue(bars[i].Date, out var idxPos) &&
+                    idxPos >= 63 &&
+                    orderedIndex[idxPos - 63].Close > 0m)
+                {
+                    var sRet = (bars[i].Close - bars[i - 63].Close) / bars[i - 63].Close * 100m;
+                    var iRet = (orderedIndex[idxPos].Close - orderedIndex[idxPos - 63].Close) / orderedIndex[idxPos - 63].Close * 100m;
+                    rs63 = decimal.Round(sRet - iRet, 2, MidpointRounding.AwayFromZero);
+                }
+
+                decimal? upDown = null;
+                if (i >= QuantitativeFilterService.MoneyFlowPeriod)
+                {
+                    var upVol = 0m;
+                    var downVol = 0m;
+                    for (var k = i - QuantitativeFilterService.MoneyFlowPeriod + 1; k <= i; k++)
+                    {
+                        var diff = bars[k].Close - bars[k - 1].Close;
+                        if (diff > 0m)
+                        {
+                            upVol += bars[k].Volume;
+                        }
+                        else if (diff < 0m)
+                        {
+                            downVol += bars[k].Volume;
+                        }
+                    }
+
+                    if (upVol > 0m || downVol > 0m)
+                    {
+                        upDown = downVol <= 0m ? 10m : Math.Min(10m, upVol / downVol);
+                    }
+                }
+
+                if (!metricsByDate.TryGetValue(bars[i].Date, out var list))
+                {
+                    list = new List<StockDailyMetric>(batch.Stocks.Count);
+                    metricsByDate[bars[i].Date] = list;
+                }
+
+                list.Add(new StockDailyMetric
+                {
+                    TradeDate = bars[i].Date,
+                    Ticker = stock.Ticker,
+                    Sector = stock.Sector,
+                    ClosePrice = bars[i].Close,
+                    Sma50 = s50,
+                    Sma200 = s200,
+                    WeinsteinStage = stage,
+                    RelativeStrength63d = rs63,
+                    UpDownVolumeRatio20d = upDown
+                });
+            }
+        }
+
+        var context = new Dictionary<DateOnly, CausalDailyContext>(metricsByDate.Count);
+
+        foreach (var (date, dayMetrics) in metricsByDate)
+        {
+            var breadth = QuantitativeFilterService.ComputeMarketBreadth(dayMetrics);
+            var rotation = SectorRotationService.Compute(dayMetrics);
+            var scores = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+            var quadrants = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var r in rotation)
+            {
+                scores[r.Sector] = r.CompositeScore;
+                quadrants[r.Sector] = r.Quadrant;
+            }
+
+            context[date] = new CausalDailyContext(
+                breadth.AboveSma50Pct,
+                indexVolByDate.GetValueOrDefault(date),
+                scores,
+                quadrants);
+        }
+
+        return context;
+    }
+
+    private static decimal?[] ComputeSimpleAverageSeries(IReadOnlyList<OhlcvBar> bars, int period)
+    {
+        var result = new decimal?[bars.Count];
+        if (bars.Count < period || period <= 0)
+        {
+            return result;
+        }
+
+        var running = 0m;
+        for (var i = 0; i < period; i++)
+        {
+            running += bars[i].Close;
+        }
+
+        result[period - 1] = running / period;
+
+        for (var i = period; i < bars.Count; i++)
+        {
+            running += bars[i].Close - bars[i - period].Close;
+            result[i] = running / period;
+        }
+
+        return result;
     }
 
     internal static bool IsEligible(StockDailyMetric metric, HorizonProfile profile)
@@ -754,11 +953,13 @@ public sealed class MoneyManagerTrainingService
         }
     }
 
+    /// <summary>Minimum trials needed to switch from single 70/30 split to 3-fold expanding CV.</summary>
+    public const int MinimumMultiFoldTrials = 240;
+
     /// <summary>
-    /// Fits one horizon and decides whether it earned the right to price live picks. The split
-    /// is chronological: the first 70% of resolved trades fit the weights, the last 30% grade
-    /// them. Training trades whose forward window had not cleared before the first held-out
-    /// entry are purged, and one extra forward window of embargo is left between the slices.
+    /// Fits one horizon and decides whether it earned the right to price live picks. Uses
+    /// expanding-window purged walk-forward CV (3 folds) when sufficient history exists, and
+    /// falls back to a chronological 70/30 purged split on shorter tapes.
     /// </summary>
     internal static TrainedHorizonModel Fit(SignalHorizon horizon, IReadOnlyList<TrainingTrial> trials)
     {
@@ -776,39 +977,133 @@ public sealed class MoneyManagerTrainingService
             return BuildPriorFallback(horizon, ordered, nowUtc, embargo);
         }
 
+        if (ordered.Count >= MinimumMultiFoldTrials)
+        {
+            var expandingFolds = new (decimal TrainEndFrac, decimal ValEndFrac)[]
+            {
+                (0.55m, 0.70m),
+                (0.70m, 0.85m),
+                (0.85m, 1.00m)
+            };
+
+            var evaluatedFolds = new List<FoldEvaluation>(3);
+
+            foreach (var (trainEndFrac, valEndFrac) in expandingFolds)
+            {
+                var trainEndIdx = Math.Clamp((int)Math.Floor(ordered.Count * (double)trainEndFrac), 1, ordered.Count - 1);
+                var valEndIdx = valEndFrac >= 1.00m
+                    ? ordered.Count
+                    : Math.Clamp((int)Math.Floor(ordered.Count * (double)valEndFrac), trainEndIdx + 1, ordered.Count);
+
+                var foldEval = EvaluateFold(ordered, trainEndIdx, valEndIdx, embargo);
+                if (foldEval is not null && foldEval.Validation.Count >= 15)
+                {
+                    evaluatedFolds.Add(foldEval);
+                }
+            }
+
+            if (evaluatedFolds.Count >= 2)
+            {
+                return BuildMultiFoldModel(horizon, ordered, evaluatedFolds, nowUtc, embargo);
+            }
+        }
+
         var splitIndex = Math.Clamp(
             (int)Math.Floor(ordered.Count * (double)TrainFraction),
             1,
             ordered.Count - 1);
 
-        var validationStart = ordered[splitIndex].EntryDate;
-
-        var train = ordered
-            .Take(splitIndex)
-            .Where(trade => WeekdaySessionsBetween(trade.ExitDate, validationStart) >= embargo)
-            .ToList();
-        var validation = ordered.Skip(splitIndex).ToList();
-
-        if (train.Count < MinimumTrainingTrialsForFit || validation.Count == 0)
+        var singleFold = EvaluateFold(ordered, splitIndex, ordered.Count, embargo);
+        if (singleFold is null)
         {
             return BuildPriorFallback(horizon, ordered, nowUtc, embargo);
         }
 
-        var (means, scales, observed) = FitFeatureStats(train);
-        var usable = observed.Select(count => count >= MinimumFeatureObservations).ToArray();
+        return BuildSingleFoldModel(horizon, ordered, singleFold, nowUtc, embargo);
+    }
+
+    private sealed record FoldEvaluation(
+        IReadOnlyList<TrainingTrial> Train,
+        IReadOnlyList<TrainingTrial> Validation,
+        double[][] TrainX,
+        double[] TrainY,
+        double[] TrainWeights,
+        double[] TrainOffsets,
+        double[] Means,
+        double[] Scales,
+        bool[] Usable,
+        LogisticModelTrainer.FitResult Fitted,
+        decimal SelectedLambda,
+        double[] ValidationProbabilities,
+        double[] BaselineProbabilities,
+        double[] PriorProbabilities,
+        double TrainedBrier,
+        double BaselineBrier,
+        double TrainedLogLoss,
+        double BaselineLogLoss,
+        decimal TrainAvgWinR,
+        decimal TrainAvgLossR,
+        decimal PolicyExpectancyR)
+    {
+        public bool BeatsBaseline =>
+            TrainedBrier < BaselineBrier &&
+            TrainedBrier < 0.25d &&
+            TrainedLogLoss <= BaselineLogLoss;
+    }
+
+    private static FoldEvaluation? EvaluateFold(
+        IReadOnlyList<TrainingTrial> ordered,
+        int trainEndIndex,
+        int validationEndIndex,
+        int embargo)
+    {
+        if (trainEndIndex <= 0 || validationEndIndex <= trainEndIndex)
+        {
+            return null;
+        }
+
+        var validationStart = ordered[trainEndIndex].EntryDate;
+
+        var train = ordered
+            .Take(trainEndIndex)
+            .Where(trade => WeekdaySessionsBetween(trade.ExitDate, validationStart) >= embargo)
+            .ToList();
+        var validation = ordered
+            .Skip(trainEndIndex)
+            .Take(validationEndIndex - trainEndIndex)
+            .ToList();
+
+        if (train.Count < MinimumTrainingTrialsForFit || validation.Count == 0)
+        {
+            return null;
+        }
+
+        var (means, scales, _) = FitFeatureStats(train, out var usable);
         var trainX = train.Select(trade => Standardize(trade.Features, means, scales, usable)).ToArray();
         var validationX = validation.Select(trade => Standardize(trade.Features, means, scales, usable)).ToArray();
+
         var trainY = train.Select(trade => trade.Won ? 1d : 0d).ToArray();
         var validationY = validation.Select(trade => trade.Won ? 1d : 0d).ToArray();
 
-        // Residual learning: the structural prior enters the linear predictor as an offset, so
-        // the weights explain the edge the heuristic missed instead of restating it.
         var trainOffsets = train.Select(trade => LogisticModelTrainer.Logit((double)trade.StructuralPrior)).ToArray();
         var validationOffsets = validation.Select(trade => LogisticModelTrainer.Logit((double)trade.StructuralPrior)).ToArray();
 
-        // Date clusters and payoff magnitude: a 25-name index-surge session must not outvote 25
-        // idiosyncratic setups, and a +2.5R target hit must carry more weight than a +0.02R scratch.
         var trainWeights = ComputeSampleWeights(train);
+        var selectedLambda = SelectLambda(train, trainX, trainY, trainWeights, trainOffsets, embargo);
+
+        var fitted = LogisticModelTrainer.Fit(
+            trainX,
+            trainY,
+            (double)selectedLambda,
+            sampleWeights: trainWeights,
+            offsets: trainOffsets);
+
+        var validationProbabilities = validationX
+            .Select((row, index) => ApplyDeployedResidual(
+                (double)validation[index].StructuralPrior,
+                fitted.Intercept,
+                LogisticModelTrainer.Predict(fitted, row, validationOffsets[index])))
+            .ToArray();
 
         var baseRate = ShrunkBaseRate(train);
         var baselineProbabilities = validationY.Select(_ => baseRate).ToArray();
@@ -821,66 +1116,201 @@ public sealed class MoneyManagerTrainingService
         var effectiveBaselineBrier = Math.Min(baselineBrier, priorBrier);
         var effectiveBaselineLogLoss = Math.Min(baselineLogLoss, priorLogLoss);
 
-        // Hyper-parameter selection may not read the slice that grades the model. Selecting lambda
-        // on the held-out Brier turned the promotion test into a peek (pick the strength that
-        // flatters the very trades used to justify going live), so lambda is now chosen on an
-        // inner chronological split *inside* the training slice, with the same forward-window
-        // purge, and then refit on the whole training slice. The validation slice is touched once,
-        // by the gate below.
-        var selectedLambda = SelectLambda(train, trainX, trainY, trainWeights, trainOffsets, embargo);
+        var trainedBrier = BrierScore(validationProbabilities, validationY);
+        var trainedLogLoss = LogLoss(validationProbabilities, validationY);
+        var (trainAvgWinR, trainAvgLossR) = ComputeConditionalPayoffs(train);
+        var policyExpectancyR = ComputePolicyExpectancyR(validation, validationProbabilities, trainAvgWinR, trainAvgLossR);
 
-        var fitted = LogisticModelTrainer.Fit(
+        return new FoldEvaluation(
+            train,
+            validation,
             trainX,
             trainY,
-            (double)selectedLambda,
-            sampleWeights: trainWeights,
-            offsets: trainOffsets);
-
-        // Grade the exact blended and +/-6pp clamped residual probability that live serving emits.
-        var validationProbabilities = validationX
-            .Select((row, index) => ApplyDeployedResidual(
-                (double)validation[index].StructuralPrior,
-                LogisticModelTrainer.Predict(fitted, row, validationOffsets[index])))
-            .ToArray();
-
-        var best = new FitChoice(
+            trainWeights,
+            trainOffsets,
+            means,
+            scales,
+            usable,
             fitted,
             selectedLambda,
-            BrierScore(validationProbabilities, validationY),
-            LogLoss(validationProbabilities, validationY),
-            validationProbabilities);
+            validationProbabilities,
+            baselineProbabilities,
+            priorProbabilities,
+            trainedBrier,
+            effectiveBaselineBrier,
+            trainedLogLoss,
+            effectiveBaselineLogLoss,
+            trainAvgWinR,
+            trainAvgLossR,
+            policyExpectancyR);
+    }
 
-        var trainedBrier = best.Brier;
+    private static TrainedHorizonModel BuildSingleFoldModel(
+        SignalHorizon horizon,
+        IReadOnlyList<TrainingTrial> ordered,
+        FoldEvaluation fold,
+        DateTime nowUtc,
+        int embargo)
+    {
+        var validationY = fold.Validation.Select(trade => trade.Won ? 1d : 0d).ToArray();
+        var ece = ComputeExpectedCalibrationError(fold.ValidationProbabilities, validationY);
 
-        // The held-out trades the model would actually have *funded*: positive expected value at
-        // the model's own probability and the friction the ticket charges. A fit that only
-        // improves calibration while funding losing trades is not a money manager.
-        var policyExpectancyR = ComputePolicyExpectancyR(validation, best.ValidationProbabilities);
+        var isActive = fold.Validation.Count >= MinimumValidationTrials &&
+                       ordered.Count >= MinimumTrials &&
+                       fold.TrainedBrier < fold.BaselineBrier &&
+                       fold.TrainedBrier < 0.25d &&
+                       fold.TrainedLogLoss <= fold.BaselineLogLoss &&
+                       fold.PolicyExpectancyR > 0m;
 
-        var isActive = validation.Count >= MinimumValidationTrials &&
-                       train.Count + validation.Count >= MinimumTrials &&
+        var ridge = FitExpectedRHead(fold.Train, fold.TrainX, fold.TrainWeights, (double)fold.SelectedLambda);
+
+        return PersistableModel(
+            horizon,
+            fold.Train,
+            fold.Validation,
+            fold.ValidationProbabilities,
+            fold.BaselineBrier,
+            fold.TrainedBrier,
+            fold.BaselineLogLoss,
+            fold.TrainedLogLoss,
+            ece,
+            fold.PolicyExpectancyR,
+            validationFoldCount: 1,
+            fold.TrainAvgWinR,
+            fold.TrainAvgLossR,
+            fold.Means,
+            fold.Scales,
+            fold.Usable,
+            fold.Fitted,
+            ridge,
+            isActive,
+            nowUtc,
+            embargo);
+    }
+
+    private static TrainedHorizonModel BuildMultiFoldModel(
+        SignalHorizon horizon,
+        IReadOnlyList<TrainingTrial> ordered,
+        IReadOnlyList<FoldEvaluation> folds,
+        DateTime nowUtc,
+        int embargo)
+    {
+        var pooledVal = new List<TrainingTrial>();
+        var pooledProbs = new List<double>();
+        var pooledBaseProbs = new List<double>();
+        var pooledPriorProbs = new List<double>();
+        var pooledFundedR = new List<decimal>();
+
+        foreach (var fold in folds)
+        {
+            pooledVal.AddRange(fold.Validation);
+            pooledProbs.AddRange(fold.ValidationProbabilities);
+            pooledBaseProbs.AddRange(fold.BaselineProbabilities);
+            pooledPriorProbs.AddRange(fold.PriorProbabilities);
+
+            for (var i = 0; i < fold.Validation.Count; i++)
+            {
+                var trade = fold.Validation[i];
+                if (trade.NetRiskReward <= 0m)
+                {
+                    continue;
+                }
+
+                var p = (decimal)fold.ValidationProbabilities[i];
+                var winPayoff = Math.Min(trade.NetRiskReward, fold.TrainAvgWinR);
+                var ev = (p * winPayoff) - ((1m - p) * fold.TrainAvgLossR);
+                if (ev > 0m)
+                {
+                    pooledFundedR.Add(trade.RealizedR);
+                }
+            }
+        }
+
+        var pooledY = pooledVal.Select(trade => trade.Won ? 1d : 0d).ToArray();
+        var pooledProbArr = pooledProbs.ToArray();
+        var pooledBaseArr = pooledBaseProbs.ToArray();
+        var pooledPriorArr = pooledPriorProbs.ToArray();
+
+        var trainedBrier = BrierScore(pooledProbArr, pooledY);
+        var trainedLogLoss = LogLoss(pooledProbArr, pooledY);
+        var effectiveBaselineBrier = Math.Min(BrierScore(pooledBaseArr, pooledY), BrierScore(pooledPriorArr, pooledY));
+        var effectiveBaselineLogLoss = Math.Min(LogLoss(pooledBaseArr, pooledY), LogLoss(pooledPriorArr, pooledY));
+        var ece = ComputeExpectedCalibrationError(pooledProbArr, pooledY);
+        var policyExpectancyR = pooledFundedR.Count == 0
+            ? 0m
+            : decimal.Round(pooledFundedR.Sum() / pooledFundedR.Count, 4, MidpointRounding.AwayFromZero);
+
+        var foldsBeatingBaseline = folds.Count(fold => fold.BeatsBaseline);
+        var requiredWinningFolds = (int)Math.Ceiling(folds.Count / 2.0d);
+
+        var isActive = pooledVal.Count >= MinimumValidationTrials &&
+                       ordered.Count >= MinimumTrials &&
                        trainedBrier < effectiveBaselineBrier &&
                        trainedBrier < 0.25d &&
-                       best.LogLoss <= effectiveBaselineLogLoss &&
-                       policyExpectancyR > 0m;
+                       trainedLogLoss <= effectiveBaselineLogLoss &&
+                       policyExpectancyR > 0m &&
+                       foldsBeatingBaseline >= requiredWinningFolds;
 
+        var finalFold = folds[^1];
+        var ridge = FitExpectedRHead(finalFold.Train, finalFold.TrainX, finalFold.TrainWeights, (double)finalFold.SelectedLambda);
+
+        return PersistableModel(
+            horizon,
+            finalFold.Train,
+            pooledVal,
+            pooledProbArr,
+            effectiveBaselineBrier,
+            trainedBrier,
+            effectiveBaselineLogLoss,
+            trainedLogLoss,
+            ece,
+            policyExpectancyR,
+            folds.Count,
+            finalFold.TrainAvgWinR,
+            finalFold.TrainAvgLossR,
+            finalFold.Means,
+            finalFold.Scales,
+            finalFold.Usable,
+            finalFold.Fitted,
+            ridge,
+            isActive,
+            nowUtc,
+            embargo);
+    }
+
+    private static TrainedHorizonModel PersistableModel(
+        SignalHorizon horizon,
+        IReadOnlyList<TrainingTrial> train,
+        IReadOnlyList<TrainingTrial> validation,
+        double[] validationProbabilities,
+        double baselineBrier,
+        double trainedBrier,
+        double baselineLogLoss,
+        double trainedLogLoss,
+        decimal ece,
+        decimal policyExpectancyR,
+        int validationFoldCount,
+        decimal trainAvgWinR,
+        decimal trainAvgLossR,
+        double[] means,
+        double[] scales,
+        bool[] usable,
+        LogisticModelTrainer.FitResult fitted,
+        LogisticModelTrainer.FitResult ridge,
+        bool isActive,
+        DateTime nowUtc,
+        int embargo)
+    {
         var weights = new Dictionary<string, double>(StringComparer.Ordinal);
+        var expectedRWeights = new Dictionary<string, double>(StringComparer.Ordinal);
         var stats = new Dictionary<string, FeatureStat>(StringComparer.Ordinal);
 
         for (var index = 0; index < TrainedModelFeatures.Length; index++)
         {
-            // A factor the training slice barely observed was given an all-zero design column, so
-            // it carries no weight and is stored with the neutral mean/scale above. Live inference
-            // therefore cannot price a pick on a column the fit could not learn.
-            weights[TrainedModelFeatures.Keys[index]] = usable[index]
-                ? Math.Round(best.Fitted.Weights[index], 6)
-                : 0d;
-
-            // A factor that never showed up is stored with a neutral mean and unit scale, so
-            // inference imputes zero contribution instead of dividing by an empty range.
-            stats[TrainedModelFeatures.Keys[index]] = new FeatureStat(
-                Math.Round(means[index], 6),
-                Math.Round(scales[index], 6));
+            var key = TrainedModelFeatures.Keys[index];
+            weights[key] = usable[index] ? Math.Round(fitted.Weights[index], 6) : 0d;
+            expectedRWeights[key] = usable[index] ? Math.Round(ridge.Weights[index], 6) : 0d;
+            stats[key] = new FeatureStat(Math.Round(means[index], 6), Math.Round(scales[index], 6));
         }
 
         return new TrainedHorizonModel
@@ -889,35 +1319,57 @@ public sealed class MoneyManagerTrainingService
             TrainedAtUtc = nowUtc,
             TrainStartDate = train[0].EntryDate,
             TrainEndDate = train.Max(trade => trade.ExitDate),
-            ValidationStartDate = validationStart,
+            ValidationStartDate = validation[0].EntryDate,
             ValidationEndDate = validation.Max(trade => trade.ExitDate),
             TrainSampleCount = train.Count,
             ValidationSampleCount = validation.Count,
             EmbargoBars = embargo,
-            BaselineBrierScore = decimal.Round((decimal)effectiveBaselineBrier, 6, MidpointRounding.AwayFromZero),
+            BaselineBrierScore = decimal.Round((decimal)baselineBrier, 6, MidpointRounding.AwayFromZero),
             TrainedBrierScore = decimal.Round((decimal)trainedBrier, 6, MidpointRounding.AwayFromZero),
-            BaselineLogLoss = decimal.Round((decimal)effectiveBaselineLogLoss, 6, MidpointRounding.AwayFromZero),
-            TrainedLogLoss = decimal.Round((decimal)best.LogLoss, 6, MidpointRounding.AwayFromZero),
+            BaselineLogLoss = decimal.Round((decimal)baselineLogLoss, 6, MidpointRounding.AwayFromZero),
+            TrainedLogLoss = decimal.Round((decimal)trainedLogLoss, 6, MidpointRounding.AwayFromZero),
             ValidationWinRate = decimal.Round(WinRate(validation), 4, MidpointRounding.AwayFromZero),
             ValidationExpectancyR = decimal.Round(ExpectancyR(validation), 4, MidpointRounding.AwayFromZero),
             ValidationProfitFactor = decimal.Round(ProfitFactor(validation), 4, MidpointRounding.AwayFromZero),
-            OptimalKellyFractionMultiplier = OptimalKelly(validation, best.ValidationProbabilities),
-            Intercept = decimal.Round((decimal)best.Fitted.Intercept, 6, MidpointRounding.AwayFromZero),
+            OptimalKellyFractionMultiplier = OptimalKelly(validation, validationProbabilities, trainAvgWinR, trainAvgLossR),
+            Intercept = decimal.Round((decimal)fitted.Intercept, 6, MidpointRounding.AwayFromZero),
             WeightsJson = TrainedModelJson.WriteWeights(weights),
             FeatureStatsJson = TrainedModelJson.WriteStats(stats),
-            IsActive = isActive
+            IsActive = isActive,
+            ExpectedCalibrationError = decimal.Round(ece, 6, MidpointRounding.AwayFromZero),
+            PolicyExpectancyR = policyExpectancyR,
+            ValidationFoldCount = validationFoldCount,
+            ConditionalAvgWinR = decimal.Round(trainAvgWinR, 4, MidpointRounding.AwayFromZero),
+            ConditionalAvgLossR = decimal.Round(trainAvgLossR, 4, MidpointRounding.AwayFromZero),
+            ExpectedRWeightsJson = TrainedModelJson.WriteExpectedRModel(
+                new ExpectedRModelPayload(Math.Round(ridge.Intercept, 6), expectedRWeights))
         };
     }
 
-    private static double ApplyDeployedResidual(double priorProbability, double rawPosterior)
+    private static LogisticModelTrainer.FitResult FitExpectedRHead(
+        IReadOnlyList<TrainingTrial> train,
+        double[][] trainX,
+        double[] trainWeights,
+        double lambda)
+    {
+        var y = train
+            .Select(trade => Math.Clamp((double)trade.RealizedR, -2.0d, 3.0d))
+            .ToArray();
+
+        return LogisticModelTrainer.FitRidge(trainX, y, Math.Max(lambda, 8d), trainWeights);
+    }
+
+    private static double ApplyDeployedResidual(double priorProbability, double intercept, double rawPosterior)
     {
         var prior = Math.Clamp(priorProbability, 0.01d, 0.99d);
+        var priorLogit = LogisticModelTrainer.Logit(prior);
+        var calibratedPrior = LogisticModelTrainer.Sigmoid(priorLogit + intercept);
         var tilt = Math.Clamp(
-            (rawPosterior - prior) * (double)LearnedEdgeModel.BlendWeight,
+            (rawPosterior - calibratedPrior) * (double)LearnedEdgeModel.BlendWeight,
             -(double)LearnedEdgeModel.MaximumTilt,
             (double)LearnedEdgeModel.MaximumTilt);
 
-        return Math.Clamp(prior + tilt, 0.05d, 0.95d);
+        return Math.Clamp(calibratedPrior + tilt, 0.05d, 0.95d);
     }
 
     /// <summary>
@@ -968,6 +1420,7 @@ public sealed class MoneyManagerTrainingService
             var probabilities = gradeIndices
                 .Select(index => ApplyDeployedResidual(
                     (double)train[index].StructuralPrior,
+                    fitted.Intercept,
                     LogisticModelTrainer.Predict(fitted, trainX[index], trainOffsets[index])))
                 .ToArray();
             var labels = gradeIndices.Select(index => trainY[index]).ToArray();
@@ -1056,18 +1509,20 @@ public sealed class MoneyManagerTrainingService
     }
 
     /// <summary>
-    /// Mean and sample standard deviation are fitted on the training slice only. Computing
-    /// them on the whole history would leak held-out scale into the fit. The returned count is
-    /// how many training trades actually observed each column; below
-    /// <see cref="MinimumFeatureObservations"/> the column keeps a neutral mean and unit scale,
-    /// because a distribution fitted on a handful of rows would standardise a live value into a
-    /// number the model never saw.
+    /// Mean and sample standard deviation are fitted on the training slice only. Below
+    /// <see cref="MinimumFeatureObservations"/> observations, near-constant features, binary
+    /// features whose minority class has fewer than <see cref="MinimumFeatureObservations"/>
+    /// rows, and features with <c>|r| &gt;= 0.95</c> against an earlier usable feature are all
+    /// retired to neutral <c>(0, 1)</c> with zero weight so collinearity and OOD shocks are eliminated.
     /// </summary>
-    private static (double[] Means, double[] Scales, int[] Observed) FitFeatureStats(IReadOnlyList<TrainingTrial> train)
+    private static (double[] Means, double[] Scales, int[] Observed) FitFeatureStats(
+        IReadOnlyList<TrainingTrial> train,
+        out bool[] usable)
     {
         var means = new double[TrainedModelFeatures.Length];
         var scales = new double[TrainedModelFeatures.Length];
         var counts = new int[TrainedModelFeatures.Length];
+        usable = new bool[TrainedModelFeatures.Length];
 
         for (var index = 0; index < TrainedModelFeatures.Length; index++)
         {
@@ -1075,7 +1530,7 @@ public sealed class MoneyManagerTrainingService
 
             foreach (var trade in train)
             {
-                if (trade.Features[index] is decimal value)
+                if (index < trade.Features.Length && trade.Features[index] is decimal value)
                 {
                     observed.Add((double)value);
                 }
@@ -1090,14 +1545,100 @@ public sealed class MoneyManagerTrainingService
                 continue;
             }
 
+            var isBinary = observed.All(v => Math.Abs(v) < 1e-9d || Math.Abs(v - 1d) < 1e-9d);
+            if (isBinary)
+            {
+                var ones = observed.Count(v => Math.Abs(v - 1d) < 1e-9d);
+                var zeros = observed.Count - ones;
+                if (Math.Min(ones, zeros) < MinimumFeatureObservations)
+                {
+                    means[index] = 0d;
+                    scales[index] = 1d;
+                    continue;
+                }
+            }
+
             var mean = observed.Average();
             var variance = observed.Sum(value => (value - mean) * (value - mean)) / (observed.Count - 1);
+            var std = variance > 0d ? Math.Sqrt(variance) : 0d;
+
+            if (std < 1e-6d)
+            {
+                means[index] = 0d;
+                scales[index] = 1d;
+                continue;
+            }
+
+            // Retire features that are >95% collinear with an already-kept earlier column.
+            var redundant = false;
+            for (var prev = 0; prev < index; prev++)
+            {
+                if (!usable[prev])
+                {
+                    continue;
+                }
+
+                if (Math.Abs(ComputePairwiseCorrelation(train, prev, index)) >= 0.95d)
+                {
+                    redundant = true;
+                    break;
+                }
+            }
+
+            if (redundant)
+            {
+                means[index] = 0d;
+                scales[index] = 1d;
+                continue;
+            }
 
             means[index] = mean;
-            scales[index] = variance > 0d ? Math.Sqrt(variance) : 1d;
+            scales[index] = std;
+            usable[index] = true;
         }
 
         return (means, scales, counts);
+    }
+
+    private static double ComputePairwiseCorrelation(IReadOnlyList<TrainingTrial> rows, int colA, int colB)
+    {
+        var xs = new List<double>(rows.Count);
+        var ys = new List<double>(rows.Count);
+
+        foreach (var row in rows)
+        {
+            if (colA < row.Features.Length &&
+                colB < row.Features.Length &&
+                row.Features[colA] is decimal a &&
+                row.Features[colB] is decimal b)
+            {
+                xs.Add((double)a);
+                ys.Add((double)b);
+            }
+        }
+
+        if (xs.Count < MinimumFeatureObservations)
+        {
+            return 0d;
+        }
+
+        var meanX = xs.Average();
+        var meanY = ys.Average();
+        var cov = 0d;
+        var varX = 0d;
+        var varY = 0d;
+
+        for (var i = 0; i < xs.Count; i++)
+        {
+            var dx = xs[i] - meanX;
+            var dy = ys[i] - meanY;
+            cov += dx * dy;
+            varX += dx * dx;
+            varY += dy * dy;
+        }
+
+        var denom = Math.Sqrt(varX * varY);
+        return denom > 1e-12d ? cov / denom : 0d;
     }
 
     /// <summary>
@@ -1112,7 +1653,7 @@ public sealed class MoneyManagerTrainingService
 
         for (var index = 0; index < row.Length; index++)
         {
-            row[index] = usable[index] && features[index] is decimal value
+            row[index] = usable[index] && index < features.Length && features[index] is decimal value
                 ? ((double)value - means[index]) / scales[index]
                 : 0d;
         }
@@ -1204,7 +1745,62 @@ public sealed class MoneyManagerTrainingService
     /// of full Kelly", never "risk a quarter of the account".
     /// </para>
     /// </summary>
-    private static decimal OptimalKelly(IReadOnlyList<TrainingTrial> validation, double[] probabilities)
+    /// <summary>
+    /// Conditional win and loss payoff magnitudes measured strictly on the training slice so
+    /// held-out funding decisions price scratch/expiry winners at what they actually pay.
+    /// </summary>
+    private static (decimal AvgWinR, decimal AvgLossR) ComputeConditionalPayoffs(IReadOnlyList<TrainingTrial> train)
+    {
+        var wins = train.Where(t => t.RealizedR > 0m).Select(t => t.RealizedR).ToList();
+        var losses = train.Where(t => t.RealizedR <= 0m).Select(t => Math.Abs(t.RealizedR)).ToList();
+
+        var avgWinR = wins.Count > 0 ? wins.Average() : 1.5m;
+        var avgLossR = losses.Count > 0 ? Math.Max(0.1m, losses.Average()) : 1.0m;
+
+        return (avgWinR, avgLossR);
+    }
+
+    private static decimal ComputeExpectedCalibrationError(double[] probabilities, double[] labels, int bins = 5)
+    {
+        if (probabilities.Length == 0 || probabilities.Length != labels.Length)
+        {
+            return 0m;
+        }
+
+        var ece = 0d;
+        for (var b = 0; b < bins; b++)
+        {
+            var low = (double)b / bins;
+            var high = (double)(b + 1) / bins;
+            var sumPred = 0d;
+            var sumActual = 0d;
+            var count = 0;
+
+            for (var i = 0; i < probabilities.Length; i++)
+            {
+                var p = probabilities[i];
+                if (p >= low && (b == bins - 1 ? p <= high : p < high))
+                {
+                    sumPred += p;
+                    sumActual += labels[i];
+                    count++;
+                }
+            }
+
+            if (count > 0)
+            {
+                ece += ((double)count / probabilities.Length) * Math.Abs((sumPred - sumActual) / count);
+            }
+        }
+
+        return decimal.Round((decimal)ece, 6, MidpointRounding.AwayFromZero);
+    }
+
+    private static decimal OptimalKelly(
+        IReadOnlyList<TrainingTrial> validation,
+        double[] probabilities,
+        decimal conditionalWinR = 0m,
+        decimal conditionalLossR = 1m)
     {
         if (validation.Count == 0 || probabilities.Length != validation.Count)
         {
@@ -1220,8 +1816,11 @@ public sealed class MoneyManagerTrainingService
             .Select(entry =>
             {
                 var probability = entry.Probability;
-                var rewardRisk = (double)entry.Trade.NetRiskReward;
-                var expectedValue = (probability * rewardRisk) - (1d - probability);
+                var rawRr = (double)entry.Trade.NetRiskReward;
+                var winPayoff = conditionalWinR > 0m ? Math.Min(rawRr, (double)conditionalWinR) : rawRr;
+                var lossPayoff = conditionalLossR > 0m ? (double)conditionalLossR : 1d;
+                var rewardRisk = lossPayoff > 0d ? winPayoff / lossPayoff : winPayoff;
+                var expectedValue = (probability * winPayoff) - ((1d - probability) * lossPayoff);
                 var fullKelly = rewardRisk > 0d
                     ? Math.Max(0d, probability - ((1d - probability) / rewardRisk))
                     : 0d;
@@ -1271,13 +1870,14 @@ public sealed class MoneyManagerTrainingService
     }
 
     /// <summary>
-    /// Mean realized R of the held-out trades the model would have funded (predicted
-    /// probability high enough to make expected value positive at that trade's own net
-    /// reward/risk). Zero when nothing qualifies, which fails the promotion gate.
+    /// Mean realized R of the held-out trades the model would have funded using training-slice
+    /// conditional win/loss payoffs instead of assuming every winner hits the full target.
     /// </summary>
     private static decimal ComputePolicyExpectancyR(
         IReadOnlyList<TrainingTrial> validation,
-        double[] probabilities)
+        double[] probabilities,
+        decimal conditionalWinR = 0m,
+        decimal conditionalLossR = 1m)
     {
         if (validation.Count == 0 || probabilities.Length != validation.Count)
         {
@@ -1296,7 +1896,9 @@ public sealed class MoneyManagerTrainingService
             }
 
             var probability = (decimal)probabilities[index];
-            var expectedValue = (probability * rewardRisk) - (1m - probability);
+            var winPayoff = conditionalWinR > 0m ? Math.Min(rewardRisk, conditionalWinR) : rewardRisk;
+            var lossPayoff = conditionalLossR > 0m ? conditionalLossR : 1m;
+            var expectedValue = (probability * winPayoff) - ((1m - probability) * lossPayoff);
 
             if (expectedValue > 0m)
             {
@@ -1310,10 +1912,10 @@ public sealed class MoneyManagerTrainingService
     }
 
     /// <summary>
-    /// Per-trial fitting weight: <c>1 / sqrt(signals on the same entry date)</c> so one
-    /// market-wide beta session cannot dominate the fit, times
-    /// <c>clamp(0.5 + 0.5 * |RealizedR|, 0.5, 2.0)</c> so a target hit outranks a scratch. The
-    /// vector is normalised to mean 1, which keeps the L2 penalty on a comparable scale.
+    /// Per-trial fitting weight for binary probability estimation:
+    /// <c>1 / sqrt(signals on the same entry date)</c> normalized to mean 1, so crowded
+    /// market-wide sessions do not outvote idiosyncratic setups without biasing predicted
+    /// win probabilities by payoff magnitude.
     /// </summary>
     private static double[] ComputeSampleWeights(IReadOnlyList<TrainingTrial> trials)
     {
@@ -1324,13 +1926,7 @@ public sealed class MoneyManagerTrainingService
 
         for (var index = 0; index < trials.Count; index++)
         {
-            var clusterWeight = 1d / Math.Sqrt(perDate[trials[index].EntryDate]);
-            var magnitude = Math.Clamp(
-                0.5d + (0.5d * Math.Abs((double)trials[index].RealizedR)),
-                (double)MinimumMagnitudeWeight,
-                (double)MaximumMagnitudeWeight);
-
-            weights[index] = clusterWeight * magnitude;
+            weights[index] = 1d / Math.Sqrt(perDate[trials[index].EntryDate]);
         }
 
         var mean = weights.Average();

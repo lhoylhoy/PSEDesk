@@ -13,7 +13,7 @@ Last reviewed: 2026-11-26. The reader-facing summary is the first-run gate in
 | --- | --- | --- |
 | `backend/**/psedesk*.db` (SQLite) | Market snapshots, per-session metrics, disclosures, published signals, the forward-outcome ledger, the paper blotter and its settings, knowledge chunks and their embeddings, and model run metadata | The pipeline, the scorecard and the paper blotter read from it. Nothing is uploaded. |
 | `backend/knowledge-base/*.md` | Hand-written PSE rules and playbooks shipped with the repo | Retrieval corpus for the model |
-| Browser `localStorage` | `psedesk.legalAcceptedVersion` (the consent version you accepted) | So the first-run gate does not reappear on every reload |
+| Browser `localStorage` | `psedesk.legalAcceptedVersion`, `psedesk.viewMode`, `psedesk.welcomeDismissed`, `psedesk.howToReadDismissed` | Remember the consent version, the Simple/Pro choice and two dismissed first-run hints. The colour palette is **not** stored — it follows the local clock (light 06:00–18:00, dark otherwise). |
 | Process environment | `OllamaCloud__ApiKey`, `PSEDESK_OPERATOR_API_KEY` | Credentials. Never persisted by the app, never logged and never returned by an endpoint. |
 | Logs | Run warnings, provider failures, endpoint timings | Debugging. Tickers and prices only, never credentials. |
 
@@ -73,8 +73,9 @@ agreement with them, not by this project.
 ## 5. Cookies, analytics and third-party scripts
 
 None. The frontend ships no analytics, no ad tech, no session cookies and no third-party script tags.
-The only storage used is `localStorage` for the consent version, and every access is wrapped so a
-browser that refuses storage still runs the desk (the gate simply shows once per session).
+The only storage used is `localStorage` for the consent version, the Simple/Pro view mode and two
+dismissed first-run hints, and every access is wrapped so a browser that refuses storage still runs
+the desk (the gate simply shows once per session).
 
 The typeface is no exception: **Outfit is bundled with the app** (`frontend/public/fonts/`,
 OFL 1.1) instead of being linked from a font CDN, so opening the terminal makes no request to

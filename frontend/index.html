@@ -36,27 +36,28 @@
     <meta name="apple-mobile-web-app-title" content="PSE Desk" />
     <title>PSE Signal Desk · Personal PSE Research Notebook</title>
     <script>
-      // Paint the stored theme before the first frame so a light-mode reader never sees a
-      // dark flash. Kept inline (and dependency-free) because it must run before the bundle.
+      // The palette is automatic: light from 06:00 until 18:00 on the reader's own clock, dark
+      // overnight — the same boundaries as LIGHT_START_HOUR / LIGHT_END_HOUR in
+      // src/lib/theme.ts. Paint it before the first frame so a reader never sees the other
+      // palette flash. Kept inline (and dependency-free) because it must run before the bundle.
       (function () {
+        var hour = new Date().getHours();
+        var theme = hour >= 6 && hour < 18 ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', theme);
+
+        // Keep the browser chrome (iOS status bar, Android address bar) on the same colour as
+        // the terminal. Updated again by `applyTheme` when the clock crosses a boundary.
+        var themeColor = document.querySelector('meta[name="theme-color"]');
+        if (themeColor) {
+          themeColor.setAttribute('content', theme === 'dark' ? '#05080d' : '#f3f6fb');
+        }
+
         try {
-          var theme = window.localStorage.getItem('psedesk.theme');
-          if (theme !== 'light' && theme !== 'dark') {
-            theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-          }
-          document.documentElement.setAttribute('data-theme', theme);
-
-          // Keep the browser chrome (iOS status bar, Android address bar) on the same
-          // colour as the terminal. Updated again by `applyTheme` when the user flips it.
-          var themeColor = document.querySelector('meta[name="theme-color"]');
-          if (themeColor) {
-            themeColor.setAttribute('content', theme === 'dark' ? '#05080d' : '#f3f6fb');
-          }
-
+          // The old persisted light/dark switch is retired; drop its key so nothing stale lingers.
+          window.localStorage.removeItem('psedesk.theme');
           var mode = window.localStorage.getItem('psedesk.viewMode');
           document.documentElement.setAttribute('data-view-mode', mode === 'pro' ? 'pro' : 'simple');
         } catch (error) {
-          document.documentElement.setAttribute('data-theme', 'light');
           document.documentElement.setAttribute('data-view-mode', 'simple');
         }
       })();

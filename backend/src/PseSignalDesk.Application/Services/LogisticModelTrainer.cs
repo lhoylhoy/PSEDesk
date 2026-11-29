@@ -142,6 +142,84 @@ internal static class LogisticModelTrainer
         return Sigmoid(eta);
     }
 
+    /// <summary>
+    /// Weighted L2-regularized ridge regression (<c>y = intercept + w · z</c>) used for direct
+    /// winsorized expected-R estimation. The intercept is left unpenalized.
+    /// </summary>
+    public static FitResult FitRidge(
+        double[][] x,
+        double[] y,
+        double lambda,
+        double[]? sampleWeights = null)
+    {
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+
+        var count = x.Length;
+        var features = count == 0 ? 0 : x[0].Length;
+
+        if (count == 0 || features == 0 || y.Length != count)
+        {
+            return new FitResult(0d, new double[features]);
+        }
+
+        var weighted = sampleWeights is not null && sampleWeights.Length == count;
+        var matrix = new double[features + 1, features + 1];
+        var rhs = new double[features + 1];
+
+        for (var row = 0; row < count; row++)
+        {
+            var rowWeight = weighted ? Math.Max(0d, sampleWeights![row]) : 1d;
+            var target = rowWeight * y[row];
+
+            matrix[0, 0] += rowWeight;
+            rhs[0] += target;
+
+            for (var column = 0; column < features; column++)
+            {
+                var xCol = x[row][column];
+                matrix[0, column + 1] += rowWeight * xCol;
+                matrix[column + 1, 0] = matrix[0, column + 1];
+                rhs[column + 1] += target * xCol;
+
+                for (var inner = 0; inner < features; inner++)
+                {
+                    matrix[column + 1, inner + 1] += rowWeight * xCol * x[row][inner];
+                }
+            }
+        }
+
+        for (var column = 1; column <= features; column++)
+        {
+            matrix[column, column] += lambda + 1e-9d;
+        }
+
+        var solution = Solve(matrix, rhs);
+        if (solution is null)
+        {
+            var mean = y.Average();
+            return new FitResult(mean, new double[features]);
+        }
+
+        return new FitResult(solution[0], solution.Skip(1).ToArray());
+    }
+
+    public static double PredictLinear(FitResult model, double[] standardizedFeatures)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(standardizedFeatures);
+
+        var eta = model.Intercept;
+        var length = Math.Min(model.Weights.Length, standardizedFeatures.Length);
+
+        for (var index = 0; index < length; index++)
+        {
+            eta += model.Weights[index] * standardizedFeatures[index];
+        }
+
+        return eta;
+    }
+
     public static double Sigmoid(double eta) =>
         eta >= 0d
             ? 1d / (1d + Math.Exp(-eta))

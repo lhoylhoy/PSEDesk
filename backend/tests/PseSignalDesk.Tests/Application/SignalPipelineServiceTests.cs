@@ -31,7 +31,7 @@ public sealed class SignalPipelineServiceTests
         {
             Top10 =
             {
-                BuildPick("AAA", entry: 100m, stop: 95m, target: 110m),
+                BuildPick("AAA", entry: 100m, stop: 95m, target: 115m),
                 BuildPick("DDD", entry: 10m, stop: 9m, target: 13m)
             },
             DroppedFromYesterday =
@@ -331,14 +331,14 @@ public sealed class SignalPipelineServiceTests
         // points of probability to the ~44% technical read.
         Assert.Equal(2.39m, item.NetRiskRewardRatio);
         Assert.Equal(0.2947m, item.BreakEvenWinRate);
-        Assert.InRange(item.WinProbability, 0.43m, 0.44m);
+        Assert.InRange(item.WinProbability, 0.39m, 0.41m);
         Assert.True(item.ExpectedValueR > 0.2m);
         Assert.True(item.QuarterKellyFraction > 0m);
         Assert.Equal("TRADE", item.EdgeVerdict);
 
         // The model supplied no pre-mortem, so the deterministic fallback must appear.
         Assert.StartsWith("A close below PHP 95 invalidates the trend setup", item.BearCase, StringComparison.Ordinal);
-        Assert.Contains("win probability of 43% is only a shrunk estimate", item.BearCase, StringComparison.Ordinal);
+        Assert.Contains("win probability of 40% is only a shrunk estimate", item.BearCase, StringComparison.Ordinal);
 
         Assert.Equal(1, dto.TradeCount);
         Assert.Equal(0, dto.SmallSizeCount);
@@ -479,6 +479,85 @@ public sealed class SignalPipelineServiceTests
         var item = Assert.Single(dto.Items);
         Assert.Null(item.OrderTicket);
         Assert.NotEmpty(item.WinProbability.ToString());
+    }
+
+    [Fact]
+    public async Task RunAsync_restores_barrier_stats_from_cached_snapshot_when_market_fetch_is_skipped()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Snapshots[DayTwo] = BuildSnapshot(DayTwo);
+
+        var withBarrier = BuildMetric(DayTwo, "AAA", close: 100m, score: 85);
+        withBarrier.BarrierStatsJson = MarketDataMapper.SerializeBarrierStats(
+            new Dictionary<SignalHorizon, BarrierStatistics>
+            {
+                [SignalHorizon.WEEK] = new(
+                    Trials: 24,
+                    Wins: 15,
+                    TargetHits: 12,
+                    StopOuts: 9,
+                    Expiries: 3,
+                    WinRate: 0.56m,
+                    AverageWinR: 2.8m,
+                    AverageLossR: 0.45m)
+            });
+
+        var withoutBarrier = BuildMetric(DayTwo, "BBB", close: 100m, score: 85);
+        repository.Metrics[DayTwo] = new List<StockDailyMetric> { withBarrier, withoutBarrier };
+
+        var engine = new FakeSignalEngine(new OllamaSignalOutput
+        {
+            Top10 =
+            {
+                BuildPick("AAA", entry: 100m, stop: 95m, target: 115m),
+                BuildPick("BBB", entry: 100m, stop: 95m, target: 115m)
+            }
+        });
+
+        var dto = await CreatePipeline(repository, engine).RunAsync(DayTwo, SignalHorizon.WEEK);
+
+        Assert.Equal(0, repository.SaveMarketDataCalls);
+        var itemWithBarrier = dto.Items.Single(item => item.Ticker == "AAA");
+        var itemWithoutBarrier = dto.Items.Single(item => item.Ticker == "BBB");
+        Assert.Equal(itemWithBarrier.WinProbability, itemWithoutBarrier.WinProbability);
+        Assert.True(
+            itemWithBarrier.ExpectedValueR > itemWithoutBarrier.ExpectedValueR,
+            $"Expected cached BarrierStatsJson to lift ExpectedValueR ({itemWithBarrier.ExpectedValueR} vs {itemWithoutBarrier.ExpectedValueR})");
+        Assert.True(
+            itemWithBarrier.QuarterKellyFraction > itemWithoutBarrier.QuarterKellyFraction,
+            $"Expected cached BarrierStatsJson to lift QuarterKellyFraction ({itemWithBarrier.QuarterKellyFraction} vs {itemWithoutBarrier.QuarterKellyFraction})");
+    }
+
+    [Fact]
+    public async Task RunAsync_orders_picks_by_edge_verdict_tier_while_preserving_llm_order_within_each_tier()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Snapshots[DayTwo] = BuildSnapshot(DayTwo);
+        var aaa = BuildMetric(DayTwo, "AAA", close: 100m, score: 90);
+        aaa.EmpiricalWinRate = 0.25m;
+        var bbb = BuildMetric(DayTwo, "BBB", close: 100m, score: 85);
+        bbb.EmpiricalWinRate = 0.52m;
+        var ccc = BuildMetric(DayTwo, "CCC", close: 100m, score: 80);
+        ccc.EmpiricalWinRate = 0.52m;
+        repository.Metrics[DayTwo] = new List<StockDailyMetric> { aaa, bbb, ccc };
+
+        var engine = new FakeSignalEngine(new OllamaSignalOutput
+        {
+            Top10 =
+            {
+                BuildPick("AAA", entry: 100m, stop: 95m, target: 110m),
+                BuildPick("BBB", entry: 100m, stop: 95m, target: 118m),
+                BuildPick("CCC", entry: 100m, stop: 95m, target: 116m)
+            }
+        });
+
+        var dto = await CreatePipeline(repository, engine).RunAsync(DayTwo, SignalHorizon.WEEK);
+
+        Assert.Equal(new[] { "BBB", "CCC", "AAA" }, dto.Items.Select(item => item.Ticker).ToArray());
+        Assert.Equal(new[] { 1, 2, 3 }, dto.Items.Select(item => item.Rank).ToArray());
+        Assert.Equal("TRADE", dto.Items[0].EdgeVerdict);
+        Assert.Equal("TRADE", dto.Items[1].EdgeVerdict);
+        Assert.NotEqual("TRADE", dto.Items[2].EdgeVerdict);
     }
 
     private static SignalRun BuildPreviousRun() =>

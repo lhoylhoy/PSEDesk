@@ -46,7 +46,10 @@ export function DialogContent({ children, className, size = 'md' }: DialogConten
       <DialogPrimitive.Overlay className="dialog-overlay fixed inset-0 z-40 bg-black/75 backdrop-blur-sm" />
       <DialogPrimitive.Content
         className={cn(
-          'dialog-sheet @container fixed z-50 overflow-y-auto overscroll-contain border-line bg-ink-900 shadow-2xl shadow-black/70 outline-none',
+          // `scroll-y` is the vertical twin of `.scroll-x`: momentum scrolling, contained
+          // overscroll and a 6px bar that only appears while the sheet is hovered (or
+          // keyboard-focused) instead of a permanent gutter down every dialog.
+          'dialog-sheet @container scroll-y fixed z-50 border-line bg-ink-900 shadow-2xl shadow-black/70 outline-none',
           // Phone: bottom sheet. `dvh` tracks the collapsing browser chrome instead of the
           // largest possible viewport, so the sheet's last row is never behind the URL bar.
           'inset-x-0 bottom-0 max-h-[92dvh] w-full rounded-t-2xl border-t px-4 pb-safe pt-3',

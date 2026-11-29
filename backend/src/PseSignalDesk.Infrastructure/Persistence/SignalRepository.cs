@@ -228,6 +228,9 @@ public sealed class SignalRepository : ISignalRepository
             snapshot.EpheCloseUsd = batch.EpheCloseUsd ?? snapshot.EpheCloseUsd;
             snapshot.EpheChange20dPct = batch.EpheChange20dPct ?? snapshot.EpheChange20dPct;
             snapshot.ForeignFlowSource = batch.ForeignFlowSource ?? snapshot.ForeignFlowSource;
+            snapshot.IndexVsSma50Pct = batch.IndexVsSma50Pct ?? snapshot.IndexVsSma50Pct;
+            snapshot.IndexVsSma200Pct = batch.IndexVsSma200Pct ?? snapshot.IndexVsSma200Pct;
+            snapshot.IndexSma50VsSma200Pct = batch.IndexSma50VsSma200Pct ?? snapshot.IndexSma50VsSma200Pct;
         }
 
         var existingMetrics = await _db.StockDailyMetrics
@@ -353,6 +356,12 @@ public sealed class SignalRepository : ISignalRepository
             stored.IsActive = model.IsActive;
             stored.LiveDrift = model.LiveDrift;
             stored.LiveDriftGradedPicks = model.LiveDriftGradedPicks;
+            stored.ExpectedCalibrationError = model.ExpectedCalibrationError;
+            stored.PolicyExpectancyR = model.PolicyExpectancyR;
+            stored.ValidationFoldCount = model.ValidationFoldCount;
+            stored.ConditionalAvgWinR = model.ConditionalAvgWinR;
+            stored.ConditionalAvgLossR = model.ConditionalAvgLossR;
+            stored.ExpectedRWeightsJson = model.ExpectedRWeightsJson;
         }
 
         await _db.SaveChangesAsync(cancellationToken);

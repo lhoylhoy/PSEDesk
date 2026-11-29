@@ -69,8 +69,8 @@ export const LEGAL_SECTIONS: LegalSection[] = [
     title: 'Your data',
     body:
       'The desk has no user accounts, no analytics and no tracker cookies. The signal database and the paper ' +
-      'portfolio live in local SQLite files on this machine, and your browser keeps only this acceptance flag, ' +
-      'your view mode and your theme.',
+      'portfolio live in local SQLite files on this machine, and your browser keeps only this acceptance flag ' +
+      'and your view mode.',
   },
 ];
 

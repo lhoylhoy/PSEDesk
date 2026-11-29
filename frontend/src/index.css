@@ -443,11 +443,18 @@
   }
 
   /*
-   * Every horizontally scrollable surface (the wide Pro tables, the ledger, the replay, the
-   * horizon rail). iOS gets momentum scrolling, a sideways swipe can no longer bounce the
-   * page behind it, and the scrollbar is thin instead of a desktop-sized gutter. Rails that
-   * also carry `.no-scrollbar` keep their bar hidden — the `:not()` keeps the two utilities
-   * from fighting over `scrollbar-width`.
+   * Every scrollable surface — the wide Pro tables, the ledger, the replay, the horizon rail,
+   * and the dialog sheets — gets its bar on hover, not permanently. iOS still gets momentum
+   * scrolling and a sideways swipe can no longer bounce the page behind it, but the bar is a
+   * 6px overlay that rests transparent and only appears while the reader is over the surface
+   * (or has keyboard focus on it). A dense table no longer sits inside a permanent grey
+   * gutter; the gutter itself stays reserved (`scrollbar-width: thin` plus a transparent
+   * thumb), so revealing the bar cannot reflow the columns underneath it.
+   *
+   * Rails that also carry `.no-scrollbar` keep their bar hidden — the `:not()` keeps the two
+   * utilities from fighting over `scrollbar-width`. Touch screens are excluded from the
+   * hover reveal on purpose: a finger cannot hover, so `pointer: coarse`/`hover: none` keeps
+   * the thin bar visible while the surface scrolls, exactly as the system draws it.
    */
   .scroll-x {
     overflow-x: auto;
@@ -455,22 +462,60 @@
     -webkit-overflow-scrolling: touch;
   }
 
-  .scroll-x:not(.no-scrollbar) {
+  /* The vertical twin, used by the dialog sheet so its bar follows the same rule. */
+  .scroll-y {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .scroll-x:not(.no-scrollbar),
+  .scroll-y {
     scrollbar-width: thin;
     scrollbar-color: var(--color-line) transparent;
   }
 
-  .scroll-x:not(.no-scrollbar)::-webkit-scrollbar {
+  .scroll-x:not(.no-scrollbar)::-webkit-scrollbar,
+  .scroll-y::-webkit-scrollbar {
     height: 6px;
+    width: 6px;
   }
 
-  .scroll-x:not(.no-scrollbar)::-webkit-scrollbar-track {
+  .scroll-x:not(.no-scrollbar)::-webkit-scrollbar-track,
+  .scroll-y::-webkit-scrollbar-track {
     background: transparent;
   }
 
-  .scroll-x:not(.no-scrollbar)::-webkit-scrollbar-thumb {
+  .scroll-x:not(.no-scrollbar)::-webkit-scrollbar-thumb,
+  .scroll-y::-webkit-scrollbar-thumb {
     border-radius: 999px;
     background-color: var(--color-line);
+  }
+
+  @media (hover: hover) {
+    .scroll-x:not(.no-scrollbar),
+    .scroll-y {
+      scrollbar-color: transparent transparent;
+    }
+
+    .scroll-x:not(.no-scrollbar):hover,
+    .scroll-x:not(.no-scrollbar):focus-visible,
+    .scroll-y:hover,
+    .scroll-y:focus-visible {
+      scrollbar-color: var(--color-line) transparent;
+    }
+
+    .scroll-x:not(.no-scrollbar)::-webkit-scrollbar-thumb,
+    .scroll-y::-webkit-scrollbar-thumb {
+      background-color: transparent;
+    }
+
+    .scroll-x:not(.no-scrollbar):hover::-webkit-scrollbar-thumb,
+    .scroll-x:not(.no-scrollbar):focus-visible::-webkit-scrollbar-thumb,
+    .scroll-y:hover::-webkit-scrollbar-thumb,
+    .scroll-y:focus-visible::-webkit-scrollbar-thumb {
+      background-color: var(--color-line);
+    }
   }
 
   /*

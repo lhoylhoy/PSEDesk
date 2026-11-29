@@ -126,12 +126,12 @@ public sealed class TickerResearchService
         // being researched, so both are recomputed from the ticker's own series with that horizon's profile.
         var barrierStats = bars is not null
             ? ProbabilisticEdgeService.ComputeBarrierStatistics(bars, profile)
-            : BarrierStatistics.None;
+            : (MarketDataMapper.DeserializeBarrierStats(metric.BarrierStatsJson, horizon) ?? BarrierStatistics.None);
         var empiricalWinRate = barrierStats.Trials > 0
             ? barrierStats.WinRate
             : bars is not null
                 ? null
-                : metric.EmpiricalWinRate;
+                : metric.EmpiricalWinRateFor(horizon);
 
         var disclosures = MarketDataMapper.DeserializeDisclosures(metric.RecentDisclosuresJson);
         var trapFlags = PseDisclosureClassifier.DetectTrapFlags(disclosures);
@@ -167,6 +167,10 @@ public sealed class TickerResearchService
         var learnedModel = await TryLoadLearnedModelAsync(horizon, cancellationToken);
         var calibrationOffsetPct = await TryLoadCalibrationOffsetPctAsync(horizon, cancellationToken);
 
+        var sectorScore = sectorRotation
+            .FirstOrDefault(s => string.Equals(s.Sector, metric.Sector, StringComparison.OrdinalIgnoreCase))
+            ?.CompositeScore;
+
         var assessment = _edge.EvaluateSetup(new SetupEdgeRequest(
             plan.Entry,
             plan.StopLoss,
@@ -191,7 +195,11 @@ public sealed class TickerResearchService
             Us10YClosePct: latestSnapshot?.Us10YClosePct,
             Sector: metric.Sector,
             LearnedModel: learnedModel,
-            LearnedFeatures: TrainedModelFeatures.FromMetric(metric),
+            LearnedFeatures: TrainedModelFeatures.FromMetric(
+                metric,
+                latestSnapshot?.BreadthAboveSma50Pct,
+                latestSnapshot?.PseiRealizedVol20dPct,
+                sectorScore),
             BarrierStats: barrierStats.Trials > 0 ? barrierStats : null));
 
         OrderTicketDto? ticket = null;

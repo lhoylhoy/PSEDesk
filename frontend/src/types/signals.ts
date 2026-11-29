@@ -739,6 +739,9 @@ export interface TrainedModelSummary {
   optimalKellyFractionMultiplier: number;
   weights: LearnedFactorWeight[];
   summary: string;
+  expectedCalibrationError?: number | null;
+  policyExpectancyR?: number | null;
+  validationFoldCount?: number;
 }
 
 /** One sector's realized record in the desk's own forward ledger. */

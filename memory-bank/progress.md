@@ -2,7 +2,7 @@
 
 **Status snapshot:** 2026-11-28 — a four-horizon probabilistic PSE research desk: live-only ingestion behind a per-URL download cache with one fan-out per session (**PSE series now read from PSE Edge daily history**, because Yahoo stopped publishing PSE equities), deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon (promoted only through a held-out gate, λ picked on a nested inner split), server-sized order tickets that settle real fees, a paper blotter with legal pyramiding and partial trims, a forward-outcome ledger, a benchmarked causal replay priced at its own dates, on-demand research for any ticker, an official-DQR foreign pillar, cross-asset dials, a SQLite RAG library (8 documents / 46 sections), and a Simple/Pro terminal that reflows from 320px to 2560px.
 
-**Latest verification:** **578 backend tests green + 1 skipped (579 total) / 90 frontend tests green**
+**Latest verification:** **578 backend tests green + 1 skipped (579 total) / 93 frontend tests green**
 (2026-11-28; the newest pass is the **`train-all` refit + observable-coverage floor** — the four books now
 carry 14 weights, the stale pre-gate `MONTH` row is gone, and a factor the training slice cannot see is
 structurally weightless — on top of the 2026-11-28 **dividend truth + entry geometry**, the
@@ -16,6 +16,61 @@ performance, accuracy and live-drift passes — each keeps its own section below
 own dividends table, the horizon score carries an entry-geometry sleeve, and the learned model has two more
 columns. Everything past the LLM step is still unverified live here because `OLLAMA_API_KEY` is unset in the
 shell; the open security remediation is listed under *Remaining*.
+
+## Frontend change (2026-11-28 — the palette is automatic by the local clock)
+
+The header's `Light | Dark` segmented switch, its `L` shortcut, the persisted `psedesk.theme` key and the
+`prefers-color-scheme` fallback are gone. `lib/theme.ts` now owns one policy: **light on the reader's local
+`[06:00, 18:00)`, dark otherwise**. `themeForTime(now)` is the pure decision, `millisecondsUntilThemeChange(now)`
+returns the distance to the next boundary, and `useAutomaticTheme()` repaints `data-theme` on that boundary
+(plus 1 s of slack) and re-syncs on `visibilitychange` because a background tab throttles timers. The dependency-free
+pre-paint script in `index.html` duplicates the two boundaries (06 / 18) so the first frame is already correct,
+and deletes the retired `psedesk.theme` key. `TerminalHeader` is one control lighter on both the desktop row and
+the phone sheet; `lib/shortcuts.ts` no longer binds `L`, and the legal notice now says the browser keeps only the
+acceptance flag and the view mode. **6 TypeScript files (one of them the new test) + `index.html`**, no API, DTO
+or dependency change.
+
+| Command / probe | Result |
+| --- | --- |
+| `cd frontend && npm run build` | `tsc --noEmit` clean, `✓ 135 modules transformed`, `✓ built in 208ms` |
+| `cd frontend && npm test` | `ℹ tests 93 · ℹ pass 93 · ℹ fail 0` (90 → 93: 2 palette tests + 1 unbound-`L` test) |
+| bundle grep (`dist/assets/*.js`) | `Light / dark`, `toggle-theme` and `Colour theme` all absent |
+| headless Chrome, real 21:00 clock, seeded gate | `data-theme="dark"`, `theme-color #05080d`, no `[aria-label="Colour theme"]`, no ☀/☾, `psedesk.theme` → `null` |
+| same page, `Emulation.setTimezoneOverride: America/New_York` (08:00) | `data-theme="light"`, `theme-color #f3f6fb`, still no switch, stale key still gone |
+
+## Frontend fix (2026-11-28 — scrollbars appear on hover, not permanently)
+
+The horizontal rails (Pro tables, ledger, replay, scorecard, tab rail) and every dialog sheet drew their bar
+all the time: `.scroll-x` painted a 6px `--color-line` thumb whether or not the reader was near it, so a dense
+table sat in a permanent gutter. `.scroll-x` and the new `.scroll-y` now reserve the same 6px
+(`scrollbar-width: thin`) but keep the thumb `transparent` until `:hover` / `:focus-visible` on a hover-capable
+pointer, when it flips to `var(--color-line)`; touch devices keep the always-thin bar because they cannot
+hover, and `.no-scrollbar` rails stay hidden. `DialogContent` swapped `overflow-y-auto overscroll-contain` for
+`.scroll-y`. **2 edited source files**, no API, DTO, test or dependency change.
+
+| Command / probe | Result |
+| --- | --- |
+| `cd frontend && npm run build` | `tsc --noEmit` clean, `✓ built in 201ms` |
+| `cd frontend && npm test` | `ℹ tests 90 · ℹ pass 90 · ℹ fail 0` |
+| headless Chrome 900×700, CDP `Input.dispatchMouseEvent` | thumb `rgba(0, 0, 0, 0)` at rest → `rgb(30, 45, 61)` while hovered, on both `.scroll-x` and `.scroll-y` |
+| built CSS | `@media (hover:hover)` sets `scrollbar-color: transparent transparent`; the thumb flips on `:hover`/`:focus-visible`; `.scroll-y` emitted |
+
+## Frontend fix (2026-11-28 — the Risk sizer card regains its padding)
+
+`RiskSizerBar`'s card carried `p-3.5.5`, which is not a step on Tailwind's spacing scale, so no padding rule was
+generated and the odds bar and tiles sat flush against the border inside `TickerDetailDialog`. Both section
+wrappers (the legacy-odds notice and the live card) now use `p-3`, the padding every sibling
+`rounded-xl border border-line/70 bg-ink-850/60` card uses; the `Risk-sized` tile also stops passing a duplicate
+`text-fg` tone. **1 edited source file**, no API, DTO, test or dependency change.
+
+| Command | Result |
+| --- | --- |
+| `cd frontend && npm run build` | `tsc --noEmit` clean, `✓ built in 225ms`; CSS hash unchanged (`index-C24awTrx.css`) because `p-3` was already in the sheet |
+| `cd frontend && npm test` | `ℹ tests 90 · ℹ pass 90 · ℹ fail 0` |
+| `grep -rn 'p-3\.5\.5' frontend/src frontend/dist` | no match — the malformed token is gone from source and bundle |
+
+Known gap (unchanged): the class list is not validated anywhere, so an unknown utility still degrades to a
+missing style instead of a build failure.
 
 ## Latest verification (2026-11-28 — the `train-all` refit, and a dividend column that cannot learn yet)
 
@@ -257,7 +312,7 @@ the pure resolver's `node:test` cases rather than by pressing keys in a browser.
   `null`. `isTypingTarget` reads `tagName`/`isContentEditable` structurally so the whole mapping is
   testable without a DOM. `Esc` is documented **without** an action because Radix owns it.
 - **The keys.** `1`–`4` horizons, `R` run, `K` research, `T` trades, `D` scorecard, `S`/`P` view mode,
-  `L` theme, `G` guide, `?` the sheet — wired once in `App.tsx` behind a computed `anyDialogOpen`
+  `G` guide, `?` the sheet (the retired `L` theme key is gone) — wired once in `App.tsx` behind a computed `anyDialogOpen`
   (every sheet **plus** the legal gate), each branch calling the same setter its visible button calls.
 - **Onboarding in place.** `HowToReadStrip` sits above the Simple list with three steps whose buttons
   *are* the actions; `psedesk.howToReadDismissed` remembers the dismissal through the `legalConsent`
@@ -966,16 +1021,17 @@ Not run: `dotnet ef database update` (startup applies migrations), any network c
 ### Frontend
 - [x] React 19 + TypeScript 7 + Vite 8 + Tailwind 4 shell with a typed API client (`ApiError`, ProblemDetails, abort signals, FormData uploads) and centralized formatters.
 - [x] **Outfit is the UI typeface, vendored rather than CDN-linked** (`public/fonts/outfit-latin.woff2`, variable 100–900, OFL 1.1 + `OFL.txt`, preloaded in `index.html`, `--font-sans` in `index.css`, refreshed by `npm run fonts`; it replaced Google Sans Flex on 2026-11-26 at the operator's request, 32,228 vs 49,988 bytes). A page load still talks to nothing but the API; `₱` and `▲ ▼` come from the system font because the upstream Outfit cmap has no such glyphs (measured), and `→` sits outside the served `latin` range. `--font-mono` stays for tickers.
-- [x] `Simple | Pro` view mode and light/dark theme, both persisted; Simple is a **list of trade signals** — one compact `MarketDirectionHero` call bar (traffic light, instruction, one sentence; gauge/reasons/sectors/trust line/tiles behind *Why this call*), then one `AdviceCardList` row per buyable pick (rank, verdict, buy/target/cut prices, entry chip) that **opens `TickerDetailDialog`** with the four-step plan, the server ticket, the odds, the desk-confidence line, the pre-mortem and the *Show the math* drawer. Pro's phone card opens the same dialog. The old top-three cards, the “show more” toggle, `RidingNowStrip` and the inline accordion are gone.
+- [x] `Simple | Pro` view mode (persisted) and an automatic day/night palette (light 06:00–18:00, dark otherwise, no stored choice); Simple is a **list of trade signals** — one compact `MarketDirectionHero` call bar (traffic light, instruction, one sentence; gauge/reasons/sectors/trust line/tiles behind *Why this call*), then one `AdviceCardList` row per buyable pick (rank, verdict, buy/target/cut prices, entry chip) that **opens `TickerDetailDialog`** with the four-step plan, the server ticket, the odds, the desk-confidence line, the pre-mortem and the *Show the math* drawer. Pro's phone card opens the same dialog. The old top-three cards, the “show more” toggle, `RidingNowStrip` and the inline accordion are gone.
 - [x] Pro keeps the dense `SignalTable`/`ProSignalCard` views, regime tiles, rotation strip, governor/slippage tiles, `RiskSizerBar`, verdict/drift badges and the Knowledge Base action.
 - [x] `TickerDetailDialog` (thesis, plan, odds, factors, technicals, dividends, disclosures with trap badges, server-verified citations, rank history), `ResearchDialog` (buy plan vs "already holding it" with `HoldingVerdictCard`), `ScorecardDialog` (forward scorecard, dual-line benchmarked replay, `ModelTrainerPanel` with learned edge / desk memory and refit buttons).
 - [x] `PortfolioDialog` (Book / Record a trade / Ledger / Settings; trim, pyramid badges, expectancy tiles, exposure gauges, guardrails drawer), `KnowledgeBaseDialog`, `QuotationReportImportButton`, `WelcomeSetupBanner`, `BeginnerGuideDialog`, `LegalDisclaimerGate`, `DropPanel`.
 - [x] Responsive foundations: Radix `Dialog` as a bottom sheet below `sm` with a sticky header, card fallbacks for every wide table below `md`, pinned identifier column, scrolling tab rail, touch-sized controls, `100dvh` / `viewport-fit=cover` / `.pb-safe`, pre-paint theme colour and 16px mobile inputs.
+- [x] **Scrollbars reveal on hover.** `.scroll-x` (horizontal rails) and `.scroll-y` (dialog sheets) reserve a 6px gutter but keep the thumb transparent until `:hover`/`:focus-visible` on a hover-capable pointer, then colour it `var(--color-line)`; `.no-scrollbar` chip rails stay bar-less and touch pointers keep the always-thin bar.
 - [x] Zero-dependency SWR cache (`lib/queryCache.ts`, ref-counted abort, in-flight dedupe, prefix invalidation) plus idempotent preloaders; every reader paints cached data, then revalidates, and keeps the last payload behind an amber line when a refresh fails.
 - [x] Lazy dialog chunks and pinned vendor chunks through a `manualChunks` **function** (Vite 8 / rolldown rejects the object form).
 - [x] **Legibility and announcement layer.** Simple mode has a scoped type floor (`.simple-label` 12px, `.simple-note` 13px/1.55) applied across the advice card, order box, watch list and the plan-step grid; one `aria-live="polite"` region mounted from first render announces runs, results and failures; `Button` sets `aria-busy`; `run-now` renders an elapsed clock (`formatElapsedSeconds`) and a reduced-motion-aware indeterminate bar while it works.
 - [x] **One type system, one colour ramp, one rhythm.** `index.css` defines a five-step scale with an **11px floor** (`--text-2xs`), role classes (`.type-eyebrow`, `.type-badge`, `.type-caption`, `.type-body`, `.type-lead`, `.type-title`, `.type-figure`), `ch`-based measure caps (`.measure` 62ch / `.measure-tight` 46ch / `.measure-wide` 78ch), a re-measured four-step `fg` ramp (17 / 8.4 / 5.9 / 4.8:1, AA in both themes) and one card/stack rhythm (`px-3.5 py-3` inner, `p-4 sm:p-5` panel, `gap-4`–`gap-5` sections). Wide tracking survives only on rubric labels; buttons, tabs and menu rows are sentence case.
-- [x] **Header organization.** Two desktop rows at one 40px control height (identity + trading day + `My Trades` + the filled `Run` + `More ▾`; then the four horizon tabs + `Simple | Pro` + light/dark), grouped overflow under *Learn*/*Tools*, a single-line tagline, and Simple-mode type on the segmented switches. The phone keeps its two thumb rows and the "Desk controls" sheet.
+- [x] **Header organization.** Two desktop rows at one 40px control height (identity + trading day + `My Trades` + the filled `Run` + `More ▾`; then the four horizon tabs + `Simple | Pro`), grouped overflow under *Learn*/*Tools*, a single-line tagline, and Simple-mode type on the segmented switches. The phone keeps its two thumb rows and the "Desk controls" sheet.
 - [x] **A real brand mark.** `DeskLogo` draws three ascending PSE candlesticks in `currentColor` on the same tinted badge (36px phone / 44px desktop) in place of the placeholder `PS` monogram, and the identical geometry — `lib/deskMarkGeometry.ts`, five pinned invariants — is rasterised by `npm run icons` into `favicon.svg`, `favicon.ico` (16/32/48) and a full-bleed 180px `apple-touch-icon.png`, all three declared in `index.html`.
 - [x] **Dependency-free icon generation.** `frontend/scripts/generate-icons.mjs` imports that geometry straight from the `.ts` module, supersamples the rounded rects, deflates the PNG scanlines with `node:zlib` and writes the ICO container by hand — three committed binaries that are reproducible byte-for-byte from one command, with no image library added.
 
@@ -986,7 +1042,7 @@ Not run: `dotnet ef database update` (startup applies migrations), any network c
 - [x] `.gitignore` audited (build/test output, NuGet caches, local secrets, SQLite + sidecars + `.bak`, Node/Vite, `.env` overrides, editor/OS noise) with `git ls-files -i -c --exclude-standard` empty.
 - [x] `README.md`, the three legal notices, `security_audit_report.md`, the six memory-bank files and `.clinerules/memory-bank.md`, with the sync rules recorded in `techContext.md`.
 
-## Test inventory — 579 backend (578 executed + 1 skipped benchmark) + 90 frontend
+## Test inventory — 579 backend (578 executed + 1 skipped benchmark) + 93 frontend
 
 Counts are the executed `dotnet test --list-tests` rows per class (parameterised rows included) and the `ℹ tests` figure per frontend file.
 
@@ -1033,16 +1089,19 @@ Counts are the executed `dotnet test --list-tests` rows per class (parameterised
 | WebApi | `KnowledgeControllerTests` — upload attestation, protected-delete mapping | 2 |
 | WebApi | `FeedHealthControllerTests` — overall status ignores the best-effort feeds, `Failed` on dead Edge history, `Unknown` before the first fetch, an empty store, an unreadable store (200 + no path leaked), configuration reported without the API key | 6 |
 
-### Frontend — `frontend/src/lib/__tests__` (6 files, React-free)
+### Frontend — `frontend/src/lib/__tests__` (9 files, React-free)
 
 | File | Covers | Cases |
 | --- | --- | --- |
-| `plainAdvice.test.ts` | `plainAdvice` / `plainStatus` / `describeSignalRow` / formatter copy for every plan, verdict, scorecard and backtest field, plus the "not advice" wording | 40 |
+| `plainAdvice.test.ts` | `plainAdvice` / `plainStatus` / `describeSignalRow` / formatter copy for every plan, verdict, scorecard and backtest field, plus the "not advice" wording | 45 |
+| `shortcuts.test.ts` | every documented action bound exactly once, horizon/letter casing, modifiers and typing suppressed, dialog rule, Escape documented but unwired, structural typing targets, the retired `L` theme key | 10 |
 | `queryCache.test.ts` | cache read/write, ref-counted abort, in-flight dedupe, prefix invalidation, failed-refresh retention | 8 |
 | `legalConsent.test.ts` | first-run gate, versioned acceptance, stale notice, review clears flag, throwing storage, notice content (incl. the single-reader card) | 6 |
 | `formatters.test.ts` | unit is never dropped (₱ / % / `: 1`), unreported renders `—` and never `0`, direction glyph for toned deltas, elapsed-clock formatting | 6 |
-| `deskMark.test.ts` | the brand mark as geometry: three candles, strictly ascending bodies and wicks, every shape inside the 32-unit tile with the trio centred, neighbouring bodies never closer than 2 units, exactly one full-strength candle | 5 |
 | `operatorKey.test.ts` | the `X-PseDesk-Key` fragment: every mutating verb carries it, no safe verb ever does, method case/padding normalised, blank key adds nothing, the value is trimmed, the header name matches `ComplianceOptions.OperatorKeyHeaderName` | 6 |
+| `deskMark.test.ts` | the brand mark as geometry: three candles, strictly ascending bodies and wicks, every shape inside the 32-unit tile with the trio centred, neighbouring bodies never closer than 2 units, exactly one full-strength candle | 5 |
+| `howToRead.test.ts` | the first-visit strip's dismissal flag: default shown, stored dismissal, re-show, storage failures tolerated | 5 |
+| `theme.test.ts` | the automatic palette: light on `[06:00, 18:00)`, dark at both edges and overnight, and the timer landing on the next 06:00/18:00 boundary | 2 |
 
 ## Remaining
 
@@ -1053,7 +1112,7 @@ Counts are the executed `dotnet test --list-tests` rows per class (parameterised
 - [ ] **Pillar 2 remainder** — `TrainedHorizonModel.FeatureKeysJson` (+ loader refusal on schema mismatch) so a book cannot price a feature vector it was not trained on.
 - [ ] **Pillar 5 remainder** — `InvalidationFirstPlanBuilder`, pipeline inversion (invalidation before target), `TradeExitLadderPolicy` as the single ladder, `OllamaTopPick` audit-only fields.
 - [ ] **Pillar 4 remainder** — real walk-forward folds (disjoint rolling windows + fold report); today the replay refits one rolling model.
-- [ ] **Frontend + docs** — mirror new server fields in `types/signals.ts` / `plainAdvice.ts`, extend `PseDisclosureClassifier` categories, and keep the README/memory-bank counts in sync (now 577 executed + 1 skipped / 90). `signalsApi.orderTicket` still has no caller and no `horizon` argument, so the manual sizing endpoint stays unthrottled by design.
+- [ ] **Frontend + docs** — mirror new server fields in `types/signals.ts` / `plainAdvice.ts`, extend `PseDisclosureClassifier` categories, and keep the README/memory-bank counts in sync (now 578 executed + 1 skipped = 579 / 93). `signalsApi.orderTicket` still has no caller and no `horizon` argument, so the manual sizing endpoint stays unthrottled by design.
 
 ### Data truth — the 2026-11-26 assessment, slices 3–4 (next up)
 

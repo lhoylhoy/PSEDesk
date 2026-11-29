@@ -231,7 +231,8 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
         var indexBars = index.Bars;
         var sessionDate = indexBars[^1].Date;
 
-        var (pseiClose, pseiSma50, pseiSma200, regime) = ComputeIndexRegime(index);
+        var (pseiClose, pseiSma50, pseiSma200, regime, indexVsSma50Pct, indexVsSma200Pct, indexSma50VsSma200Pct) =
+            ComputeIndexRegime(index);
         var pseiRealizedVol20dPct = QuantitativeFilterService.ComputeRealizedVolatilityPct(
             indexBars.Select(bar => bar.Close).ToList());
 
@@ -305,7 +306,10 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
             BrentChange20dPct: macro.BrentChange20dPct,
             EpheCloseUsd: macro.EpheCloseUsd,
             EpheChange20dPct: macro.EpheChange20dPct,
-            ForeignFlowSource: foreignFlowSource);
+            ForeignFlowSource: foreignFlowSource,
+            IndexVsSma50Pct: indexVsSma50Pct,
+            IndexVsSma200Pct: indexVsSma200Pct,
+            IndexSma50VsSma200Pct: indexSma50VsSma200Pct);
     }
 
     /// <summary>
@@ -1013,20 +1017,15 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
     /// downstream code already reads as "unknown" instead of printing a rebased number as a PSEi
     /// moving average.
     /// </summary>
-    private static (decimal Close, decimal Sma50, decimal Sma200, MarketRegime Regime) ComputeIndexRegime(
-        IndexSeries index)
+    private static (
+        decimal Close,
+        decimal Sma50,
+        decimal Sma200,
+        MarketRegime Regime,
+        decimal? IndexVsSma50Pct,
+        decimal? IndexVsSma200Pct,
+        decimal? IndexSma50VsSma200Pct) ComputeIndexRegime(IndexSeries index)
     {
-        if (index.IsProxy)
-        {
-            return (
-                index.LiveClose is decimal level
-                    ? decimal.Round(level, 2, MidpointRounding.AwayFromZero)
-                    : 0m,
-                0m,
-                0m,
-                ComputeRegime(index.Bars));
-        }
-
         var closes = index.Bars.Select(bar => bar.Close).ToList();
         var sma50 = QuantitativeFilterService.ComputeSma(closes, QuantitativeFilterService.SmaShortPeriod);
         var sma200 = QuantitativeFilterService.ComputeSma(closes, QuantitativeFilterService.SmaLongPeriod);
@@ -1037,11 +1036,39 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
                 $"PSEi returned {closes.Count} bars; the 50D and 200D averages cannot be computed.");
         }
 
+        var latest = closes[^1];
+        var vsSma50 = sma50.Value > 0m
+            ? decimal.Round((latest - sma50.Value) / sma50.Value * 100m, 2, MidpointRounding.AwayFromZero)
+            : (decimal?)null;
+        var vsSma200 = sma200.Value > 0m
+            ? decimal.Round((latest - sma200.Value) / sma200.Value * 100m, 2, MidpointRounding.AwayFromZero)
+            : (decimal?)null;
+        var sma50Vs200 = sma200.Value > 0m
+            ? decimal.Round((sma50.Value - sma200.Value) / sma200.Value * 100m, 2, MidpointRounding.AwayFromZero)
+            : (decimal?)null;
+
+        if (index.IsProxy)
+        {
+            return (
+                index.LiveClose is decimal level
+                    ? decimal.Round(level, 2, MidpointRounding.AwayFromZero)
+                    : 0m,
+                0m,
+                0m,
+                ComputeRegime(index.Bars),
+                vsSma50,
+                vsSma200,
+                sma50Vs200);
+        }
+
         return (
-            decimal.Round(closes[^1], 2, MidpointRounding.AwayFromZero),
+            decimal.Round(latest, 2, MidpointRounding.AwayFromZero),
             decimal.Round(sma50.Value, 2, MidpointRounding.AwayFromZero),
             decimal.Round(sma200.Value, 2, MidpointRounding.AwayFromZero),
-            ComputeRegime(index.Bars));
+            ComputeRegime(index.Bars),
+            vsSma50,
+            vsSma200,
+            sma50Vs200);
     }
 
     /// <summary>

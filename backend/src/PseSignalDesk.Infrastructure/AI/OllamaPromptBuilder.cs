@@ -51,7 +51,7 @@ public static class OllamaPromptBuilder
         5. Be market-regime aware. BULLISH: favour breakouts and momentum leaders, but never chase RSI above 75. NEUTRAL: favour pullbacks to EMA20/SMA50 with defined risk. BEARISH: lower gross exposure, prefer defensives and tight stops, and cap conviction scores.
         6. Audit the PSE Edge disclosures and trap flags. Earnings beats, dividends, capex and index inclusion are supportive catalysts; rights offerings, placements, block sales, adverse guidance or governance issues are reasons to avoid a name. Ex-dividend drops are mechanical, not bearish.
         7. Day-over-day hysteresis ({{horizon}}): an incumbent from YESTERDAY_TOP_10 keeps its slot unless (a) a challenger's conviction is at least {{profile.HysteresisConvictionDelta}} points higher, (b) the incumbent's stop was invalidated by price, (c) its target was hit, or (d) a materially adverse disclosure was published.
-        8. Order `top_10` by conviction, strongest first, with unique tickers. The array order IS the ranking (there is no rank field): choose the name that offers the best expected net reward per unit of risk against the alternatives still on the table, not merely the first that looks acceptable on its own.
+        8. Order `top_10` by conviction, strongest first, with unique tickers. The array order IS the ranking (there is no rank field): choose the name that offers the best expected net reward per unit of risk against the alternatives still on the table, not merely the first that looks acceptable on its own. Favour candidates with positive `server edge` (`TRADE` or `SMALL_SIZE`) over negative-EV `WATCH_ONLY` setups; the server orders actionable tiers ahead of `WATCH_ONLY`.
         9. Conviction scores are integers 0-100 for the whole book (typically 55-92). Do not give every name the same score.
         10. Write `thesis` in clear, everyday English a non-technical investor can understand, at most 45 words: what the price is doing, why now, the Peso buy / target / cut-loss levels and the main risk. Never use raw indicator shorthand (RSI, EMA20, SMA50, VCP, CMF20, RS63, -1R) in the prose — describe what price and volume are actually doing instead. Use neutral, third-person analytical phrasing that describes the setup and the model's levels: never address the reader with direct commands ('buy now', 'you should buy', 'sell now', 'get out') and never promise or imply a guaranteed outcome. Keep `deviation_reason` to at most 30 words of everyday English comparing with yesterday, or start it with "New entrant".
         11. Cite grounding honestly: `cited_rules` lists up to four references copied exactly from the PLAYBOOK_GROUNDING headings. Omit a rule rather than paraphrasing it, and return an empty array when no section informed the thesis.
@@ -265,8 +265,13 @@ public static class OllamaPromptBuilder
                 var rrText = candidate.ReferenceNetRiskReward is decimal refRr
                     ? $" | est net R:R {Money(refRr)}"
                     : string.Empty;
+                var serverEdgeText = candidate.ServerEdgeVerdict is not null &&
+                                     candidate.ServerWinProbability is decimal pWin &&
+                                     candidate.ServerExpectedValueR is decimal evR
+                    ? $" | server edge: P(win) {Money(pWin * 100m)}%, EV {Signed(evR)}R, verdict {candidate.ServerEdgeVerdict}"
+                    : string.Empty;
                 builder.AppendLine(
-                    $"   reference ATR plan: entry {Money(refEntry)} | stop {Money(refStop)} | target {Money(refTarget)}{rrText}");
+                    $"   reference ATR plan: entry {Money(refEntry)} | stop {Money(refStop)} | target {Money(refTarget)}{rrText}{serverEdgeText}");
             }
 
             if (candidate.TrapFlags is { Count: > 0 } traps)

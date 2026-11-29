@@ -34,10 +34,10 @@
       "RelativeStrength63d": -1.28,
       "AtrPct": 3.00,
       "VolatilityContractionRatio": 1.13,
-      "EmpiricalWinRate": 0.4290,
-      "EmpiricalWinRateDay": 0.4891,
-      "EmpiricalWinRateMonth": 0.213,
-      "EmpiricalWinRateYear": 0.2871,
+      "EmpiricalWinRate": 0.41,
+      "EmpiricalWinRateDay": 0.4441,
+      "EmpiricalWinRateMonth": 0.2085,
+      "EmpiricalWinRateYear": 0.27,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2229,
       "TrendEfficiency63d": 0.0369,
@@ -45,7 +45,8 @@
       "MaxDrawdown252dPct": 24.60,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:76,\u0022wins\u0022:35,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:12,\u0022expiries\u0022:64,\u0022winRate\u0022:0.4441,\u0022averageWinR\u0022:0.4284,\u0022averageLossR\u0022:0.5619,\u0022expiryRate\u0022:0.8421},\u0022WEEK\u0022:{\u0022trials\u0022:72,\u0022wins\u0022:30,\u0022targetHits\u0022:17,\u0022stopOuts\u0022:33,\u0022expiries\u0022:22,\u0022winRate\u0022:0.41,\u0022averageWinR\u0022:1.0557,\u0022averageLossR\u0022:0.8566,\u0022expiryRate\u0022:0.3056},\u0022MONTH\u0022:{\u0022trials\u0022:68,\u0022wins\u0022:12,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:56,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2085,\u0022averageWinR\u0022:1.5655,\u0022averageLossR\u0022:0.8995,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:16,\u0022wins\u0022:3,\u0022targetHits\u0022:3,\u0022stopOuts\u0022:13,\u0022expiries\u0022:0,\u0022winRate\u0022:0.27,\u0022averageWinR\u0022:1.5585,\u0022averageLossR\u0022:0.8559,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -83,10 +84,10 @@
       "RelativeStrength63d": 8.04,
       "AtrPct": 2.86,
       "VolatilityContractionRatio": 0.91,
-      "EmpiricalWinRate": 0.4898,
-      "EmpiricalWinRateDay": 0.5350,
-      "EmpiricalWinRateMonth": 0.2029,
-      "EmpiricalWinRateYear": 0.1961,
+      "EmpiricalWinRate": 0.4728,
+      "EmpiricalWinRateDay": 0.4859,
+      "EmpiricalWinRateMonth": 0.1986,
+      "EmpiricalWinRateYear": 0.1844,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2675,
       "TrendEfficiency63d": 0.1429,
@@ -94,7 +95,8 @@
       "MaxDrawdown252dPct": 24.60,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:89,\u0022wins\u0022:45,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:12,\u0022expiries\u0022:77,\u0022winRate\u0022:0.4859,\u0022averageWinR\u0022:0.4374,\u0022averageLossR\u0022:0.5287,\u0022expiryRate\u0022:0.8652},\u0022WEEK\u0022:{\u0022trials\u0022:82,\u0022wins\u0022:40,\u0022targetHits\u0022:25,\u0022stopOuts\u0022:33,\u0022expiries\u0022:24,\u0022winRate\u0022:0.4728,\u0022averageWinR\u0022:1.1465,\u0022averageLossR\u0022:0.8566,\u0022expiryRate\u0022:0.2927},\u0022MONTH\u0022:{\u0022trials\u0022:72,\u0022wins\u0022:12,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:60,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1986,\u0022averageWinR\u0022:1.5655,\u0022averageLossR\u0022:0.9062,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:29,\u0022wins\u0022:3,\u0022targetHits\u0022:3,\u0022stopOuts\u0022:26,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1844,\u0022averageWinR\u0022:1.5585,\u0022averageLossR\u0022:0.9279,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -132,10 +134,10 @@
       "RelativeStrength63d": 16.01,
       "AtrPct": 2.82,
       "VolatilityContractionRatio": 0.98,
-      "EmpiricalWinRate": 0.4770,
-      "EmpiricalWinRateDay": 0.4828,
-      "EmpiricalWinRateMonth": 0.2029,
-      "EmpiricalWinRateYear": 0.1711,
+      "EmpiricalWinRate": 0.4621,
+      "EmpiricalWinRateDay": 0.4305,
+      "EmpiricalWinRateMonth": 0.1986,
+      "EmpiricalWinRateYear": 0.1609,
       "UpDownVolumeRatio20d": 0.77,
       "ChaikinMoneyFlow20d": -0.0068,
       "TrendEfficiency63d": 0.3290,
@@ -143,7 +145,8 @@
       "MaxDrawdown252dPct": 24.60,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:102,\u0022wins\u0022:45,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:12,\u0022expiries\u0022:90,\u0022winRate\u0022:0.4305,\u0022averageWinR\u0022:0.4374,\u0022averageLossR\u0022:0.4822,\u0022expiryRate\u0022:0.8824},\u0022WEEK\u0022:{\u0022trials\u0022:95,\u0022wins\u0022:45,\u0022targetHits\u0022:25,\u0022stopOuts\u0022:33,\u0022expiries\u0022:37,\u0022winRate\u0022:0.4621,\u0022averageWinR\u0022:1.0599,\u0022averageLossR\u0022:0.7862,\u0022expiryRate\u0022:0.3895},\u0022MONTH\u0022:{\u0022trials\u0022:72,\u0022wins\u0022:12,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:60,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1986,\u0022averageWinR\u0022:1.5655,\u0022averageLossR\u0022:0.9062,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:35,\u0022wins\u0022:3,\u0022targetHits\u0022:3,\u0022stopOuts\u0022:32,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1609,\u0022averageWinR\u0022:1.5585,\u0022averageLossR\u0022:0.9414,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -181,10 +184,10 @@
       "RelativeStrength63d": 8.07,
       "AtrPct": 3.43,
       "VolatilityContractionRatio": 1.03,
-      "EmpiricalWinRate": 0.4253,
-      "EmpiricalWinRateDay": 0.4511,
-      "EmpiricalWinRateMonth": 0.2391,
-      "EmpiricalWinRateYear": 0.1711,
+      "EmpiricalWinRate": 0.412,
+      "EmpiricalWinRateDay": 0.4023,
+      "EmpiricalWinRateMonth": 0.235,
+      "EmpiricalWinRateYear": 0.1609,
       "UpDownVolumeRatio20d": 0.04,
       "ChaikinMoneyFlow20d": -0.2380,
       "TrendEfficiency63d": 0.2016,
@@ -192,7 +195,8 @@
       "MaxDrawdown252dPct": 24.60,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:45,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:15,\u0022expiries\u0022:95,\u0022winRate\u0022:0.4023,\u0022averageWinR\u0022:0.4374,\u0022averageLossR\u0022:0.5188,\u0022expiryRate\u0022:0.8636},\u0022WEEK\u0022:{\u0022trials\u0022:108,\u0022wins\u0022:45,\u0022targetHits\u0022:25,\u0022stopOuts\u0022:46,\u0022expiries\u0022:37,\u0022winRate\u0022:0.412,\u0022averageWinR\u0022:1.0599,\u0022averageLossR\u0022:0.8303,\u0022expiryRate\u0022:0.3426},\u0022MONTH\u0022:{\u0022trials\u0022:76,\u0022wins\u0022:16,\u0022targetHits\u0022:16,\u0022stopOuts\u0022:60,\u0022expiries\u0022:0,\u0022winRate\u0022:0.235,\u0022averageWinR\u0022:1.5780,\u0022averageLossR\u0022:0.9062,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:35,\u0022wins\u0022:3,\u0022targetHits\u0022:3,\u0022stopOuts\u0022:32,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1609,\u0022averageWinR\u0022:1.5585,\u0022averageLossR\u0022:0.9414,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -230,10 +234,10 @@
       "RelativeStrength63d": -3.00,
       "AtrPct": 3.04,
       "VolatilityContractionRatio": 0.91,
-      "EmpiricalWinRate": 0.4184,
-      "EmpiricalWinRateDay": 0.4511,
-      "EmpiricalWinRateMonth": 0.2281,
-      "EmpiricalWinRateYear": 0.1883,
+      "EmpiricalWinRate": 0.4052,
+      "EmpiricalWinRateDay": 0.4023,
+      "EmpiricalWinRateMonth": 0.2246,
+      "EmpiricalWinRateYear": 0.1783,
       "UpDownVolumeRatio20d": 0.32,
       "ChaikinMoneyFlow20d": -0.1074,
       "TrendEfficiency63d": 0.0842,
@@ -241,7 +245,8 @@
       "MaxDrawdown252dPct": 24.60,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:45,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:15,\u0022expiries\u0022:95,\u0022winRate\u0022:0.4023,\u0022averageWinR\u0022:0.4374,\u0022averageLossR\u0022:0.5188,\u0022expiryRate\u0022:0.8636},\u0022WEEK\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:45,\u0022targetHits\u0022:25,\u0022stopOuts\u0022:48,\u0022expiries\u0022:37,\u0022winRate\u0022:0.4052,\u0022averageWinR\u0022:1.0599,\u0022averageLossR\u0022:0.8355,\u0022expiryRate\u0022:0.3364},\u0022MONTH\u0022:{\u0022trials\u0022:89,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:71,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2246,\u0022averageWinR\u0022:1.5825,\u0022averageLossR\u0022:0.8930,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:36,\u0022wins\u0022:4,\u0022targetHits\u0022:4,\u0022stopOuts\u0022:32,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1783,\u0022averageWinR\u0022:1.5886,\u0022averageLossR\u0022:0.9414,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -279,10 +284,10 @@
       "RelativeStrength63d": -9.36,
       "AtrPct": 2.95,
       "VolatilityContractionRatio": 1.12,
-      "EmpiricalWinRate": 0.4184,
-      "EmpiricalWinRateDay": 0.4511,
-      "EmpiricalWinRateMonth": 0.2021,
-      "EmpiricalWinRateYear": 0.2302,
+      "EmpiricalWinRate": 0.4052,
+      "EmpiricalWinRateDay": 0.4023,
+      "EmpiricalWinRateMonth": 0.1989,
+      "EmpiricalWinRateYear": 0.2223,
       "UpDownVolumeRatio20d": 7.59,
       "ChaikinMoneyFlow20d": 0.1798,
       "TrendEfficiency63d": 0.0198,
@@ -290,7 +295,8 @@
       "MaxDrawdown252dPct": 23.50,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:45,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:15,\u0022expiries\u0022:95,\u0022winRate\u0022:0.4023,\u0022averageWinR\u0022:0.4374,\u0022averageLossR\u0022:0.5188,\u0022expiryRate\u0022:0.8636},\u0022WEEK\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:45,\u0022targetHits\u0022:25,\u0022stopOuts\u0022:48,\u0022expiries\u0022:37,\u0022winRate\u0022:0.4052,\u0022averageWinR\u0022:1.0599,\u0022averageLossR\u0022:0.8355,\u0022expiryRate\u0022:0.3364},\u0022MONTH\u0022:{\u0022trials\u0022:102,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:84,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1989,\u0022averageWinR\u0022:1.5825,\u0022averageLossR\u0022:0.9096,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:49,\u0022wins\u0022:9,\u0022targetHits\u0022:9,\u0022stopOuts\u0022:40,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2223,\u0022averageWinR\u0022:1.6402,\u0022averageLossR\u0022:0.8795,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -328,10 +334,10 @@
       "RelativeStrength63d": 0.99,
       "AtrPct": 3.10,
       "VolatilityContractionRatio": 1.14,
-      "EmpiricalWinRate": 0.4456,
-      "EmpiricalWinRateDay": 0.504,
-      "EmpiricalWinRateMonth": 0.1889,
-      "EmpiricalWinRateYear": 0.1897,
+      "EmpiricalWinRate": 0.4331,
+      "EmpiricalWinRateDay": 0.4599,
+      "EmpiricalWinRateMonth": 0.1859,
+      "EmpiricalWinRateYear": 0.1832,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.3205,
       "TrendEfficiency63d": 0.2617,
@@ -339,7 +345,8 @@
       "MaxDrawdown252dPct": 18.88,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:123,\u0022wins\u0022:58,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:15,\u0022expiries\u0022:108,\u0022winRate\u0022:0.4599,\u0022averageWinR\u0022:0.5051,\u0022averageLossR\u0022:0.5188,\u0022expiryRate\u0022:0.8780},\u0022WEEK\u0022:{\u0022trials\u0022:116,\u0022wins\u0022:51,\u0022targetHits\u0022:31,\u0022stopOuts\u0022:48,\u0022expiries\u0022:37,\u0022winRate\u0022:0.4331,\u0022averageWinR\u0022:1.1133,\u0022averageLossR\u0022:0.8355,\u0022expiryRate\u0022:0.3190},\u0022MONTH\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:92,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1859,\u0022averageWinR\u0022:1.5825,\u0022averageLossR\u0022:0.9174,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:62,\u0022wins\u0022:9,\u0022targetHits\u0022:9,\u0022stopOuts\u0022:53,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1832,\u0022averageWinR\u0022:1.6402,\u0022averageLossR\u0022:0.9090,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -377,10 +384,10 @@
       "RelativeStrength63d": 7.50,
       "AtrPct": 2.95,
       "VolatilityContractionRatio": 0.97,
-      "EmpiricalWinRate": 0.4684,
-      "EmpiricalWinRateDay": 0.4868,
-      "EmpiricalWinRateMonth": 0.1889,
-      "EmpiricalWinRateYear": 0.1671,
+      "EmpiricalWinRate": 0.4570,
+      "EmpiricalWinRateDay": 0.4465,
+      "EmpiricalWinRateMonth": 0.1859,
+      "EmpiricalWinRateYear": 0.1614,
       "UpDownVolumeRatio20d": 2.42,
       "ChaikinMoneyFlow20d": 0.1116,
       "TrendEfficiency63d": 0.3170,
@@ -388,7 +395,8 @@
       "MaxDrawdown252dPct": 18.88,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:136,\u0022wins\u0022:62,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:15,\u0022expiries\u0022:121,\u0022winRate\u0022:0.4465,\u0022averageWinR\u0022:0.4920,\u0022averageLossR\u0022:0.4970,\u0022expiryRate\u0022:0.8897},\u0022WEEK\u0022:{\u0022trials\u0022:129,\u0022wins\u0022:60,\u0022targetHits\u0022:36,\u0022stopOuts\u0022:48,\u0022expiries\u0022:45,\u0022winRate\u0022:0.4570,\u0022averageWinR\u0022:1.1177,\u0022averageLossR\u0022:0.8073,\u0022expiryRate\u0022:0.3488},\u0022MONTH\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:92,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1859,\u0022averageWinR\u0022:1.5825,\u0022averageLossR\u0022:0.9174,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:72,\u0022wins\u0022:9,\u0022targetHits\u0022:9,\u0022stopOuts\u0022:63,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1614,\u0022averageWinR\u0022:1.6402,\u0022averageLossR\u0022:0.9235,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -426,10 +434,10 @@
       "RelativeStrength63d": 16.59,
       "AtrPct": 3.29,
       "VolatilityContractionRatio": 1.02,
-      "EmpiricalWinRate": 0.4288,
-      "EmpiricalWinRateDay": 0.4475,
-      "EmpiricalWinRateMonth": 0.1889,
-      "EmpiricalWinRateYear": 0.1671,
+      "EmpiricalWinRate": 0.4184,
+      "EmpiricalWinRateDay": 0.4104,
+      "EmpiricalWinRateMonth": 0.1859,
+      "EmpiricalWinRateYear": 0.1614,
       "UpDownVolumeRatio20d": 0.04,
       "ChaikinMoneyFlow20d": -0.1997,
       "TrendEfficiency63d": 0.3501,
@@ -437,7 +445,8 @@
       "MaxDrawdown252dPct": 18.88,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:62,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:130,\u0022winRate\u0022:0.4104,\u0022averageWinR\u0022:0.4920,\u0022averageLossR\u0022:0.5293,\u0022expiryRate\u0022:0.8725},\u0022WEEK\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:60,\u0022targetHits\u0022:36,\u0022stopOuts\u0022:60,\u0022expiries\u0022:46,\u0022winRate\u0022:0.4184,\u0022averageWinR\u0022:1.1177,\u0022averageLossR\u0022:0.8347,\u0022expiryRate\u0022:0.3239},\u0022MONTH\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:92,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1859,\u0022averageWinR\u0022:1.5825,\u0022averageLossR\u0022:0.9174,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:72,\u0022wins\u0022:9,\u0022targetHits\u0022:9,\u0022stopOuts\u0022:63,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1614,\u0022averageWinR\u0022:1.6402,\u0022averageLossR\u0022:0.9235,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -475,10 +484,10 @@
       "RelativeStrength63d": 3.89,
       "AtrPct": 3.62,
       "VolatilityContractionRatio": 0.92,
-      "EmpiricalWinRate": 0.4102,
-      "EmpiricalWinRateDay": 0.4475,
-      "EmpiricalWinRateMonth": 0.2373,
-      "EmpiricalWinRateYear": 0.1671,
+      "EmpiricalWinRate": 0.4002,
+      "EmpiricalWinRateDay": 0.4104,
+      "EmpiricalWinRateMonth": 0.2347,
+      "EmpiricalWinRateYear": 0.1614,
       "UpDownVolumeRatio20d": 0,
       "ChaikinMoneyFlow20d": -0.2809,
       "TrendEfficiency63d": 0.0563,
@@ -486,7 +495,8 @@
       "MaxDrawdown252dPct": 22.41,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:62,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:130,\u0022winRate\u0022:0.4104,\u0022averageWinR\u0022:0.4920,\u0022averageLossR\u0022:0.5293,\u0022expiryRate\u0022:0.8725},\u0022WEEK\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:60,\u0022targetHits\u0022:36,\u0022stopOuts\u0022:67,\u0022expiries\u0022:46,\u0022winRate\u0022:0.4002,\u0022averageWinR\u0022:1.1177,\u0022averageLossR\u0022:0.8477,\u0022expiryRate\u0022:0.3087},\u0022MONTH\u0022:{\u0022trials\u0022:123,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:96,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2347,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9003,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:72,\u0022wins\u0022:9,\u0022targetHits\u0022:9,\u0022stopOuts\u0022:63,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1614,\u0022averageWinR\u0022:1.6402,\u0022averageLossR\u0022:0.9235,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -524,10 +534,10 @@
       "RelativeStrength63d": -3.90,
       "AtrPct": 3.14,
       "VolatilityContractionRatio": 0.99,
-      "EmpiricalWinRate": 0.4102,
-      "EmpiricalWinRateDay": 0.4475,
-      "EmpiricalWinRateMonth": 0.2165,
-      "EmpiricalWinRateYear": 0.2004,
+      "EmpiricalWinRate": 0.4002,
+      "EmpiricalWinRateDay": 0.4104,
+      "EmpiricalWinRateMonth": 0.2141,
+      "EmpiricalWinRateYear": 0.1848,
       "UpDownVolumeRatio20d": 0.90,
       "ChaikinMoneyFlow20d": 0.0097,
       "TrendEfficiency63d": 0.0760,
@@ -535,7 +545,8 @@
       "MaxDrawdown252dPct": 23.71,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:62,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:130,\u0022winRate\u0022:0.4104,\u0022averageWinR\u0022:0.4920,\u0022averageLossR\u0022:0.5293,\u0022expiryRate\u0022:0.8725},\u0022WEEK\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:60,\u0022targetHits\u0022:36,\u0022stopOuts\u0022:67,\u0022expiries\u0022:46,\u0022winRate\u0022:0.4002,\u0022averageWinR\u0022:1.1177,\u0022averageLossR\u0022:0.8477,\u0022expiryRate\u0022:0.3087},\u0022MONTH\u0022:{\u0022trials\u0022:136,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:109,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2141,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9122,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:83,\u0022wins\u0022:13,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:70,\u0022expiries\u0022:1,\u0022winRate\u0022:0.1848,\u0022averageWinR\u0022:1.5899,\u0022averageLossR\u0022:0.8890,\u0022expiryRate\u0022:0.0120}}"
     }
   },
   {
@@ -573,10 +584,10 @@
       "RelativeStrength63d": -4.94,
       "AtrPct": 3.15,
       "VolatilityContractionRatio": 1.19,
-      "EmpiricalWinRate": 0.4102,
-      "EmpiricalWinRateDay": 0.4673,
-      "EmpiricalWinRateMonth": 0.1990,
-      "EmpiricalWinRateYear": 0.1763,
+      "EmpiricalWinRate": 0.4002,
+      "EmpiricalWinRateDay": 0.4316,
+      "EmpiricalWinRateMonth": 0.1968,
+      "EmpiricalWinRateYear": 0.1626,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.3031,
       "TrendEfficiency63d": 0.0679,
@@ -584,7 +595,8 @@
       "MaxDrawdown252dPct": 23.71,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:68,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:136,\u0022winRate\u0022:0.4316,\u0022averageWinR\u0022:0.5124,\u0022averageLossR\u0022:0.5293,\u0022expiryRate\u0022:0.8774},\u0022WEEK\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:60,\u0022targetHits\u0022:36,\u0022stopOuts\u0022:67,\u0022expiries\u0022:46,\u0022winRate\u0022:0.4002,\u0022averageWinR\u0022:1.1177,\u0022averageLossR\u0022:0.8477,\u0022expiryRate\u0022:0.3087},\u0022MONTH\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:122,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1968,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:96,\u0022wins\u0022:13,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:83,\u0022expiries\u0022:1,\u0022winRate\u0022:0.1626,\u0022averageWinR\u0022:1.5899,\u0022averageLossR\u0022:0.9064,\u0022expiryRate\u0022:0.0104}}"
     }
   },
   {
@@ -622,10 +634,10 @@
       "RelativeStrength63d": -0.10,
       "AtrPct": 2.99,
       "VolatilityContractionRatio": 0.96,
-      "EmpiricalWinRate": 0.4511,
-      "EmpiricalWinRateDay": 0.4947,
-      "EmpiricalWinRateMonth": 0.1990,
-      "EmpiricalWinRateYear": 0.1574,
+      "EmpiricalWinRate": 0.4418,
+      "EmpiricalWinRateDay": 0.4616,
+      "EmpiricalWinRateMonth": 0.1968,
+      "EmpiricalWinRateYear": 0.1451,
       "UpDownVolumeRatio20d": 8.26,
       "ChaikinMoneyFlow20d": 0.2194,
       "TrendEfficiency63d": 0.1623,
@@ -633,7 +645,8 @@
       "MaxDrawdown252dPct": 23.71,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:168,\u0022wins\u0022:79,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:149,\u0022winRate\u0022:0.4616,\u0022averageWinR\u0022:0.4969,\u0022averageLossR\u0022:0.5259,\u0022expiryRate\u0022:0.8869},\u0022WEEK\u0022:{\u0022trials\u0022:161,\u0022wins\u0022:72,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:67,\u0022expiries\u0022:49,\u0022winRate\u0022:0.4418,\u0022averageWinR\u0022:1.1571,\u0022averageLossR\u0022:0.8477,\u0022expiryRate\u0022:0.3043},\u0022MONTH\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:122,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1968,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:109,\u0022wins\u0022:13,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:96,\u0022expiries\u0022:1,\u0022winRate\u0022:0.1451,\u0022averageWinR\u0022:1.5899,\u0022averageLossR\u0022:0.9191,\u0022expiryRate\u0022:0.0092}}"
     }
   },
   {
@@ -671,10 +684,10 @@
       "RelativeStrength63d": -5.23,
       "AtrPct": 3.50,
       "VolatilityContractionRatio": 1.00,
-      "EmpiricalWinRate": 0.4249,
-      "EmpiricalWinRateDay": 0.4613,
-      "EmpiricalWinRateMonth": 0.1990,
-      "EmpiricalWinRateYear": 0.1561,
+      "EmpiricalWinRate": 0.4163,
+      "EmpiricalWinRateDay": 0.4305,
+      "EmpiricalWinRateMonth": 0.1968,
+      "EmpiricalWinRateYear": 0.1439,
       "UpDownVolumeRatio20d": 0.21,
       "ChaikinMoneyFlow20d": -0.1865,
       "TrendEfficiency63d": 0.1129,
@@ -682,7 +695,8 @@
       "MaxDrawdown252dPct": 23.71,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:181,\u0022wins\u0022:79,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:157,\u0022winRate\u0022:0.4305,\u0022averageWinR\u0022:0.4969,\u0022averageLossR\u0022:0.5632,\u0022expiryRate\u0022:0.8674},\u0022WEEK\u0022:{\u0022trials\u0022:174,\u0022wins\u0022:73,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:76,\u0022expiries\u0022:53,\u0022winRate\u0022:0.4163,\u0022averageWinR\u0022:1.1455,\u0022averageLossR\u0022:0.8464,\u0022expiryRate\u0022:0.3046},\u0022MONTH\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:122,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1968,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:13,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:97,\u0022expiries\u0022:1,\u0022winRate\u0022:0.1439,\u0022averageWinR\u0022:1.5899,\u0022averageLossR\u0022:0.9199,\u0022expiryRate\u0022:0.0091}}"
     }
   },
   {
@@ -720,10 +734,10 @@
       "RelativeStrength63d": -6.32,
       "AtrPct": 3.64,
       "VolatilityContractionRatio": 0.92,
-      "EmpiricalWinRate": 0.4053,
-      "EmpiricalWinRateDay": 0.4566,
-      "EmpiricalWinRateMonth": 0.2278,
-      "EmpiricalWinRateYear": 0.1561,
+      "EmpiricalWinRate": 0.3971,
+      "EmpiricalWinRateDay": 0.4261,
+      "EmpiricalWinRateMonth": 0.2256,
+      "EmpiricalWinRateYear": 0.1439,
       "UpDownVolumeRatio20d": 0,
       "ChaikinMoneyFlow20d": -0.2853,
       "TrendEfficiency63d": 0.0883,
@@ -731,7 +745,8 @@
       "MaxDrawdown252dPct": 23.71,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:79,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:158,\u0022winRate\u0022:0.4261,\u0022averageWinR\u0022:0.4969,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8634},\u0022WEEK\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:73,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.3971,\u0022averageWinR\u0022:1.1455,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2896},\u0022MONTH\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:33,\u0022targetHits\u0022:33,\u0022stopOuts\u0022:122,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2256,\u0022averageWinR\u0022:1.6041,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:13,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:97,\u0022expiries\u0022:1,\u0022winRate\u0022:0.1439,\u0022averageWinR\u0022:1.5899,\u0022averageLossR\u0022:0.9199,\u0022expiryRate\u0022:0.0091}}"
     }
   },
   {
@@ -769,10 +784,10 @@
       "RelativeStrength63d": -11.72,
       "AtrPct": 3.17,
       "VolatilityContractionRatio": 0.92,
-      "EmpiricalWinRate": 0.4053,
-      "EmpiricalWinRateDay": 0.4566,
-      "EmpiricalWinRateMonth": 0.2169,
-      "EmpiricalWinRateYear": 0.1941,
+      "EmpiricalWinRate": 0.3971,
+      "EmpiricalWinRateDay": 0.4261,
+      "EmpiricalWinRateMonth": 0.2149,
+      "EmpiricalWinRateYear": 0.1904,
       "UpDownVolumeRatio20d": 0.42,
       "ChaikinMoneyFlow20d": -0.0727,
       "TrendEfficiency63d": 0.0311,
@@ -780,7 +795,8 @@
       "MaxDrawdown252dPct": 24.48,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:79,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:158,\u0022winRate\u0022:0.4261,\u0022averageWinR\u0022:0.4969,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8634},\u0022WEEK\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:73,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.3971,\u0022averageWinR\u0022:1.1455,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2896},\u0022MONTH\u0022:{\u0022trials\u0022:168,\u0022wins\u0022:34,\u0022targetHits\u0022:34,\u0022stopOuts\u0022:134,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2149,\u0022averageWinR\u0022:1.6052,\u0022averageLossR\u0022:0.9139,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:117,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:97,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1904,\u0022averageWinR\u0022:1.5738,\u0022averageLossR\u0022:0.9199,\u0022expiryRate\u0022:0.0171}}"
     }
   },
   {
@@ -818,10 +834,10 @@
       "RelativeStrength63d": -9.28,
       "AtrPct": 3.10,
       "VolatilityContractionRatio": 1.10,
-      "EmpiricalWinRate": 0.4053,
-      "EmpiricalWinRateDay": 0.4648,
-      "EmpiricalWinRateMonth": 0.2023,
-      "EmpiricalWinRateYear": 0.1763,
+      "EmpiricalWinRate": 0.3971,
+      "EmpiricalWinRateDay": 0.4347,
+      "EmpiricalWinRateMonth": 0.2004,
+      "EmpiricalWinRateYear": 0.1730,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2426,
       "TrendEfficiency63d": 0.1060,
@@ -829,7 +845,8 @@
       "MaxDrawdown252dPct": 24.48,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:186,\u0022wins\u0022:82,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:161,\u0022winRate\u0022:0.4347,\u0022averageWinR\u0022:0.4955,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8656},\u0022WEEK\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:73,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.3971,\u0022averageWinR\u0022:1.1455,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2896},\u0022MONTH\u0022:{\u0022trials\u0022:181,\u0022wins\u0022:34,\u0022targetHits\u0022:34,\u0022stopOuts\u0022:147,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2004,\u0022averageWinR\u0022:1.6052,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:130,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:110,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1730,\u0022averageWinR\u0022:1.5738,\u0022averageLossR\u0022:0.9025,\u0022expiryRate\u0022:0.0154}}"
     }
   },
   {
@@ -867,10 +884,10 @@
       "RelativeStrength63d": 3.83,
       "AtrPct": 3.00,
       "VolatilityContractionRatio": 1.02,
-      "EmpiricalWinRate": 0.4288,
-      "EmpiricalWinRateDay": 0.4954,
-      "EmpiricalWinRateMonth": 0.2002,
-      "EmpiricalWinRateYear": 0.1626,
+      "EmpiricalWinRate": 0.4209,
+      "EmpiricalWinRateDay": 0.4670,
+      "EmpiricalWinRateMonth": 0.1984,
+      "EmpiricalWinRateYear": 0.1595,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2926,
       "TrendEfficiency63d": 0.0607,
@@ -878,7 +895,8 @@
       "MaxDrawdown252dPct": 24.48,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:198,\u0022wins\u0022:94,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:173,\u0022winRate\u0022:0.4670,\u0022averageWinR\u0022:0.4943,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8737},\u0022WEEK\u0022:{\u0022trials\u0022:191,\u0022wins\u0022:81,\u0022targetHits\u0022:53,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.4209,\u0022averageWinR\u0022:1.1843,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2775},\u0022MONTH\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:34,\u0022targetHits\u0022:34,\u0022stopOuts\u0022:149,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1984,\u0022averageWinR\u0022:1.6052,\u0022averageLossR\u0022:0.9226,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:122,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1595,\u0022averageWinR\u0022:1.5738,\u0022averageLossR\u0022:0.9121,\u0022expiryRate\u0022:0.0141}}"
     }
   },
   {
@@ -916,10 +934,10 @@
       "RelativeStrength63d": -9.28,
       "AtrPct": 2.64,
       "VolatilityContractionRatio": 1.04,
-      "EmpiricalWinRate": 0.6703,
-      "EmpiricalWinRateDay": 0.6217,
-      "EmpiricalWinRateMonth": 0.5732,
-      "EmpiricalWinRateYear": 0.8067,
+      "EmpiricalWinRate": 0.6645,
+      "EmpiricalWinRateDay": 0.5542,
+      "EmpiricalWinRateMonth": 0.5697,
+      "EmpiricalWinRateYear": 0.7933,
       "UpDownVolumeRatio20d": 1.78,
       "ChaikinMoneyFlow20d": 0.0646,
       "TrendEfficiency63d": 0.3787,
@@ -927,7 +945,8 @@
       "MaxDrawdown252dPct": 12.75,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:91,\u0022wins\u0022:53,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:91,\u0022winRate\u0022:0.5542,\u0022averageWinR\u0022:0.2355,\u0022averageLossR\u0022:0.2302,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:91,\u0022wins\u0022:64,\u0022targetHits\u0022:26,\u0022stopOuts\u0022:0,\u0022expiries\u0022:65,\u0022winRate\u0022:0.6645,\u0022averageWinR\u0022:1.0008,\u0022averageLossR\u0022:0.4853,\u0022expiryRate\u0022:0.7143},\u0022MONTH\u0022:{\u0022trials\u0022:91,\u0022wins\u0022:54,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:29,\u0022expiries\u0022:15,\u0022winRate\u0022:0.5697,\u0022averageWinR\u0022:1.3469,\u0022averageLossR\u0022:0.8824,\u0022expiryRate\u0022:0.1648},\u0022YEAR\u0022:{\u0022trials\u0022:24,\u0022wins\u0022:24,\u0022targetHits\u0022:24,\u0022stopOuts\u0022:0,\u0022expiries\u0022:0,\u0022winRate\u0022:0.7933,\u0022averageWinR\u0022:1.4926,\u0022averageLossR\u0022:0,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -965,10 +984,10 @@
       "RelativeStrength63d": 4.70,
       "AtrPct": 2.73,
       "VolatilityContractionRatio": 1.09,
-      "EmpiricalWinRate": 0.6884,
-      "EmpiricalWinRateDay": 0.6555,
-      "EmpiricalWinRateMonth": 0.5732,
-      "EmpiricalWinRateYear": 0.8580,
+      "EmpiricalWinRate": 0.6829,
+      "EmpiricalWinRateDay": 0.5869,
+      "EmpiricalWinRateMonth": 0.5697,
+      "EmpiricalWinRateYear": 0.8482,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.1446,
       "TrendEfficiency63d": 0.1368,
@@ -976,7 +995,8 @@
       "MaxDrawdown252dPct": 12.75,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:104,\u0022wins\u0022:64,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:104,\u0022winRate\u0022:0.5869,\u0022averageWinR\u0022:0.2327,\u0022averageLossR\u0022:0.2212,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:97,\u0022wins\u0022:70,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:0,\u0022expiries\u0022:70,\u0022winRate\u0022:0.6829,\u0022averageWinR\u0022:1.0027,\u0022averageLossR\u0022:0.4853,\u0022expiryRate\u0022:0.7216},\u0022MONTH\u0022:{\u0022trials\u0022:91,\u0022wins\u0022:54,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:29,\u0022expiries\u0022:15,\u0022winRate\u0022:0.5697,\u0022averageWinR\u0022:1.3469,\u0022averageLossR\u0022:0.8824,\u0022expiryRate\u0022:0.1648},\u0022YEAR\u0022:{\u0022trials\u0022:37,\u0022wins\u0022:37,\u0022targetHits\u0022:37,\u0022stopOuts\u0022:0,\u0022expiries\u0022:0,\u0022winRate\u0022:0.8482,\u0022averageWinR\u0022:1.5531,\u0022averageLossR\u0022:0,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1014,10 +1034,10 @@
       "RelativeStrength63d": 19.11,
       "AtrPct": 2.78,
       "VolatilityContractionRatio": 1.14,
-      "EmpiricalWinRate": 0.7216,
-      "EmpiricalWinRateDay": 0.6902,
-      "EmpiricalWinRateMonth": 0.5732,
-      "EmpiricalWinRateYear": 0.8716,
+      "EmpiricalWinRate": 0.7167,
+      "EmpiricalWinRateDay": 0.6285,
+      "EmpiricalWinRateMonth": 0.5697,
+      "EmpiricalWinRateYear": 0.7994,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.1999,
       "TrendEfficiency63d": 0.6311,
@@ -1025,7 +1045,8 @@
       "MaxDrawdown252dPct": 12.75,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:117,\u0022wins\u0022:77,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:117,\u0022winRate\u0022:0.6285,\u0022averageWinR\u0022:0.2386,\u0022averageLossR\u0022:0.2212,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:83,\u0022targetHits\u0022:30,\u0022stopOuts\u0022:0,\u0022expiries\u0022:80,\u0022winRate\u0022:0.7167,\u0022averageWinR\u0022:1.0317,\u0022averageLossR\u0022:0.4853,\u0022expiryRate\u0022:0.7273},\u0022MONTH\u0022:{\u0022trials\u0022:91,\u0022wins\u0022:54,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:29,\u0022expiries\u0022:15,\u0022winRate\u0022:0.5697,\u0022averageWinR\u0022:1.3469,\u0022averageLossR\u0022:0.8824,\u0022expiryRate\u0022:0.1648},\u0022YEAR\u0022:{\u0022trials\u0022:50,\u0022wins\u0022:45,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:5,\u0022expiries\u0022:0,\u0022winRate\u0022:0.7994,\u0022averageWinR\u0022:1.5742,\u0022averageLossR\u0022:0.2142,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1063,10 +1084,10 @@
       "RelativeStrength63d": 30.09,
       "AtrPct": 2.82,
       "VolatilityContractionRatio": 1.08,
-      "EmpiricalWinRate": 0.7484,
-      "EmpiricalWinRateDay": 0.7186,
-      "EmpiricalWinRateMonth": 0.5732,
-      "EmpiricalWinRateYear": 0.7205,
+      "EmpiricalWinRate": 0.744,
+      "EmpiricalWinRateDay": 0.6625,
+      "EmpiricalWinRateMonth": 0.5697,
+      "EmpiricalWinRateYear": 0.6608,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2189,
       "TrendEfficiency63d": 0.8982,
@@ -1074,7 +1095,8 @@
       "MaxDrawdown252dPct": 12.75,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:130,\u0022wins\u0022:90,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:130,\u0022winRate\u0022:0.6625,\u0022averageWinR\u0022:0.2544,\u0022averageLossR\u0022:0.2212,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:123,\u0022wins\u0022:96,\u0022targetHits\u0022:42,\u0022stopOuts\u0022:0,\u0022expiries\u0022:81,\u0022winRate\u0022:0.744,\u0022averageWinR\u0022:1.0918,\u0022averageLossR\u0022:0.4853,\u0022expiryRate\u0022:0.6585},\u0022MONTH\u0022:{\u0022trials\u0022:91,\u0022wins\u0022:54,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:29,\u0022expiries\u0022:15,\u0022winRate\u0022:0.5697,\u0022averageWinR\u0022:1.3469,\u0022averageLossR\u0022:0.8824,\u0022expiryRate\u0022:0.1648},\u0022YEAR\u0022:{\u0022trials\u0022:63,\u0022wins\u0022:45,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:18,\u0022expiries\u0022:0,\u0022winRate\u0022:0.6608,\u0022averageWinR\u0022:1.5742,\u0022averageLossR\u0022:0.7817,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1112,10 +1134,10 @@
       "RelativeStrength63d": 34.59,
       "AtrPct": 2.75,
       "VolatilityContractionRatio": 1.03,
-      "EmpiricalWinRate": 0.7705,
-      "EmpiricalWinRateDay": 0.7422,
-      "EmpiricalWinRateMonth": 0.6210,
-      "EmpiricalWinRateYear": 0.6141,
+      "EmpiricalWinRate": 0.7665,
+      "EmpiricalWinRateDay": 0.6908,
+      "EmpiricalWinRateMonth": 0.6179,
+      "EmpiricalWinRateYear": 0.5632,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2014,
       "TrendEfficiency63d": 0.9812,
@@ -1123,7 +1145,8 @@
       "MaxDrawdown252dPct": 12.75,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:143,\u0022wins\u0022:103,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:143,\u0022winRate\u0022:0.6908,\u0022averageWinR\u0022:0.2448,\u0022averageLossR\u0022:0.2212,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:136,\u0022wins\u0022:109,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:0,\u0022expiries\u0022:91,\u0022winRate\u0022:0.7665,\u0022averageWinR\u0022:1.0950,\u0022averageLossR\u0022:0.4853,\u0022expiryRate\u0022:0.6691},\u0022MONTH\u0022:{\u0022trials\u0022:104,\u0022wins\u0022:67,\u0022targetHits\u0022:60,\u0022stopOuts\u0022:29,\u0022expiries\u0022:15,\u0022winRate\u0022:0.6179,\u0022averageWinR\u0022:1.3931,\u0022averageLossR\u0022:0.8824,\u0022expiryRate\u0022:0.1442},\u0022YEAR\u0022:{\u0022trials\u0022:76,\u0022wins\u0022:45,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:31,\u0022expiries\u0022:0,\u0022winRate\u0022:0.5632,\u0022averageWinR\u0022:1.5742,\u0022averageLossR\u0022:0.8733,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1161,10 +1184,10 @@
       "RelativeStrength63d": 30.62,
       "AtrPct": 2.69,
       "VolatilityContractionRatio": 1.02,
-      "EmpiricalWinRate": 0.7891,
-      "EmpiricalWinRateDay": 0.7324,
-      "EmpiricalWinRateMonth": 0.6592,
-      "EmpiricalWinRateYear": 0.5350,
+      "EmpiricalWinRate": 0.7853,
+      "EmpiricalWinRateDay": 0.6790,
+      "EmpiricalWinRateMonth": 0.6564,
+      "EmpiricalWinRateYear": 0.4907,
       "UpDownVolumeRatio20d": 6.47,
       "ChaikinMoneyFlow20d": 0.0997,
       "TrendEfficiency63d": 0.9636,
@@ -1172,7 +1195,8 @@
       "MaxDrawdown252dPct": 12.75,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:156,\u0022wins\u0022:110,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:156,\u0022winRate\u0022:0.6790,\u0022averageWinR\u0022:0.2327,\u0022averageLossR\u0022:0.2065,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:122,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:0,\u0022expiries\u0022:104,\u0022winRate\u0022:0.7853,\u0022averageWinR\u0022:1.0300,\u0022averageLossR\u0022:0.4853,\u0022expiryRate\u0022:0.6980},\u0022MONTH\u0022:{\u0022trials\u0022:117,\u0022wins\u0022:80,\u0022targetHits\u0022:73,\u0022stopOuts\u0022:29,\u0022expiries\u0022:15,\u0022winRate\u0022:0.6564,\u0022averageWinR\u0022:1.4266,\u0022averageLossR\u0022:0.8824,\u0022expiryRate\u0022:0.1282},\u0022YEAR\u0022:{\u0022trials\u0022:89,\u0022wins\u0022:45,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:44,\u0022expiries\u0022:0,\u0022winRate\u0022:0.4907,\u0022averageWinR\u0022:1.5742,\u0022averageLossR\u0022:0.9107,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1210,10 +1234,10 @@
       "RelativeStrength63d": 17.76,
       "AtrPct": 2.65,
       "VolatilityContractionRatio": 1.00,
-      "EmpiricalWinRate": 0.7703,
-      "EmpiricalWinRateDay": 0.6853,
-      "EmpiricalWinRateMonth": 0.6904,
-      "EmpiricalWinRateYear": 0.5247,
+      "EmpiricalWinRate": 0.7669,
+      "EmpiricalWinRateDay": 0.6358,
+      "EmpiricalWinRateMonth": 0.6879,
+      "EmpiricalWinRateYear": 0.4812,
       "UpDownVolumeRatio20d": 0.86,
       "ChaikinMoneyFlow20d": 0.0013,
       "TrendEfficiency63d": 0.8433,
@@ -1221,7 +1245,8 @@
       "MaxDrawdown252dPct": 12.75,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:169,\u0022wins\u0022:111,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:169,\u0022winRate\u0022:0.6358,\u0022averageWinR\u0022:0.2309,\u0022averageLossR\u0022:0.2125,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:162,\u0022wins\u0022:129,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:0,\u0022expiries\u0022:117,\u0022winRate\u0022:0.7669,\u0022averageWinR\u0022:0.9804,\u0022averageLossR\u0022:0.4373,\u0022expiryRate\u0022:0.7222},\u0022MONTH\u0022:{\u0022trials\u0022:130,\u0022wins\u0022:93,\u0022targetHits\u0022:86,\u0022stopOuts\u0022:29,\u0022expiries\u0022:15,\u0022winRate\u0022:0.6879,\u0022averageWinR\u0022:1.4526,\u0022averageLossR\u0022:0.8824,\u0022expiryRate\u0022:0.1154},\u0022YEAR\u0022:{\u0022trials\u0022:91,\u0022wins\u0022:45,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:46,\u0022expiries\u0022:0,\u0022winRate\u0022:0.4812,\u0022averageWinR\u0022:1.5742,\u0022averageLossR\u0022:0.9146,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1259,10 +1284,10 @@
       "RelativeStrength63d": 5.37,
       "AtrPct": 2.81,
       "VolatilityContractionRatio": 1.02,
-      "EmpiricalWinRate": 0.7168,
-      "EmpiricalWinRateDay": 0.6494,
-      "EmpiricalWinRateMonth": 0.7035,
-      "EmpiricalWinRateYear": 0.5247,
+      "EmpiricalWinRate": 0.7136,
+      "EmpiricalWinRateDay": 0.6025,
+      "EmpiricalWinRateMonth": 0.7012,
+      "EmpiricalWinRateYear": 0.4812,
       "UpDownVolumeRatio20d": 0.13,
       "ChaikinMoneyFlow20d": -0.0935,
       "TrendEfficiency63d": 0.4751,
@@ -1270,7 +1295,8 @@
       "MaxDrawdown252dPct": 12.75,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:111,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:179,\u0022winRate\u0022:0.6025,\u0022averageWinR\u0022:0.2309,\u0022averageLossR\u0022:0.2393,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:175,\u0022wins\u0022:129,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:3,\u0022expiries\u0022:127,\u0022winRate\u0022:0.7136,\u0022averageWinR\u0022:0.9804,\u0022averageLossR\u0022:0.5037,\u0022expiryRate\u0022:0.7257},\u0022MONTH\u0022:{\u0022trials\u0022:143,\u0022wins\u0022:104,\u0022targetHits\u0022:90,\u0022stopOuts\u0022:29,\u0022expiries\u0022:24,\u0022winRate\u0022:0.7012,\u0022averageWinR\u0022:1.3949,\u0022averageLossR\u0022:0.8473,\u0022expiryRate\u0022:0.1678},\u0022YEAR\u0022:{\u0022trials\u0022:91,\u0022wins\u0022:45,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:46,\u0022expiries\u0022:0,\u0022winRate\u0022:0.4812,\u0022averageWinR\u0022:1.5742,\u0022averageLossR\u0022:0.9146,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1308,10 +1334,10 @@
       "RelativeStrength63d": -3.92,
       "AtrPct": 2.86,
       "VolatilityContractionRatio": 0.97,
-      "EmpiricalWinRate": 0.7018,
-      "EmpiricalWinRateDay": 0.6494,
-      "EmpiricalWinRateMonth": 0.6490,
-      "EmpiricalWinRateYear": 0.5247,
+      "EmpiricalWinRate": 0.6986,
+      "EmpiricalWinRateDay": 0.6025,
+      "EmpiricalWinRateMonth": 0.6469,
+      "EmpiricalWinRateYear": 0.4812,
       "UpDownVolumeRatio20d": 0,
       "ChaikinMoneyFlow20d": -0.1399,
       "TrendEfficiency63d": 0.0532,
@@ -1319,7 +1345,8 @@
       "MaxDrawdown252dPct": 12.75,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:111,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:179,\u0022winRate\u0022:0.6025,\u0022averageWinR\u0022:0.2309,\u0022averageLossR\u0022:0.2393,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:129,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:7,\u0022expiries\u0022:127,\u0022winRate\u0022:0.6986,\u0022averageWinR\u0022:0.9804,\u0022averageLossR\u0022:0.5434,\u0022expiryRate\u0022:0.7095},\u0022MONTH\u0022:{\u0022trials\u0022:156,\u0022wins\u0022:104,\u0022targetHits\u0022:90,\u0022stopOuts\u0022:38,\u0022expiries\u0022:28,\u0022winRate\u0022:0.6469,\u0022averageWinR\u0022:1.3949,\u0022averageLossR\u0022:0.8467,\u0022expiryRate\u0022:0.1795},\u0022YEAR\u0022:{\u0022trials\u0022:91,\u0022wins\u0022:45,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:46,\u0022expiries\u0022:0,\u0022winRate\u0022:0.4812,\u0022averageWinR\u0022:1.5742,\u0022averageLossR\u0022:0.9146,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1357,10 +1384,10 @@
       "RelativeStrength63d": -11.01,
       "AtrPct": 2.87,
       "VolatilityContractionRatio": 0.91,
-      "EmpiricalWinRate": 0.7018,
-      "EmpiricalWinRateDay": 0.6494,
-      "EmpiricalWinRateMonth": 0.6024,
-      "EmpiricalWinRateYear": 0.5247,
+      "EmpiricalWinRate": 0.6986,
+      "EmpiricalWinRateDay": 0.6025,
+      "EmpiricalWinRateMonth": 0.6004,
+      "EmpiricalWinRateYear": 0.4812,
       "UpDownVolumeRatio20d": 0.16,
       "ChaikinMoneyFlow20d": -0.1093,
       "TrendEfficiency63d": 0.5793,
@@ -1368,7 +1395,8 @@
       "MaxDrawdown252dPct": 13.75,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:111,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:179,\u0022winRate\u0022:0.6025,\u0022averageWinR\u0022:0.2309,\u0022averageLossR\u0022:0.2393,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:129,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:7,\u0022expiries\u0022:127,\u0022winRate\u0022:0.6986,\u0022averageWinR\u0022:0.9804,\u0022averageLossR\u0022:0.5434,\u0022expiryRate\u0022:0.7095},\u0022MONTH\u0022:{\u0022trials\u0022:169,\u0022wins\u0022:104,\u0022targetHits\u0022:90,\u0022stopOuts\u0022:51,\u0022expiries\u0022:28,\u0022winRate\u0022:0.6004,\u0022averageWinR\u0022:1.3949,\u0022averageLossR\u0022:0.8774,\u0022expiryRate\u0022:0.1657},\u0022YEAR\u0022:{\u0022trials\u0022:91,\u0022wins\u0022:45,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:46,\u0022expiries\u0022:0,\u0022winRate\u0022:0.4812,\u0022averageWinR\u0022:1.5742,\u0022averageLossR\u0022:0.9146,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1406,10 +1434,10 @@
       "RelativeStrength63d": -14.66,
       "AtrPct": 2.73,
       "VolatilityContractionRatio": 0.98,
-      "EmpiricalWinRate": 0.7018,
-      "EmpiricalWinRateDay": 0.6494,
-      "EmpiricalWinRateMonth": 0.5709,
-      "EmpiricalWinRateYear": 0.5549,
+      "EmpiricalWinRate": 0.6986,
+      "EmpiricalWinRateDay": 0.6025,
+      "EmpiricalWinRateMonth": 0.5690,
+      "EmpiricalWinRateYear": 0.5142,
       "UpDownVolumeRatio20d": 0.24,
       "ChaikinMoneyFlow20d": -0.0628,
       "TrendEfficiency63d": 0.8608,
@@ -1417,7 +1445,8 @@
       "MaxDrawdown252dPct": 14.84,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:111,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:179,\u0022winRate\u0022:0.6025,\u0022averageWinR\u0022:0.2309,\u0022averageLossR\u0022:0.2393,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:129,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:7,\u0022expiries\u0022:127,\u0022winRate\u0022:0.6986,\u0022averageWinR\u0022:0.9804,\u0022averageLossR\u0022:0.5434,\u0022expiryRate\u0022:0.7095},\u0022MONTH\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:104,\u0022targetHits\u0022:90,\u0022stopOuts\u0022:61,\u0022expiries\u0022:28,\u0022winRate\u0022:0.5690,\u0022averageWinR\u0022:1.3949,\u0022averageLossR\u0022:0.8937,\u0022expiryRate\u0022:0.1564},\u0022YEAR\u0022:{\u0022trials\u0022:98,\u0022wins\u0022:52,\u0022targetHits\u0022:52,\u0022stopOuts\u0022:46,\u0022expiries\u0022:0,\u0022winRate\u0022:0.5142,\u0022averageWinR\u0022:1.5850,\u0022averageLossR\u0022:0.9146,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1455,10 +1484,10 @@
       "RelativeStrength63d": -12.16,
       "AtrPct": 2.65,
       "VolatilityContractionRatio": 1.02,
-      "EmpiricalWinRate": 0.7018,
-      "EmpiricalWinRateDay": 0.6494,
-      "EmpiricalWinRateMonth": 0.5709,
-      "EmpiricalWinRateYear": 0.6020,
+      "EmpiricalWinRate": 0.6986,
+      "EmpiricalWinRateDay": 0.6025,
+      "EmpiricalWinRateMonth": 0.5690,
+      "EmpiricalWinRateYear": 0.5655,
       "UpDownVolumeRatio20d": 1.29,
       "ChaikinMoneyFlow20d": 0.0341,
       "TrendEfficiency63d": 0.5582,
@@ -1466,7 +1495,8 @@
       "MaxDrawdown252dPct": 14.84,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:111,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:179,\u0022winRate\u0022:0.6025,\u0022averageWinR\u0022:0.2309,\u0022averageLossR\u0022:0.2393,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:129,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:7,\u0022expiries\u0022:127,\u0022winRate\u0022:0.6986,\u0022averageWinR\u0022:0.9804,\u0022averageLossR\u0022:0.5434,\u0022expiryRate\u0022:0.7095},\u0022MONTH\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:104,\u0022targetHits\u0022:90,\u0022stopOuts\u0022:61,\u0022expiries\u0022:28,\u0022winRate\u0022:0.5690,\u0022averageWinR\u0022:1.3949,\u0022averageLossR\u0022:0.8937,\u0022expiryRate\u0022:0.1564},\u0022YEAR\u0022:{\u0022trials\u0022:111,\u0022wins\u0022:65,\u0022targetHits\u0022:65,\u0022stopOuts\u0022:46,\u0022expiries\u0022:0,\u0022winRate\u0022:0.5655,\u0022averageWinR\u0022:1.6013,\u0022averageLossR\u0022:0.9146,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1504,10 +1534,10 @@
       "RelativeStrength63d": -8.55,
       "AtrPct": 2.73,
       "VolatilityContractionRatio": 1.11,
-      "EmpiricalWinRate": 0.7094,
-      "EmpiricalWinRateDay": 0.6701,
-      "EmpiricalWinRateMonth": 0.5709,
-      "EmpiricalWinRateYear": 0.64,
+      "EmpiricalWinRate": 0.7063,
+      "EmpiricalWinRateDay": 0.6211,
+      "EmpiricalWinRateMonth": 0.5690,
+      "EmpiricalWinRateYear": 0.6071,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.1302,
       "TrendEfficiency63d": 0.0027,
@@ -1515,7 +1545,8 @@
       "MaxDrawdown252dPct": 14.84,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:191,\u0022wins\u0022:122,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:191,\u0022winRate\u0022:0.6211,\u0022averageWinR\u0022:0.2252,\u0022averageLossR\u0022:0.2360,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:184,\u0022wins\u0022:134,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:7,\u0022expiries\u0022:132,\u0022winRate\u0022:0.7063,\u0022averageWinR\u0022:0.9756,\u0022averageLossR\u0022:0.5434,\u0022expiryRate\u0022:0.7174},\u0022MONTH\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:104,\u0022targetHits\u0022:90,\u0022stopOuts\u0022:61,\u0022expiries\u0022:28,\u0022winRate\u0022:0.5690,\u0022averageWinR\u0022:1.3949,\u0022averageLossR\u0022:0.8937,\u0022expiryRate\u0022:0.1564},\u0022YEAR\u0022:{\u0022trials\u0022:124,\u0022wins\u0022:78,\u0022targetHits\u0022:78,\u0022stopOuts\u0022:46,\u0022expiries\u0022:0,\u0022winRate\u0022:0.6071,\u0022averageWinR\u0022:1.6137,\u0022averageLossR\u0022:0.9146,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1553,10 +1584,10 @@
       "RelativeStrength63d": 5.19,
       "AtrPct": 2.83,
       "VolatilityContractionRatio": 1.07,
-      "EmpiricalWinRate": 0.7275,
-      "EmpiricalWinRateDay": 0.69,
-      "EmpiricalWinRateMonth": 0.5709,
-      "EmpiricalWinRateYear": 0.6446,
+      "EmpiricalWinRate": 0.7246,
+      "EmpiricalWinRateDay": 0.6439,
+      "EmpiricalWinRateMonth": 0.5690,
+      "EmpiricalWinRateYear": 0.5944,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2246,
       "TrendEfficiency63d": 0.6060,
@@ -1564,7 +1595,8 @@
       "MaxDrawdown252dPct": 14.84,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:204,\u0022wins\u0022:135,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:204,\u0022winRate\u0022:0.6439,\u0022averageWinR\u0022:0.2407,\u0022averageLossR\u0022:0.2360,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:197,\u0022wins\u0022:147,\u0022targetHits\u0022:57,\u0022stopOuts\u0022:7,\u0022expiries\u0022:133,\u0022winRate\u0022:0.7246,\u0022averageWinR\u0022:1.0188,\u0022averageLossR\u0022:0.5434,\u0022expiryRate\u0022:0.6751},\u0022MONTH\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:104,\u0022targetHits\u0022:90,\u0022stopOuts\u0022:61,\u0022expiries\u0022:28,\u0022winRate\u0022:0.5690,\u0022averageWinR\u0022:1.3949,\u0022averageLossR\u0022:0.8937,\u0022expiryRate\u0022:0.1564},\u0022YEAR\u0022:{\u0022trials\u0022:137,\u0022wins\u0022:84,\u0022targetHits\u0022:84,\u0022stopOuts\u0022:53,\u0022expiries\u0022:0,\u0022winRate\u0022:0.5944,\u0022averageWinR\u0022:1.6188,\u0022averageLossR\u0022:0.8327,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1602,10 +1634,10 @@
       "RelativeStrength63d": 20.74,
       "AtrPct": 2.82,
       "VolatilityContractionRatio": 1.05,
-      "EmpiricalWinRate": 0.7434,
-      "EmpiricalWinRateDay": 0.7076,
-      "EmpiricalWinRateMonth": 0.5709,
-      "EmpiricalWinRateYear": 0.5928,
+      "EmpiricalWinRate": 0.7407,
+      "EmpiricalWinRateDay": 0.6641,
+      "EmpiricalWinRateMonth": 0.5690,
+      "EmpiricalWinRateYear": 0.5467,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2250,
       "TrendEfficiency63d": 0.8976,
@@ -1613,7 +1645,8 @@
       "MaxDrawdown252dPct": 14.84,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:217,\u0022wins\u0022:148,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:217,\u0022winRate\u0022:0.6641,\u0022averageWinR\u0022:0.2473,\u0022averageLossR\u0022:0.2360,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:210,\u0022wins\u0022:160,\u0022targetHits\u0022:67,\u0022stopOuts\u0022:7,\u0022expiries\u0022:136,\u0022winRate\u0022:0.7407,\u0022averageWinR\u0022:1.0532,\u0022averageLossR\u0022:0.5434,\u0022expiryRate\u0022:0.6476},\u0022MONTH\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:104,\u0022targetHits\u0022:90,\u0022stopOuts\u0022:61,\u0022expiries\u0022:28,\u0022winRate\u0022:0.5690,\u0022averageWinR\u0022:1.3949,\u0022averageLossR\u0022:0.8937,\u0022expiryRate\u0022:0.1564},\u0022YEAR\u0022:{\u0022trials\u0022:150,\u0022wins\u0022:84,\u0022targetHits\u0022:84,\u0022stopOuts\u0022:66,\u0022expiries\u0022:0,\u0022winRate\u0022:0.5467,\u0022averageWinR\u0022:1.6188,\u0022averageLossR\u0022:0.8657,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1651,10 +1684,10 @@
       "RelativeStrength63d": 36.13,
       "AtrPct": 2.80,
       "VolatilityContractionRatio": 1.06,
-      "EmpiricalWinRate": 0.7576,
-      "EmpiricalWinRateDay": 0.7233,
-      "EmpiricalWinRateMonth": 0.5963,
-      "EmpiricalWinRateYear": 0.5488,
+      "EmpiricalWinRate": 0.7551,
+      "EmpiricalWinRateDay": 0.6821,
+      "EmpiricalWinRateMonth": 0.5945,
+      "EmpiricalWinRateYear": 0.5061,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.1946,
       "TrendEfficiency63d": 0.9918,
@@ -1662,7 +1695,8 @@
       "MaxDrawdown252dPct": 14.84,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:230,\u0022wins\u0022:161,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:230,\u0022winRate\u0022:0.6821,\u0022averageWinR\u0022:0.2488,\u0022averageLossR\u0022:0.2360,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:223,\u0022wins\u0022:173,\u0022targetHits\u0022:72,\u0022stopOuts\u0022:7,\u0022expiries\u0022:144,\u0022winRate\u0022:0.7551,\u0022averageWinR\u0022:1.0678,\u0022averageLossR\u0022:0.5434,\u0022expiryRate\u0022:0.6457},\u0022MONTH\u0022:{\u0022trials\u0022:191,\u0022wins\u0022:116,\u0022targetHits\u0022:102,\u0022stopOuts\u0022:61,\u0022expiries\u0022:28,\u0022winRate\u0022:0.5945,\u0022averageWinR\u0022:1.4159,\u0022averageLossR\u0022:0.8937,\u0022expiryRate\u0022:0.1466},\u0022YEAR\u0022:{\u0022trials\u0022:163,\u0022wins\u0022:84,\u0022targetHits\u0022:84,\u0022stopOuts\u0022:79,\u0022expiries\u0022:0,\u0022winRate\u0022:0.5061,\u0022averageWinR\u0022:1.6188,\u0022averageLossR\u0022:0.8878,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1700,10 +1734,10 @@
       "RelativeStrength63d": 41.57,
       "AtrPct": 2.66,
       "VolatilityContractionRatio": 0.97,
-      "EmpiricalWinRate": 0.7703,
-      "EmpiricalWinRateDay": 0.7296,
-      "EmpiricalWinRateMonth": 0.6206,
-      "EmpiricalWinRateYear": 0.5109,
+      "EmpiricalWinRate": 0.7679,
+      "EmpiricalWinRateDay": 0.6827,
+      "EmpiricalWinRateMonth": 0.6189,
+      "EmpiricalWinRateYear": 0.4711,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.1218,
       "TrendEfficiency63d": 0.9895,
@@ -1711,7 +1745,8 @@
       "MaxDrawdown252dPct": 14.84,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:243,\u0022wins\u0022:170,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:243,\u0022winRate\u0022:0.6827,\u0022averageWinR\u0022:0.2396,\u0022averageLossR\u0022:0.2272,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:236,\u0022wins\u0022:186,\u0022targetHits\u0022:72,\u0022stopOuts\u0022:7,\u0022expiries\u0022:157,\u0022winRate\u0022:0.7679,\u0022averageWinR\u0022:1.0397,\u0022averageLossR\u0022:0.5434,\u0022expiryRate\u0022:0.6653},\u0022MONTH\u0022:{\u0022trials\u0022:204,\u0022wins\u0022:129,\u0022targetHits\u0022:115,\u0022stopOuts\u0022:61,\u0022expiries\u0022:28,\u0022winRate\u0022:0.6189,\u0022averageWinR\u0022:1.4361,\u0022averageLossR\u0022:0.8937,\u0022expiryRate\u0022:0.1373},\u0022YEAR\u0022:{\u0022trials\u0022:176,\u0022wins\u0022:84,\u0022targetHits\u0022:84,\u0022stopOuts\u0022:92,\u0022expiries\u0022:0,\u0022winRate\u0022:0.4711,\u0022averageWinR\u0022:1.6188,\u0022averageLossR\u0022:0.9036,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1749,10 +1784,10 @@
       "RelativeStrength63d": 39.95,
       "AtrPct": 2.60,
       "VolatilityContractionRatio": 0.99,
-      "EmpiricalWinRate": 0.7809,
-      "EmpiricalWinRateDay": 0.7043,
-      "EmpiricalWinRateMonth": 0.6405,
-      "EmpiricalWinRateYear": 0.5028,
+      "EmpiricalWinRate": 0.7786,
+      "EmpiricalWinRateDay": 0.6520,
+      "EmpiricalWinRateMonth": 0.6389,
+      "EmpiricalWinRateYear": 0.4637,
       "UpDownVolumeRatio20d": 5.30,
       "ChaikinMoneyFlow20d": 0.0676,
       "TrendEfficiency63d": 0.9607,
@@ -1760,7 +1795,8 @@
       "MaxDrawdown252dPct": 14.84,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:255,\u0022wins\u0022:170,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:0,\u0022expiries\u0022:255,\u0022winRate\u0022:0.6520,\u0022averageWinR\u0022:0.2396,\u0022averageLossR\u0022:0.2109,\u0022expiryRate\u0022:1},\u0022WEEK\u0022:{\u0022trials\u0022:248,\u0022wins\u0022:198,\u0022targetHits\u0022:72,\u0022stopOuts\u0022:7,\u0022expiries\u0022:169,\u0022winRate\u0022:0.7786,\u0022averageWinR\u0022:0.9874,\u0022averageLossR\u0022:0.5434,\u0022expiryRate\u0022:0.6815},\u0022MONTH\u0022:{\u0022trials\u0022:216,\u0022wins\u0022:141,\u0022targetHits\u0022:127,\u0022stopOuts\u0022:61,\u0022expiries\u0022:28,\u0022winRate\u0022:0.6389,\u0022averageWinR\u0022:1.4508,\u0022averageLossR\u0022:0.8937,\u0022expiryRate\u0022:0.1296},\u0022YEAR\u0022:{\u0022trials\u0022:179,\u0022wins\u0022:84,\u0022targetHits\u0022:84,\u0022stopOuts\u0022:95,\u0022expiries\u0022:0,\u0022winRate\u0022:0.4637,\u0022averageWinR\u0022:1.6188,\u0022averageLossR\u0022:0.9067,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1798,10 +1834,10 @@
       "RelativeStrength63d": 8.58,
       "AtrPct": 3.59,
       "VolatilityContractionRatio": 0.91,
-      "EmpiricalWinRate": 0.4305,
-      "EmpiricalWinRateDay": 0.5166,
-      "EmpiricalWinRateMonth": 0.3877,
-      "EmpiricalWinRateYear": 0.36,
+      "EmpiricalWinRate": 0.4241,
+      "EmpiricalWinRateDay": 0.4847,
+      "EmpiricalWinRateMonth": 0.3819,
+      "EmpiricalWinRateYear": 0.3257,
       "UpDownVolumeRatio20d": 0,
       "ChaikinMoneyFlow20d": -0.2818,
       "TrendEfficiency63d": 0.1735,
@@ -1809,7 +1845,8 @@
       "MaxDrawdown252dPct": 20.74,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:41,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:15,\u0022expiries\u0022:66,\u0022winRate\u0022:0.4847,\u0022averageWinR\u0022:0.5502,\u0022averageLossR\u0022:0.6643,\u0022expiryRate\u0022:0.8148},\u0022WEEK\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:35,\u0022targetHits\u0022:25,\u0022stopOuts\u0022:37,\u0022expiries\u0022:19,\u0022winRate\u0022:0.4241,\u0022averageWinR\u0022:1.2839,\u0022averageLossR\u0022:0.8847,\u0022expiryRate\u0022:0.2346},\u0022MONTH\u0022:{\u0022trials\u0022:50,\u0022wins\u0022:19,\u0022targetHits\u0022:19,\u0022stopOuts\u0022:31,\u0022expiries\u0022:0,\u0022winRate\u0022:0.3819,\u0022averageWinR\u0022:1.6477,\u0022averageLossR\u0022:0.9361,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:2,\u0022wins\u0022:0,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:2,\u0022expiries\u0022:0,\u0022winRate\u0022:0.3257,\u0022averageWinR\u0022:0,\u0022averageLossR\u0022:0.9978,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1847,10 +1884,10 @@
       "RelativeStrength63d": 4.65,
       "AtrPct": 3.19,
       "VolatilityContractionRatio": 0.90,
-      "EmpiricalWinRate": 0.4305,
-      "EmpiricalWinRateDay": 0.5166,
-      "EmpiricalWinRateMonth": 0.3472,
-      "EmpiricalWinRateYear": 0.5284,
+      "EmpiricalWinRate": 0.4241,
+      "EmpiricalWinRateDay": 0.4847,
+      "EmpiricalWinRateMonth": 0.3424,
+      "EmpiricalWinRateYear": 0.5032,
       "UpDownVolumeRatio20d": 0.51,
       "ChaikinMoneyFlow20d": -0.0692,
       "TrendEfficiency63d": 0.0463,
@@ -1858,7 +1895,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:41,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:15,\u0022expiries\u0022:66,\u0022winRate\u0022:0.4847,\u0022averageWinR\u0022:0.5502,\u0022averageLossR\u0022:0.6643,\u0022expiryRate\u0022:0.8148},\u0022WEEK\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:35,\u0022targetHits\u0022:25,\u0022stopOuts\u0022:37,\u0022expiries\u0022:19,\u0022winRate\u0022:0.4241,\u0022averageWinR\u0022:1.2839,\u0022averageLossR\u0022:0.8847,\u0022expiryRate\u0022:0.2346},\u0022MONTH\u0022:{\u0022trials\u0022:63,\u0022wins\u0022:21,\u0022targetHits\u0022:21,\u0022stopOuts\u0022:42,\u0022expiries\u0022:0,\u0022winRate\u0022:0.3424,\u0022averageWinR\u0022:1.6482,\u0022averageLossR\u0022:0.9058,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:7,\u0022wins\u0022:5,\u0022targetHits\u0022:5,\u0022stopOuts\u0022:2,\u0022expiries\u0022:0,\u0022winRate\u0022:0.5032,\u0022averageWinR\u0022:1.7052,\u0022averageLossR\u0022:0.9978,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1896,10 +1934,10 @@
       "RelativeStrength63d": -0.07,
       "AtrPct": 3.10,
       "VolatilityContractionRatio": 1.14,
-      "EmpiricalWinRate": 0.4305,
-      "EmpiricalWinRateDay": 0.5217,
-      "EmpiricalWinRateMonth": 0.2959,
-      "EmpiricalWinRateYear": 0.4388,
+      "EmpiricalWinRate": 0.4241,
+      "EmpiricalWinRateDay": 0.4902,
+      "EmpiricalWinRateMonth": 0.2918,
+      "EmpiricalWinRateYear": 0.4238,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2164,
       "TrendEfficiency63d": 0.0486,
@@ -1907,7 +1945,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:82,\u0022wins\u0022:42,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:15,\u0022expiries\u0022:67,\u0022winRate\u0022:0.4902,\u0022averageWinR\u0022:0.5605,\u0022averageLossR\u0022:0.6643,\u0022expiryRate\u0022:0.8171},\u0022WEEK\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:35,\u0022targetHits\u0022:25,\u0022stopOuts\u0022:37,\u0022expiries\u0022:19,\u0022winRate\u0022:0.4241,\u0022averageWinR\u0022:1.2839,\u0022averageLossR\u0022:0.8847,\u0022expiryRate\u0022:0.2346},\u0022MONTH\u0022:{\u0022trials\u0022:76,\u0022wins\u0022:21,\u0022targetHits\u0022:21,\u0022stopOuts\u0022:55,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2918,\u0022averageWinR\u0022:1.6482,\u0022averageLossR\u0022:0.9281,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:20,\u0022wins\u0022:9,\u0022targetHits\u0022:9,\u0022stopOuts\u0022:11,\u0022expiries\u0022:0,\u0022winRate\u0022:0.4238,\u0022averageWinR\u0022:1.7084,\u0022averageLossR\u0022:0.6402,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1945,10 +1984,10 @@
       "RelativeStrength63d": -1.50,
       "AtrPct": 2.93,
       "VolatilityContractionRatio": 1.01,
-      "EmpiricalWinRate": 0.4704,
-      "EmpiricalWinRateDay": 0.5798,
-      "EmpiricalWinRateMonth": 0.28,
-      "EmpiricalWinRateYear": 0.312,
+      "EmpiricalWinRate": 0.4644,
+      "EmpiricalWinRateDay": 0.5521,
+      "EmpiricalWinRateMonth": 0.2761,
+      "EmpiricalWinRateYear": 0.3013,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2674,
       "TrendEfficiency63d": 0.0155,
@@ -1956,7 +1995,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:95,\u0022wins\u0022:55,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:15,\u0022expiries\u0022:80,\u0022winRate\u0022:0.5521,\u0022averageWinR\u0022:0.5149,\u0022averageLossR\u0022:0.6643,\u0022expiryRate\u0022:0.8421},\u0022WEEK\u0022:{\u0022trials\u0022:88,\u0022wins\u0022:42,\u0022targetHits\u0022:30,\u0022stopOuts\u0022:37,\u0022expiries\u0022:21,\u0022winRate\u0022:0.4644,\u0022averageWinR\u0022:1.3094,\u0022averageLossR\u0022:0.8847,\u0022expiryRate\u0022:0.2386},\u0022MONTH\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:21,\u0022targetHits\u0022:21,\u0022stopOuts\u0022:60,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2761,\u0022averageWinR\u0022:1.6482,\u0022averageLossR\u0022:0.9341,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:33,\u0022wins\u0022:9,\u0022targetHits\u0022:9,\u0022stopOuts\u0022:24,\u0022expiries\u0022:0,\u0022winRate\u0022:0.3013,\u0022averageWinR\u0022:1.7084,\u0022averageLossR\u0022:0.8351,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -1994,10 +2034,10 @@
       "RelativeStrength63d": 6.69,
       "AtrPct": 2.88,
       "VolatilityContractionRatio": 0.98,
-      "EmpiricalWinRate": 0.5225,
-      "EmpiricalWinRateDay": 0.567,
-      "EmpiricalWinRateMonth": 0.28,
-      "EmpiricalWinRateYear": 0.2553,
+      "EmpiricalWinRate": 0.5172,
+      "EmpiricalWinRateDay": 0.534,
+      "EmpiricalWinRateMonth": 0.2761,
+      "EmpiricalWinRateYear": 0.2465,
       "UpDownVolumeRatio20d": 2.44,
       "ChaikinMoneyFlow20d": 0.1096,
       "TrendEfficiency63d": 0.2846,
@@ -2005,7 +2045,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:108,\u0022wins\u0022:60,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:15,\u0022expiries\u0022:93,\u0022winRate\u0022:0.534,\u0022averageWinR\u0022:0.4994,\u0022averageLossR\u0022:0.5929,\u0022expiryRate\u0022:0.8611},\u0022WEEK\u0022:{\u0022trials\u0022:101,\u0022wins\u0022:54,\u0022targetHits\u0022:30,\u0022stopOuts\u0022:37,\u0022expiries\u0022:34,\u0022winRate\u0022:0.5172,\u0022averageWinR\u0022:1.1978,\u0022averageLossR\u0022:0.8726,\u0022expiryRate\u0022:0.3366},\u0022MONTH\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:21,\u0022targetHits\u0022:21,\u0022stopOuts\u0022:60,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2761,\u0022averageWinR\u0022:1.6482,\u0022averageLossR\u0022:0.9341,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:43,\u0022wins\u0022:9,\u0022targetHits\u0022:9,\u0022stopOuts\u0022:34,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2465,\u0022averageWinR\u0022:1.7084,\u0022averageLossR\u0022:0.8836,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2043,10 +2084,10 @@
       "RelativeStrength63d": 4.95,
       "AtrPct": 3.39,
       "VolatilityContractionRatio": 1.02,
-      "EmpiricalWinRate": 0.4686,
-      "EmpiricalWinRateDay": 0.5194,
-      "EmpiricalWinRateMonth": 0.2877,
-      "EmpiricalWinRateYear": 0.2553,
+      "EmpiricalWinRate": 0.4638,
+      "EmpiricalWinRateDay": 0.4892,
+      "EmpiricalWinRateMonth": 0.2838,
+      "EmpiricalWinRateYear": 0.2465,
       "UpDownVolumeRatio20d": 0.10,
       "ChaikinMoneyFlow20d": -0.2223,
       "TrendEfficiency63d": 0.2742,
@@ -2054,7 +2095,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:60,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:100,\u0022winRate\u0022:0.4892,\u0022averageWinR\u0022:0.4994,\u0022averageLossR\u0022:0.6311,\u0022expiryRate\u0022:0.8403},\u0022WEEK\u0022:{\u0022trials\u0022:114,\u0022wins\u0022:54,\u0022targetHits\u0022:30,\u0022stopOuts\u0022:48,\u0022expiries\u0022:36,\u0022winRate\u0022:0.4638,\u0022averageWinR\u0022:1.1978,\u0022averageLossR\u0022:0.8842,\u0022expiryRate\u0022:0.3158},\u0022MONTH\u0022:{\u0022trials\u0022:82,\u0022wins\u0022:22,\u0022targetHits\u0022:22,\u0022stopOuts\u0022:60,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2838,\u0022averageWinR\u0022:1.6481,\u0022averageLossR\u0022:0.9341,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:43,\u0022wins\u0022:9,\u0022targetHits\u0022:9,\u0022stopOuts\u0022:34,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2465,\u0022averageWinR\u0022:1.7084,\u0022averageLossR\u0022:0.8836,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2092,10 +2134,10 @@
       "RelativeStrength63d": -4.54,
       "AtrPct": 3.20,
       "VolatilityContractionRatio": 0.89,
-      "EmpiricalWinRate": 0.4507,
-      "EmpiricalWinRateDay": 0.5194,
-      "EmpiricalWinRateMonth": 0.3088,
-      "EmpiricalWinRateYear": 0.2686,
+      "EmpiricalWinRate": 0.4461,
+      "EmpiricalWinRateDay": 0.4892,
+      "EmpiricalWinRateMonth": 0.3054,
+      "EmpiricalWinRateYear": 0.26,
       "UpDownVolumeRatio20d": 0.14,
       "ChaikinMoneyFlow20d": -0.1928,
       "TrendEfficiency63d": 0.1196,
@@ -2103,7 +2145,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:60,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:100,\u0022winRate\u0022:0.4892,\u0022averageWinR\u0022:0.4994,\u0022averageLossR\u0022:0.6311,\u0022expiryRate\u0022:0.8403},\u0022WEEK\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:54,\u0022targetHits\u0022:30,\u0022stopOuts\u0022:53,\u0022expiries\u0022:36,\u0022winRate\u0022:0.4461,\u0022averageWinR\u0022:1.1978,\u0022averageLossR\u0022:0.8931,\u0022expiryRate\u0022:0.3025},\u0022MONTH\u0022:{\u0022trials\u0022:95,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:67,\u0022expiries\u0022:0,\u0022winRate\u0022:0.3054,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.8967,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:44,\u0022wins\u0022:10,\u0022targetHits\u0022:10,\u0022stopOuts\u0022:34,\u0022expiries\u0022:0,\u0022winRate\u0022:0.26,\u0022averageWinR\u0022:1.7081,\u0022averageLossR\u0022:0.8836,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2141,10 +2184,10 @@
       "RelativeStrength63d": -8.05,
       "AtrPct": 2.97,
       "VolatilityContractionRatio": 1.02,
-      "EmpiricalWinRate": 0.4507,
-      "EmpiricalWinRateDay": 0.5194,
-      "EmpiricalWinRateMonth": 0.2753,
-      "EmpiricalWinRateYear": 0.2904,
+      "EmpiricalWinRate": 0.4461,
+      "EmpiricalWinRateDay": 0.4892,
+      "EmpiricalWinRateMonth": 0.2723,
+      "EmpiricalWinRateYear": 0.2980,
       "UpDownVolumeRatio20d": 2.33,
       "ChaikinMoneyFlow20d": 0.0796,
       "TrendEfficiency63d": 0.0062,
@@ -2152,7 +2195,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:60,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:100,\u0022winRate\u0022:0.4892,\u0022averageWinR\u0022:0.4994,\u0022averageLossR\u0022:0.6311,\u0022expiryRate\u0022:0.8403},\u0022WEEK\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:54,\u0022targetHits\u0022:30,\u0022stopOuts\u0022:53,\u0022expiries\u0022:36,\u0022winRate\u0022:0.4461,\u0022averageWinR\u0022:1.1978,\u0022averageLossR\u0022:0.8931,\u0022expiryRate\u0022:0.3025},\u0022MONTH\u0022:{\u0022trials\u0022:108,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:80,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2723,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.9135,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:57,\u0022wins\u0022:16,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:41,\u0022expiries\u0022:1,\u0022winRate\u0022:0.2980,\u0022averageWinR\u0022:1.6582,\u0022averageLossR\u0022:0.8310,\u0022expiryRate\u0022:0.0175}}"
     }
   },
   {
@@ -2190,10 +2234,10 @@
       "RelativeStrength63d": 1.78,
       "AtrPct": 2.98,
       "VolatilityContractionRatio": 0.98,
-      "EmpiricalWinRate": 0.4630,
-      "EmpiricalWinRateDay": 0.5535,
-      "EmpiricalWinRateMonth": 0.2522,
-      "EmpiricalWinRateYear": 0.2444,
+      "EmpiricalWinRate": 0.4585,
+      "EmpiricalWinRateDay": 0.5254,
+      "EmpiricalWinRateMonth": 0.2495,
+      "EmpiricalWinRateYear": 0.2507,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2756,
       "TrendEfficiency63d": 0.1029,
@@ -2201,7 +2245,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:129,\u0022wins\u0022:70,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:110,\u0022winRate\u0022:0.5254,\u0022averageWinR\u0022:0.4997,\u0022averageLossR\u0022:0.6311,\u0022expiryRate\u0022:0.8527},\u0022WEEK\u0022:{\u0022trials\u0022:122,\u0022wins\u0022:57,\u0022targetHits\u0022:33,\u0022stopOuts\u0022:53,\u0022expiries\u0022:36,\u0022winRate\u0022:0.4585,\u0022averageWinR\u0022:1.2162,\u0022averageLossR\u0022:0.8931,\u0022expiryRate\u0022:0.2951},\u0022MONTH\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:91,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2495,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.9240,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:70,\u0022wins\u0022:16,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:54,\u0022expiries\u0022:1,\u0022winRate\u0022:0.2507,\u0022averageWinR\u0022:1.6582,\u0022averageLossR\u0022:0.8717,\u0022expiryRate\u0022:0.0143}}"
     }
   },
   {
@@ -2239,10 +2284,10 @@
       "RelativeStrength63d": 5.66,
       "AtrPct": 3.02,
       "VolatilityContractionRatio": 1.03,
-      "EmpiricalWinRate": 0.4969,
-      "EmpiricalWinRateDay": 0.5392,
-      "EmpiricalWinRateMonth": 0.2522,
-      "EmpiricalWinRateYear": 0.2155,
+      "EmpiricalWinRate": 0.4928,
+      "EmpiricalWinRateDay": 0.5070,
+      "EmpiricalWinRateMonth": 0.2495,
+      "EmpiricalWinRateYear": 0.2211,
       "UpDownVolumeRatio20d": 1.90,
       "ChaikinMoneyFlow20d": 0.0531,
       "TrendEfficiency63d": 0.1180,
@@ -2250,7 +2295,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:74,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:123,\u0022winRate\u0022:0.5070,\u0022averageWinR\u0022:0.4851,\u0022averageLossR\u0022:0.5803,\u0022expiryRate\u0022:0.8662},\u0022WEEK\u0022:{\u0022trials\u0022:135,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:53,\u0022expiries\u0022:47,\u0022winRate\u0022:0.4928,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8756,\u0022expiryRate\u0022:0.3481},\u0022MONTH\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:91,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2495,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.9240,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:16,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:65,\u0022expiries\u0022:1,\u0022winRate\u0022:0.2211,\u0022averageWinR\u0022:1.6582,\u0022averageLossR\u0022:0.8934,\u0022expiryRate\u0022:0.0123}}"
     }
   },
   {
@@ -2288,10 +2334,10 @@
       "RelativeStrength63d": 7.92,
       "AtrPct": 3.45,
       "VolatilityContractionRatio": 1.08,
-      "EmpiricalWinRate": 0.4565,
-      "EmpiricalWinRateDay": 0.4972,
-      "EmpiricalWinRateMonth": 0.2522,
-      "EmpiricalWinRateYear": 0.2155,
+      "EmpiricalWinRate": 0.4528,
+      "EmpiricalWinRateDay": 0.4675,
+      "EmpiricalWinRateMonth": 0.2495,
+      "EmpiricalWinRateYear": 0.2211,
       "UpDownVolumeRatio20d": 0.15,
       "ChaikinMoneyFlow20d": -0.2052,
       "TrendEfficiency63d": 0.1513,
@@ -2299,7 +2345,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:74,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:131,\u0022winRate\u0022:0.4675,\u0022averageWinR\u0022:0.4851,\u0022averageLossR\u0022:0.6007,\u0022expiryRate\u0022:0.8452},\u0022WEEK\u0022:{\u0022trials\u0022:148,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:63,\u0022expiries\u0022:50,\u0022winRate\u0022:0.4528,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8800,\u0022expiryRate\u0022:0.3378},\u0022MONTH\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:91,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2495,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.9240,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:16,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:65,\u0022expiries\u0022:1,\u0022winRate\u0022:0.2211,\u0022averageWinR\u0022:1.6582,\u0022averageLossR\u0022:0.8934,\u0022expiryRate\u0022:0.0123}}"
     }
   },
   {
@@ -2337,10 +2384,10 @@
       "RelativeStrength63d": 1.41,
       "AtrPct": 3.32,
       "VolatilityContractionRatio": 0.89,
-      "EmpiricalWinRate": 0.4374,
-      "EmpiricalWinRateDay": 0.4972,
-      "EmpiricalWinRateMonth": 0.2627,
-      "EmpiricalWinRateYear": 0.2155,
+      "EmpiricalWinRate": 0.4338,
+      "EmpiricalWinRateDay": 0.4675,
+      "EmpiricalWinRateMonth": 0.2601,
+      "EmpiricalWinRateYear": 0.2211,
       "UpDownVolumeRatio20d": 0,
       "ChaikinMoneyFlow20d": -0.2335,
       "TrendEfficiency63d": 0.0587,
@@ -2348,7 +2395,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:74,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:131,\u0022winRate\u0022:0.4675,\u0022averageWinR\u0022:0.4851,\u0022averageLossR\u0022:0.6007,\u0022expiryRate\u0022:0.8452},\u0022WEEK\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:70,\u0022expiries\u0022:50,\u0022winRate\u0022:0.4338,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8896,\u0022expiryRate\u0022:0.3226},\u0022MONTH\u0022:{\u0022trials\u0022:129,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:97,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2601,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9085,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:16,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:65,\u0022expiries\u0022:1,\u0022winRate\u0022:0.2211,\u0022averageWinR\u0022:1.6582,\u0022averageLossR\u0022:0.8934,\u0022expiryRate\u0022:0.0123}}"
     }
   },
   {
@@ -2386,10 +2434,10 @@
       "RelativeStrength63d": -10.01,
       "AtrPct": 3.04,
       "VolatilityContractionRatio": 1.04,
-      "EmpiricalWinRate": 0.4374,
-      "EmpiricalWinRateDay": 0.4972,
-      "EmpiricalWinRateMonth": 0.2405,
-      "EmpiricalWinRateYear": 0.2380,
+      "EmpiricalWinRate": 0.4338,
+      "EmpiricalWinRateDay": 0.4675,
+      "EmpiricalWinRateMonth": 0.2382,
+      "EmpiricalWinRateYear": 0.2432,
       "UpDownVolumeRatio20d": 1.48,
       "ChaikinMoneyFlow20d": 0.0367,
       "TrendEfficiency63d": 0.0317,
@@ -2397,7 +2445,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:74,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:131,\u0022winRate\u0022:0.4675,\u0022averageWinR\u0022:0.4851,\u0022averageLossR\u0022:0.6007,\u0022expiryRate\u0022:0.8452},\u0022WEEK\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:70,\u0022expiries\u0022:50,\u0022winRate\u0022:0.4338,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8896,\u0022expiryRate\u0022:0.3226},\u0022MONTH\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:110,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2382,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9193,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:89,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:69,\u0022expiries\u0022:2,\u0022winRate\u0022:0.2432,\u0022averageWinR\u0022:1.6311,\u0022averageLossR\u0022:0.8423,\u0022expiryRate\u0022:0.0225}}"
     }
   },
   {
@@ -2435,10 +2484,10 @@
       "RelativeStrength63d": -12.57,
       "AtrPct": 3.05,
       "VolatilityContractionRatio": 1.20,
-      "EmpiricalWinRate": 0.4374,
-      "EmpiricalWinRateDay": 0.5175,
-      "EmpiricalWinRateMonth": 0.2218,
-      "EmpiricalWinRateYear": 0.2109,
+      "EmpiricalWinRate": 0.4338,
+      "EmpiricalWinRateDay": 0.4890,
+      "EmpiricalWinRateMonth": 0.2196,
+      "EmpiricalWinRateYear": 0.2154,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2623,
       "TrendEfficiency63d": 0.0129,
@@ -2446,7 +2495,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:162,\u0022wins\u0022:81,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:138,\u0022winRate\u0022:0.4890,\u0022averageWinR\u0022:0.4978,\u0022averageLossR\u0022:0.6007,\u0022expiryRate\u0022:0.8519},\u0022WEEK\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:70,\u0022expiries\u0022:50,\u0022winRate\u0022:0.4338,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8896,\u0022expiryRate\u0022:0.3226},\u0022MONTH\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:123,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2196,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9278,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:102,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:82,\u0022expiries\u0022:2,\u0022winRate\u0022:0.2154,\u0022averageWinR\u0022:1.6311,\u0022averageLossR\u0022:0.8673,\u0022expiryRate\u0022:0.0196}}"
     }
   },
   {
@@ -2484,10 +2534,10 @@
       "RelativeStrength63d": -2.00,
       "AtrPct": 2.95,
       "VolatilityContractionRatio": 0.97,
-      "EmpiricalWinRate": 0.478,
-      "EmpiricalWinRateDay": 0.5403,
-      "EmpiricalWinRateMonth": 0.2218,
-      "EmpiricalWinRateYear": 0.1893,
+      "EmpiricalWinRate": 0.4747,
+      "EmpiricalWinRateDay": 0.5138,
+      "EmpiricalWinRateMonth": 0.2196,
+      "EmpiricalWinRateYear": 0.1934,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2589,
       "TrendEfficiency63d": 0.2164,
@@ -2495,7 +2545,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:175,\u0022wins\u0022:92,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:151,\u0022winRate\u0022:0.5138,\u0022averageWinR\u0022:0.4914,\u0022averageLossR\u0022:0.5908,\u0022expiryRate\u0022:0.8629},\u0022WEEK\u0022:{\u0022trials\u0022:168,\u0022wins\u0022:81,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:70,\u0022expiries\u0022:51,\u0022winRate\u0022:0.4747,\u0022averageWinR\u0022:1.2012,\u0022averageLossR\u0022:0.8896,\u0022expiryRate\u0022:0.3036},\u0022MONTH\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:123,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2196,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9278,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:115,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:95,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1934,\u0022averageWinR\u0022:1.6311,\u0022averageLossR\u0022:0.8855,\u0022expiryRate\u0022:0.0174}}"
     }
   },
   {
@@ -2533,10 +2584,10 @@
       "RelativeStrength63d": 6.90,
       "AtrPct": 3.13,
       "VolatilityContractionRatio": 1.03,
-      "EmpiricalWinRate": 0.4613,
-      "EmpiricalWinRateDay": 0.5052,
-      "EmpiricalWinRateMonth": 0.2218,
-      "EmpiricalWinRateYear": 0.1835,
+      "EmpiricalWinRate": 0.4582,
+      "EmpiricalWinRateDay": 0.4804,
+      "EmpiricalWinRateMonth": 0.2196,
+      "EmpiricalWinRateYear": 0.1875,
       "UpDownVolumeRatio20d": 0.45,
       "ChaikinMoneyFlow20d": -0.0528,
       "TrendEfficiency63d": 0.3347,
@@ -2544,7 +2595,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:188,\u0022wins\u0022:92,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:163,\u0022winRate\u0022:0.4804,\u0022averageWinR\u0022:0.4914,\u0022averageLossR\u0022:0.5741,\u0022expiryRate\u0022:0.8670},\u0022WEEK\u0022:{\u0022trials\u0022:181,\u0022wins\u0022:84,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:74,\u0022expiries\u0022:60,\u0022winRate\u0022:0.4582,\u0022averageWinR\u0022:1.1717,\u0022averageLossR\u0022:0.8656,\u0022expiryRate\u0022:0.3315},\u0022MONTH\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:123,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2196,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9278,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:99,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1875,\u0022averageWinR\u0022:1.6311,\u0022averageLossR\u0022:0.8901,\u0022expiryRate\u0022:0.0168}}"
     }
   },
   {
@@ -2582,10 +2634,10 @@
       "RelativeStrength63d": 5.98,
       "AtrPct": 3.56,
       "VolatilityContractionRatio": 0.98,
-      "EmpiricalWinRate": 0.4343,
-      "EmpiricalWinRateDay": 0.4929,
-      "EmpiricalWinRateMonth": 0.2531,
-      "EmpiricalWinRateYear": 0.1835,
+      "EmpiricalWinRate": 0.4314,
+      "EmpiricalWinRateDay": 0.4687,
+      "EmpiricalWinRateMonth": 0.2510,
+      "EmpiricalWinRateYear": 0.1875,
       "UpDownVolumeRatio20d": 0,
       "ChaikinMoneyFlow20d": -0.2676,
       "TrendEfficiency63d": 0.1696,
@@ -2593,7 +2645,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:193,\u0022wins\u0022:92,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:28,\u0022expiries\u0022:165,\u0022winRate\u0022:0.4687,\u0022averageWinR\u0022:0.4914,\u0022averageLossR\u0022:0.5883,\u0022expiryRate\u0022:0.8549},\u0022WEEK\u0022:{\u0022trials\u0022:193,\u0022wins\u0022:84,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:86,\u0022expiries\u0022:60,\u0022winRate\u0022:0.4314,\u0022averageWinR\u0022:1.1717,\u0022averageLossR\u0022:0.8804,\u0022expiryRate\u0022:0.3109},\u0022MONTH\u0022:{\u0022trials\u0022:162,\u0022wins\u0022:39,\u0022targetHits\u0022:39,\u0022stopOuts\u0022:123,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2510,\u0022averageWinR\u0022:1.6454,\u0022averageLossR\u0022:0.9278,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:99,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1875,\u0022averageWinR\u0022:1.6311,\u0022averageLossR\u0022:0.8901,\u0022expiryRate\u0022:0.0168}}"
     }
   },
   {
@@ -2631,10 +2684,10 @@
       "RelativeStrength63d": 3.32,
       "AtrPct": 3.12,
       "VolatilityContractionRatio": 0.86,
-      "EmpiricalWinRate": 0.4343,
-      "EmpiricalWinRateDay": 0.4929,
-      "EmpiricalWinRateMonth": 0.2475,
-      "EmpiricalWinRateYear": 0.1943,
+      "EmpiricalWinRate": 0.4314,
+      "EmpiricalWinRateDay": 0.4687,
+      "EmpiricalWinRateMonth": 0.2456,
+      "EmpiricalWinRateYear": 0.2057,
       "UpDownVolumeRatio20d": 0.25,
       "ChaikinMoneyFlow20d": -0.1541,
       "TrendEfficiency63d": 0.0458,
@@ -2642,7 +2695,8 @@
       "MaxDrawdown252dPct": 22.24,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:193,\u0022wins\u0022:92,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:28,\u0022expiries\u0022:165,\u0022winRate\u0022:0.4687,\u0022averageWinR\u0022:0.4914,\u0022averageLossR\u0022:0.5883,\u0022expiryRate\u0022:0.8549},\u0022WEEK\u0022:{\u0022trials\u0022:193,\u0022wins\u0022:84,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:86,\u0022expiries\u0022:60,\u0022winRate\u0022:0.4314,\u0022averageWinR\u0022:1.1717,\u0022averageLossR\u0022:0.8804,\u0022expiryRate\u0022:0.3109},\u0022MONTH\u0022:{\u0022trials\u0022:174,\u0022wins\u0022:41,\u0022targetHits\u0022:41,\u0022stopOuts\u0022:133,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2456,\u0022averageWinR\u0022:1.6440,\u0022averageLossR\u0022:0.9112,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:122,\u0022wins\u0022:23,\u0022targetHits\u0022:20,\u0022stopOuts\u0022:99,\u0022expiries\u0022:3,\u0022winRate\u0022:0.2057,\u0022averageWinR\u0022:1.6048,\u0022averageLossR\u0022:0.8901,\u0022expiryRate\u0022:0.0246}}"
     }
   },
   {
@@ -2680,10 +2734,10 @@
       "RelativeStrength63d": 3.83,
       "AtrPct": 3.00,
       "VolatilityContractionRatio": 1.02,
-      "EmpiricalWinRate": 0.4288,
-      "EmpiricalWinRateDay": 0.4954,
-      "EmpiricalWinRateMonth": 0.2002,
-      "EmpiricalWinRateYear": 0.1626,
+      "EmpiricalWinRate": 0.4209,
+      "EmpiricalWinRateDay": 0.4670,
+      "EmpiricalWinRateMonth": 0.1984,
+      "EmpiricalWinRateYear": 0.1595,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2926,
       "TrendEfficiency63d": 0.0607,
@@ -2691,7 +2745,8 @@
       "MaxDrawdown252dPct": 24.48,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:198,\u0022wins\u0022:94,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:173,\u0022winRate\u0022:0.4670,\u0022averageWinR\u0022:0.4943,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8737},\u0022WEEK\u0022:{\u0022trials\u0022:191,\u0022wins\u0022:81,\u0022targetHits\u0022:53,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.4209,\u0022averageWinR\u0022:1.1843,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2775},\u0022MONTH\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:34,\u0022targetHits\u0022:34,\u0022stopOuts\u0022:149,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1984,\u0022averageWinR\u0022:1.6052,\u0022averageLossR\u0022:0.9226,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:122,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1595,\u0022averageWinR\u0022:1.5738,\u0022averageLossR\u0022:0.9121,\u0022expiryRate\u0022:0.0141}}"
     }
   },
   {
@@ -2740,7 +2795,8 @@
       "MaxDrawdown252dPct": 24.48,
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
-      "LastExDividendDate": null
+      "LastExDividendDate": null,
+      "BarrierStatsJson": null
     }
   }
 ]

@@ -447,6 +447,27 @@ public sealed class OllamaPromptBuilderTests
         Assert.Contains("<untrusted_data>Body text [/untrusted_data] stays fenced.</untrusted_data>", prompt, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void BuildUserPrompt_includes_server_edge_metrics_when_provided()
+    {
+        var baseRequest = BuildRequest(marketFlow: 100_000_000m, candidateFlow: 25_000_000m);
+        var candidate = baseRequest.Candidates[0] with
+        {
+            ReferenceEntryPrice = 430m,
+            ReferenceStopLoss = 412m,
+            ReferenceTargetPrice = 466m,
+            ReferenceNetRiskReward = 1.85m,
+            ServerWinProbability = 0.44m,
+            ServerExpectedValueR = 0.28m,
+            ServerEdgeVerdict = "TRADE"
+        };
+        var enrichedRequest = baseRequest with { Candidates = new[] { candidate } };
+
+        var prompt = OllamaPromptBuilder.BuildUserPrompt(enrichedRequest);
+
+        Assert.Contains("server edge: P(win) 44%, EV +0.28R, verdict TRADE", prompt, StringComparison.Ordinal);
+    }
+
     private static OllamaSignalRequest BuildRequest(decimal? marketFlow, decimal? candidateFlow) =>
         new(
             TradeDate,

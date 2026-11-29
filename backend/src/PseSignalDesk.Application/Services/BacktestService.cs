@@ -207,14 +207,11 @@ public sealed class BacktestService
                     continue;
                 }
 
-                // The label is the desk's own graded outcome for this setup, and it is the only
-                // thing that lets a walk-forward refit learn. A window that has not resolved yet
-                // yields no label, so the candidate is left out instead of being half-labelled.
+                // The label is the desk's own graded outcome for this setup when its forward
+                // window has closed. Candidates in the final ForwardWindowBars sessions stay
+                // tradable in the replay (with OutcomeDate = null) and are simply excluded from
+                // WalkForwardEdge.Refit until resolved.
                 var label = LabelOutcome(bars, index, ema20, candidate, profile, bars[index].Date);
-                if (label is null)
-                {
-                    continue;
-                }
 
                 if (!byDate.TryGetValue(bars[index].Date, out var list))
                 {
@@ -225,9 +222,9 @@ public sealed class BacktestService
                 list.Add(candidate with
                 {
                     EntryDate = bars[index].Date,
-                    OutcomeDate = label.Value.ExitDate,
-                    Won = label.Value.Won,
-                    RealizedR = label.Value.RealizedR
+                    OutcomeDate = label?.ExitDate,
+                    Won = label?.Won ?? false,
+                    RealizedR = label?.RealizedR ?? 0m
                 });
             }
         }
@@ -355,6 +352,7 @@ public sealed class BacktestService
             metric.Ticker,
             sector ?? metric.Sector ?? "PSE",
             metric.QuantPreScore,
+            QuantitativeFilterService.ComputeHorizonScore(metric, profile),
             plan.Entry,
             plan.StopLoss,
             plan.Target,
@@ -587,12 +585,14 @@ public sealed class BacktestService
             // could not have known, and appending a future bar cannot rewrite a past fit.
             if (candidatesByDate.TryGetValue(date, out var todayCandidates))
             {
-                seen.AddRange(todayCandidates);
+                seen.AddRange(todayCandidates.Where(candidate => candidate.OutcomeDate.HasValue));
             }
 
             if (sessionsSinceRefit >= WalkForwardRefitSessions)
             {
-                walkForward.Refit(seen.Where(candidate => candidate.OutcomeDate < date).ToList());
+                walkForward.Refit(
+                    seen.Where(candidate => candidate.OutcomeDate is DateOnly outcome && outcome < date).ToList(),
+                    Math.Max(1, profile.ForwardWindowBars));
                 sessionsSinceRefit = 0;
             }
 
@@ -685,7 +685,8 @@ public sealed class BacktestService
                 var openRiskPhp = open.Sum(position => position.NetRiskPhp);
 
                 foreach (var candidate in candidates
-                             .OrderByDescending(entry => entry.Score)
+                             .OrderByDescending(entry => entry.HorizonScore)
+                             .ThenByDescending(entry => entry.Score)
                              .ThenBy(entry => entry.Ticker, StringComparer.Ordinal))
                 {
                     if (open.Count >= MaxOpenPositions)
@@ -720,9 +721,7 @@ public sealed class BacktestService
                     }
 
                     var probability = walkForward.Probability(candidate);
-                    var expectedValueR = PseBoardLotService.ComputeExpectedValueR(
-                        probability,
-                        candidate.NetRiskReward);
+                    var expectedValueR = walkForward.ExpectedValueR(candidate, probability);
 
                     // The money-manager gate: a setup whose fee-paid expectancy is not positive is
                     // not funded at all, and a marginal one is only paper-traded at half risk.
@@ -1155,6 +1154,7 @@ public sealed class BacktestService
         string Ticker,
         string Sector,
         int Score,
+        decimal HorizonScore,
         decimal EntryPrice,
         decimal StopLoss,
         decimal TargetPrice,
@@ -1165,18 +1165,14 @@ public sealed class BacktestService
         decimal PriorProbability,
         decimal?[] Features,
         DateOnly EntryDate = default,
-        DateOnly OutcomeDate = default,
+        DateOnly? OutcomeDate = null,
         bool Won = false,
         decimal RealizedR = 0m);
 
     /// <summary>
-    /// The replay's own money-manager model. It is refitted walk-forward on the candidates whose
-    /// forward windows had already closed, on the same residual-over-the-prior geometry the
-    /// offline trainer uses (<c>logit(prior)</c> as a per-trial offset), and it is only put to work
-    /// when it beats the neutral base rate on those resolved trades. Because a replay has no
-    /// separate held-out slice, the L2 strength is fixed rather than scanned and the acceptance
-    /// test is in-sample: this model can sharpen the sizing inside a replay, but promotion to
-    /// live pricing remains the offline trainer's decision.
+    /// The replay's own money-manager model. Refitted walk-forward on candidates whose forward
+    /// windows had closed, with a chronological 75/25 purged OOS check and coverage floor so
+    /// an overfit or degenerate refit stays in prior fallback.
     /// </summary>
     private sealed class WalkForwardEdge
     {
@@ -1195,7 +1191,25 @@ public sealed class BacktestService
             var prior = Math.Clamp(candidate.PriorProbability, 0.01m, 0.99m);
             var tilted = prior + _model.ResidualTilt(prior, candidate.Features);
 
-            return decimal.Round(Math.Clamp(tilted, 0.01m, 0.99m), 6, MidpointRounding.AwayFromZero);
+            return decimal.Round(Math.Clamp(tilted, 0.05m, 0.95m), 6, MidpointRounding.AwayFromZero);
+        }
+
+        /// <summary>
+        /// Expected value in R using the refitted model's training conditional payoffs when
+        /// available, or full net R:R under the structural prior.
+        /// </summary>
+        public decimal ExpectedValueR(BacktestCandidate candidate, decimal probability)
+        {
+            if (_model is { ConditionalAvgWinR: > 0m, ConditionalAvgLossR: > 0m })
+            {
+                var winPayoff = Math.Min(candidate.NetRiskReward, _model.ConditionalAvgWinR.Value);
+                return PseBoardLotService.ComputeExpectedValueR(
+                    probability,
+                    winPayoff,
+                    _model.ConditionalAvgLossR.Value);
+            }
+
+            return PseBoardLotService.ComputeExpectedValueR(probability, candidate.NetRiskReward);
         }
 
         /// <summary>
@@ -1204,7 +1218,10 @@ public sealed class BacktestService
         /// </summary>
         public decimal KellyMultiplier(decimal probability, decimal netRiskReward)
         {
-            var quarterKelly = PseBoardLotService.ComputeQuarterKellyFraction(probability, netRiskReward);
+            var effectiveRr = _model is { ConditionalAvgWinR: > 0m, ConditionalAvgLossR: > 0m }
+                ? Math.Min(netRiskReward, _model.ConditionalAvgWinR.Value) / _model.ConditionalAvgLossR.Value
+                : netRiskReward;
+            var quarterKelly = PseBoardLotService.ComputeQuarterKellyFraction(probability, effectiveRr);
 
             return decimal.Round(
                 Math.Clamp(quarterKelly / KellyReferenceFraction, 0.50m, 1.50m),
@@ -1212,10 +1229,35 @@ public sealed class BacktestService
                 MidpointRounding.AwayFromZero);
         }
 
-        /// <summary>Refits on the resolved trades. Too few samples leaves the prior in charge.</summary>
-        public void Refit(IReadOnlyList<BacktestCandidate> resolved)
+        /// <summary>
+        /// Refits on resolved trades using a purged chronological 75/25 inner validation slice.
+        /// Only activates when the fit beats the OOS baseline Brier and earns positive OOS
+        /// policy expectancy.
+        /// </summary>
+        public void Refit(IReadOnlyList<BacktestCandidate> resolved, int embargoBars = 1)
         {
             if (resolved.Count < MinimumWalkForwardTrials)
+            {
+                return;
+            }
+
+            var ordered = resolved
+                .OrderBy(c => c.EntryDate)
+                .ThenBy(c => c.Ticker, StringComparer.Ordinal)
+                .ToList();
+
+            var split = Math.Clamp((int)Math.Floor(ordered.Count * 0.75d), 1, ordered.Count - 1);
+            var valStart = ordered[split].EntryDate;
+            var embargo = Math.Max(1, embargoBars);
+
+            var train = ordered
+                .Take(split)
+                .Where(c => c.OutcomeDate is DateOnly exit &&
+                            PseTradingSessionRules.TradingSessionsBetween(exit, valStart) >= embargo)
+                .ToList();
+            var val = ordered.Skip(split).ToList();
+
+            if (train.Count < MoneyManagerTrainingService.MinimumTrainingTrialsForFit || val.Count < 10)
             {
                 return;
             }
@@ -1223,54 +1265,113 @@ public sealed class BacktestService
             var dimension = TrainedModelFeatures.Length;
             var means = new double[dimension];
             var scales = new double[dimension];
+            var usable = new bool[dimension];
 
             for (var column = 0; column < dimension; column++)
             {
-                var values = resolved
-                    .Select(candidate => candidate.Features[column])
+                var values = train
+                    .Select(candidate => column < candidate.Features.Length ? candidate.Features[column] : null)
                     .Where(value => value.HasValue)
                     .Select(value => (double)value!.Value)
                     .ToArray();
 
-                if (values.Length == 0)
+                if (values.Length < MoneyManagerTrainingService.MinimumFeatureObservations)
                 {
                     means[column] = 0d;
                     scales[column] = 1d;
                     continue;
                 }
 
+                var isBinary = values.All(v => Math.Abs(v) < 1e-9d || Math.Abs(v - 1d) < 1e-9d);
+                if (isBinary)
+                {
+                    var ones = values.Count(v => Math.Abs(v - 1d) < 1e-9d);
+                    if (Math.Min(ones, values.Length - ones) < MoneyManagerTrainingService.MinimumFeatureObservations)
+                    {
+                        means[column] = 0d;
+                        scales[column] = 1d;
+                        continue;
+                    }
+                }
+
                 var mean = values.Average();
-                var variance = values.Sum(value => (value - mean) * (value - mean)) / Math.Max(1, values.Length - 1);
+                var variance = values.Sum(value => (value - mean) * (value - mean)) / (values.Length - 1);
                 var deviation = Math.Sqrt(variance);
 
+                if (deviation < 1e-6d)
+                {
+                    means[column] = 0d;
+                    scales[column] = 1d;
+                    continue;
+                }
+
                 means[column] = mean;
-                scales[column] = deviation > 1e-9d ? deviation : 1d;
+                scales[column] = deviation;
+                usable[column] = true;
             }
 
-            var x = resolved.Select(candidate => Standardize(candidate.Features, means, scales)).ToArray();
-            var y = resolved.Select(candidate => candidate.Won ? 1d : 0d).ToArray();
-            var offsets = resolved
+            var trainX = train.Select(candidate => Standardize(candidate.Features, means, scales, usable)).ToArray();
+            var trainY = train.Select(candidate => candidate.Won ? 1d : 0d).ToArray();
+            var trainOffsets = train
                 .Select(candidate => LogisticModelTrainer.Logit(
                     (double)Math.Clamp(candidate.PriorProbability, 0.01m, 0.99m)))
                 .ToArray();
 
             var fitted = LogisticModelTrainer.Fit(
-                x,
-                y,
+                trainX,
+                trainY,
                 FixedLambda,
-                sampleWeights: ClusterWeights(resolved),
-                offsets: offsets);
+                sampleWeights: ClusterWeights(train),
+                offsets: trainOffsets);
 
-            var baseRate = Math.Clamp(y.Average(), 0.02d, 0.98d);
-            var baselineBrier = y.Average(label => (baseRate - label) * (baseRate - label));
-            var probabilities = x
-                .Select((row, index) => LogisticModelTrainer.Predict(fitted, row, offsets[index]))
+            var valX = val.Select(candidate => Standardize(candidate.Features, means, scales, usable)).ToArray();
+            var valY = val.Select(candidate => candidate.Won ? 1d : 0d).ToArray();
+            var valOffsets = val
+                .Select(candidate => LogisticModelTrainer.Logit(
+                    (double)Math.Clamp(candidate.PriorProbability, 0.01m, 0.99m)))
                 .ToArray();
-            var trainedBrier = probabilities
-                .Select((probability, index) => (probability - y[index]) * (probability - y[index]))
+
+            var baseRate = Math.Clamp(trainY.Average(), 0.02d, 0.98d);
+            var baselineBrier = Math.Min(
+                valY.Average(label => (baseRate - label) * (baseRate - label)),
+                val.Select((c, i) => ((double)c.PriorProbability - valY[i]) * ((double)c.PriorProbability - valY[i])).Average());
+
+            var valProbs = valX
+                .Select((row, index) =>
+                {
+                    var prior = (double)Math.Clamp(val[index].PriorProbability, 0.01m, 0.99m);
+                    var priorLogit = LogisticModelTrainer.Logit(prior);
+                    var calPrior = LogisticModelTrainer.Sigmoid(priorLogit + fitted.Intercept);
+                    var raw = LogisticModelTrainer.Predict(fitted, row, valOffsets[index]);
+                    var tilt = Math.Clamp(
+                        (raw - calPrior) * (double)LearnedEdgeModel.BlendWeight,
+                        -(double)LearnedEdgeModel.MaximumTilt,
+                        (double)LearnedEdgeModel.MaximumTilt);
+                    return Math.Clamp(calPrior + tilt, 0.05d, 0.95d);
+                })
+                .ToArray();
+
+            var trainedBrier = valProbs
+                .Select((probability, index) => (probability - valY[index]) * (probability - valY[index]))
                 .Average();
 
-            if (trainedBrier >= baselineBrier)
+            var trainWins = train.Where(c => c.RealizedR > 0m).Select(c => c.RealizedR).ToList();
+            var trainLosses = train.Where(c => c.RealizedR <= 0m).Select(c => Math.Abs(c.RealizedR)).ToList();
+            var condWinR = trainWins.Count > 0 ? trainWins.Average() : 1.5m;
+            var condLossR = trainLosses.Count > 0 ? Math.Max(0.1m, trainLosses.Average()) : 1.0m;
+
+            var fundedR = new List<decimal>(val.Count);
+            for (var i = 0; i < val.Count; i++)
+            {
+                var p = (decimal)valProbs[i];
+                var winPayoff = Math.Min(val[i].NetRiskReward, condWinR);
+                if ((p * winPayoff) - ((1m - p) * condLossR) > 0m)
+                {
+                    fundedR.Add(val[i].RealizedR);
+                }
+            }
+
+            if (trainedBrier >= baselineBrier || trainedBrier >= 0.25d || fundedR.Count == 0 || fundedR.Average() <= 0m)
             {
                 _model = null;
                 return;
@@ -1281,7 +1382,7 @@ public sealed class BacktestService
 
             for (var index = 0; index < dimension; index++)
             {
-                weights[TrainedModelFeatures.Keys[index]] = fitted.Weights[index];
+                weights[TrainedModelFeatures.Keys[index]] = usable[index] ? fitted.Weights[index] : 0d;
                 stats[TrainedModelFeatures.Keys[index]] = new FeatureStat(means[index], scales[index]);
             }
 
@@ -1290,7 +1391,9 @@ public sealed class BacktestService
                 fitted.Intercept,
                 weights,
                 stats,
-                LearnedEdgeModel.NeutralKellyMultiplier);
+                LearnedEdgeModel.NeutralKellyMultiplier,
+                condWinR,
+                condLossR);
         }
 
         /// <summary>One market-wide session must not outvote the idiosyncratic setups beside it.</summary>
@@ -1319,15 +1422,13 @@ public sealed class BacktestService
             return weights;
         }
 
-        private static double[] Standardize(decimal?[] features, double[] means, double[] scales)
+        private static double[] Standardize(decimal?[] features, double[] means, double[] scales, bool[] usable)
         {
             var standardized = new double[means.Length];
 
             for (var column = 0; column < means.Length && column < features.Length; column++)
             {
-                // A factor the session did not report is mean-imputed, which is exactly zero after
-                // standardization, so it contributes nothing instead of inventing a level.
-                standardized[column] = features[column] is decimal value && scales[column] > 0d
+                standardized[column] = usable[column] && features[column] is decimal value && scales[column] > 0d
                     ? ((double)value - means[column]) / scales[column]
                     : 0d;
             }
