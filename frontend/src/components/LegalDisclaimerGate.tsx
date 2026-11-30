@@ -23,7 +23,7 @@ export function LegalDisclaimerGate({ onAccept }: { onAccept: () => void }) {
               A research notebook, not an adviser
             </DialogTitle>
             <DialogDescription className="mt-2 text-sm leading-relaxed text-fg-muted">
-              Five things worth knowing. The full text lives in{' '}
+              {LEGAL_SECTIONS.length} things worth knowing. The full text lives in{' '}
               <code className="rounded bg-ink-800 px-1 py-0.5 text-xs text-fg-muted">DISCLAIMER.md</code>,{' '}
               <code className="rounded bg-ink-800 px-1 py-0.5 text-xs text-fg-muted">PRIVACY.md</code> and{' '}
               <code className="rounded bg-ink-800 px-1 py-0.5 text-xs text-fg-muted">

@@ -290,6 +290,74 @@ public sealed class SignalOutcomeServiceTests
     }
 
     [Fact]
+    public async Task BuildScorecardAsync_splits_the_endorsed_record_out_of_the_all_picks_headline()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Runs.Add(new SignalRun
+        {
+            Id = 1,
+            RunDate = RunDate,
+            Horizon = SignalHorizon.WEEK,
+            CreatedAtUtc = DateTime.UtcNow,
+            Items = new List<SignalItem>
+            {
+                BuildGradedItem("WINNER", 0.60m, SignalOutcomeStatus.WIN_TARGET, 1.94m, EdgeVerdict.TRADE, RunDate.AddDays(2)),
+                BuildGradedItem("LOSER", 0.40m, SignalOutcomeStatus.LOSS_STOP, -1m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(5)),
+                // The desk told the reader to skip this one, so its -1R must not drag the record of
+                // the trades it did endorse.
+                BuildGradedItem("SKIPPED", 0.30m, SignalOutcomeStatus.LOSS_STOP, -1m, EdgeVerdict.WATCH_ONLY, RunDate.AddDays(5))
+            }
+        });
+
+        var scorecard = await new SignalOutcomeService(repository).BuildScorecardAsync(SignalHorizon.WEEK);
+
+        // The all-picks headline still counts every graded row, which is why it needed a split.
+        Assert.Equal(3, scorecard.TotalPicks);
+        Assert.Equal(3, scorecard.ResolvedCount);
+        Assert.Equal(0.3333m, scorecard.WinRate);
+        Assert.Equal(-0.02m, scorecard.AverageRealizedNetR);
+
+        var actionable = Assert.IsType<ActionableRecordDto>(scorecard.ActionableRecord);
+        Assert.Equal(2, actionable.Picks);
+        Assert.Equal(2, actionable.ResolvedCount);
+        Assert.Equal(0.5m, actionable.WinRate);
+        Assert.Equal(0.47m, actionable.AverageRealizedNetR);
+        Assert.Equal(0.94m, actionable.TotalRealizedNetR);
+        Assert.Equal(1.94m, actionable.ProfitFactor);
+        Assert.Equal(2, actionable.ForecastedCount);
+        Assert.Equal(0.16m, actionable.BrierScore);
+
+        // Each verdict also carries its own calibration now.
+        Assert.Equal(0.16m, scorecard.Verdicts.Single(v => v.Verdict == "TRADE").BrierScore);
+        Assert.Equal(0.09m, scorecard.Verdicts.Single(v => v.Verdict == "WATCH_ONLY").BrierScore);
+    }
+
+    [Fact]
+    public async Task BuildScorecardAsync_reports_no_endorsed_record_until_an_endorsed_pick_resolves()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Runs.Add(new SignalRun
+        {
+            Id = 1,
+            RunDate = RunDate,
+            Horizon = SignalHorizon.WEEK,
+            CreatedAtUtc = DateTime.UtcNow,
+            Items = new List<SignalItem>
+            {
+                BuildGradedItem("SKIPPED", 0.30m, SignalOutcomeStatus.LOSS_STOP, -1m, EdgeVerdict.WATCH_ONLY, RunDate.AddDays(5)),
+                BuildItem()
+            }
+        });
+
+        var scorecard = await new SignalOutcomeService(repository).BuildScorecardAsync(SignalHorizon.WEEK);
+
+        // A book that only ever asked the reader to watch has no actionable record to report, and
+        // must not advertise a 0% win rate as one.
+        Assert.Null(scorecard.ActionableRecord);
+        Assert.Equal(1, scorecard.ResolvedCount);
+    }
+
+    [Fact]
     public async Task BuildScorecardAsync_keeps_rows_without_a_stored_forecast_out_of_the_calibration()
     {
         var repository = new FakeSignalRepository();

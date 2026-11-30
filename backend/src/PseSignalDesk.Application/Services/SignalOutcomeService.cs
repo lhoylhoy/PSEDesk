@@ -338,13 +338,7 @@ public sealed class SignalOutcomeService
             ? 0m
             : decimal.Round(realizedR.Average(), 4, MidpointRounding.AwayFromZero);
 
-        var grossWin = realizedR.Where(r => r > 0m).Sum();
-        var grossLoss = Math.Abs(realizedR.Where(r => r < 0m).Sum());
-        var profitFactor = resolved.Count == 0
-            ? 0m
-            : grossLoss == 0m
-                ? (grossWin > 0m ? 99m : 0m)
-                : decimal.Round(grossWin / grossLoss, 2, MidpointRounding.AwayFromZero);
+        var profitFactor = ProfitFactorOf(resolved);
 
         // Rows persisted before the odds migration carry no forecast at all, so grading their
         // `WinProbability` (0) against the realized result would punish the desk for a number it
@@ -354,19 +348,7 @@ public sealed class SignalOutcomeService
             .Where(entry => entry.Item.WinProbability > 0m)
             .ToList();
 
-        var brierSum = 0m;
-        foreach (var entry in forecasted)
-        {
-            var outcome = entry.Item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN
-                ? 1m
-                : 0m;
-            var difference = entry.Item.WinProbability - outcome;
-            brierSum += difference * difference;
-        }
-
-        var brier = forecasted.Count == 0
-            ? 0m
-            : decimal.Round(brierSum / forecasted.Count, 4, MidpointRounding.AwayFromZero);
+        var brier = BrierScoreOf(forecasted);
 
         var calibration = new List<CalibrationBucketDto>(5);
         for (var bucket = 0; bucket < 5; bucket++)
@@ -418,8 +400,38 @@ public sealed class SignalOutcomeService
                 groupR.Count == 0
                     ? 0m
                     : decimal.Round(groupR.Average(), 4, MidpointRounding.AwayFromZero),
-                decimal.Round(groupR.Sum(), 4, MidpointRounding.AwayFromZero)));
+                decimal.Round(groupR.Sum(), 4, MidpointRounding.AwayFromZero),
+                BrierScoreOf(groupResolved.Where(entry => entry.Item.WinProbability > 0m).ToList())));
         }
+
+        // The endorsed subset: what the desk actually told the reader to take. Everything above is
+        // measured over all picks, and a WATCH_ONLY pick is negative-expectancy by construction, so
+        // its outcome says nothing about whether following the desk pays.
+        var endorsed = entries
+            .Where(entry => entry.Item.EdgeVerdict != EdgeVerdict.WATCH_ONLY)
+            .ToList();
+        var endorsedResolved = endorsed
+            .Where(entry => entry.Item.OutcomeStatus != SignalOutcomeStatus.OPEN &&
+                            entry.Item.RealizedNetR is decimal)
+            .ToList();
+        var endorsedForecasted = endorsedResolved
+            .Where(entry => entry.Item.WinProbability > 0m)
+            .ToList();
+
+        var actionableRecord = endorsedResolved.Count == 0
+            ? null
+            : new ActionableRecordDto(
+                endorsed.Count,
+                endorsedResolved.Count,
+                WinRateOf(endorsedResolved),
+                AverageRealizedROf(endorsedResolved),
+                decimal.Round(
+                    endorsedResolved.Sum(entry => entry.Item.RealizedNetR!.Value),
+                    4,
+                    MidpointRounding.AwayFromZero),
+                ProfitFactorOf(endorsedResolved),
+                endorsedForecasted.Count,
+                BrierScoreOf(endorsedForecasted));
 
         var recentResolved = resolved
             .OrderByDescending(entry => entry.Item.OutcomeDate ?? entry.Run.RunDate)
@@ -456,7 +468,8 @@ public sealed class SignalOutcomeService
             calibration,
             verdicts,
             recentResolved,
-            BuildRankingQuality(runs, resolved));
+            BuildRankingQuality(runs, resolved),
+            actionableRecord);
     }
 
     /// <summary>
@@ -554,6 +567,58 @@ public sealed class SignalOutcomeService
         return values.Count == 0
             ? 0m
             : decimal.Round(values.Average(), 4, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Realized R from winners divided by realized R from losers, rounded to two places. A sample with
+    /// losses and no wins reports 0; a sample with wins and no losses reports the 99 cap the scorecard
+    /// has always published instead of dividing by zero. Only graded picks with a realized R are passed
+    /// in, so the divisors are never empty.
+    /// </summary>
+    private static decimal ProfitFactorOf(IReadOnlyList<(SignalRun Run, SignalItem Item)> picks)
+    {
+        var values = picks
+            .Where(entry => entry.Item.RealizedNetR is decimal)
+            .Select(entry => entry.Item.RealizedNetR!.Value)
+            .ToList();
+
+        if (values.Count == 0)
+        {
+            return 0m;
+        }
+
+        var grossWin = values.Where(r => r > 0m).Sum();
+        var grossLoss = Math.Abs(values.Where(r => r < 0m).Sum());
+
+        return grossLoss == 0m
+            ? (grossWin > 0m ? 99m : 0m)
+            : decimal.Round(grossWin / grossLoss, 2, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Mean squared error of the forecast win probability against the realized 0/1 outcome. 0.25 is
+    /// the score of a permanent 50/50 guess, so anything below it means the forecast carries
+    /// information. An empty sample reports 0 because nothing forecasted has been graded yet, which
+    /// every caller renders as "—" rather than as a flattering perfect score.
+    /// </summary>
+    private static decimal BrierScoreOf(IReadOnlyList<(SignalRun Run, SignalItem Item)> forecasted)
+    {
+        if (forecasted.Count == 0)
+        {
+            return 0m;
+        }
+
+        var sum = 0m;
+        foreach (var entry in forecasted)
+        {
+            var outcome = entry.Item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN
+                ? 1m
+                : 0m;
+            var difference = entry.Item.WinProbability - outcome;
+            sum += difference * difference;
+        }
+
+        return decimal.Round(sum / forecasted.Count, 4, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>Minimum graded forecasts before the ledger may nudge the live odds.</summary>

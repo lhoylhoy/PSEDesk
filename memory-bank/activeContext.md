@@ -1,9 +1,118 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-12-01 (fourth pass — token-cost slice 2: one Ollama call prices all four horizons. Backend **711 passed + 1 skipped = 712**, frontend **104/104**)
+**Last updated:** 2026-12-01 (sixth pass — **signal reliability audit** written to `memory-bank/audit-2026-12-01-signal-reliability.md`; docs-only, no code change, so the suite stands at backend **718 passed + 1 skipped = 719**, frontend **104/104**)
 **Last feature pass:** 2026-11-30 (`PortfolioCorrelationService` + `OrderTicketContext.CorrelationRiskMultiplier` + `CURRENT_BOOK:` `book correlation:` line — Phase C1)
 **Current task:** Milestone 2 — Phase C. C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration). The audit backlog is **empty**: A-01 … A-14 are all fixed and documented. On the cost side, **both token-plan slices are now done**: slice 1 made a stored book free to re-read and added `run-all`, slice 2 ranks the whole session in one model call. What is left there is measurement, not code — the real token saving needs one live run with `OLLAMA_API_KEY` set.
-## Session note (2026-12-01, fourth pass) — one model call prices all four horizons
+## Session note (2026-12-01, sixth pass) — reliability audit before real money
+
+Written because the owner asked how reliable the signals are *before committing capital*. Full document:
+**`memory-bank/audit-2026-12-01-signal-reliability.md`**. Verdict: not measurable yet, and two of the
+measured defects are structural, not cosmetic.
+
+- **The count is inflated by construction.** 67 picks = 31 ticker-sessions; the **18 endorsed picks are 9
+  ticker-sessions = 5 distinct names (11-25) + 4 (11-27)**, and the 5 graded losses are **3 distinct bets**
+  (AEV ×3 horizons, AP ×2, JFC ×1). `BPI`/`ICT`/`PNB` each appear 7 times.
+- **The probability engine's effective sample size is single digits.** `ComputeBarrierStatistics` sweeps
+  every bar with a fixed forward window, so `trials` are 90-99% overlapping; honest n is `bars / window` →
+  **DAY ~70, WEEK ~21, MONTH ~5, YEAR ~2** for every name. Hence `PNB MONTH P(win)=0.488` → CI
+  **[0.05, 0.93]**, and the best number in the record (`ICT YEAR`, EV +0.443R) → **CI [0.00, 1.00]**.
+  EV's *sign* picks `SMALL_SIZE` vs `WATCH_ONLY`, so half the desk's verdicts are decided inside noise.
+- **The geometry has no edge before costs.** 43,933 simulated entries over 61 names × 3 years: gross E[R]
+  −0.06 to +0.08, net E[R] **−0.05 to −0.25R** at the desk's own 0.690% round trip. Required win rate
+  38-40%, realized 32-37%. Friction is 0.125R per trade at a 2-ATR stop and 0.26R at 1-ATR — **stop width
+  is fee efficiency**, which is the real lesson of the pre-floor 11-25 book.
+- **But selection does add something**, and that is the one genuinely good finding: taking the top 3 names
+  by trailing 168-bar target-hit rate returned **+0.110R vs −0.232R for the pool**, stable across 40 random
+  30-name universes (mean +0.226R, sd 0.129, helped 95% of the time). The core mechanism is momentum, not
+  noise-mining — thin, and measured with free close fills, but real.
+- **The desk contradicts itself.** Both sessions are `BEARISH` with `RecommendedCashPct = 100` and 8-10% of
+  names above SMA200, while the cards print buy bands; `TRADE` requires a non-`BEARISH` regime, so **0 of
+  67 picks could ever reach the top tier**.
+- **No forward tape exists.** PSE Edge's last bar is 2026-11-27, the newest run's own session — the 27 open
+  picks have had zero completed sessions, and the endorsed YEAR pick grades around June 2027.
+
+No code changed. The audit's gate (§6) is the same list `progress.md` already carries, now with a
+calibration clause: the realized win rate must land **inside the CI** of the printed `P(win)`.
+
+## Session note (2026-12-01, fifth pass) — the prompt outgrew the context window
+
+Prompted by "can I trade from this, and can you make it more accurate?". Answered from `pse_signals.db`
+(opened `-readonly`) plus the source, not from opinion. Both context numbers were set when one book's
+prompt was ~8k tokens; it is now 3× that.
+
+- **Measured** (three live books, 2026-11-27, `deepseek-v4.1-flash`, `PromptBatchSize = 1`): prompt
+  **56,892 / 68,539 / 72,282 characters = 18,373 / 23,660 / 24,806 tokens** for YEAR / WEEK / MONTH.
+  `NumCtx` was `16384`, so WEEK and MONTH sat 44% and 51% over the window.
+- **Fixed (config only, no code):** `NumCtx` `16384 → 32768` and `SessionNumCtx` `32768 → 65536`
+  (four books at ~20k tokens each share one header, so a session needs ~60–80k, not "2 × 16384").
+  `NumCtx` also governs the fast-extraction call, which receives the same candidate feed.
+- **Testable prediction, not yet observed:** `ModelRetryCount` was `1` on **all three** books. If part of
+  that retry was a truncated contract/TASK line rather than the documented reasoning overrun, the next
+  live run should record `0`. `OLLAMA_API_KEY` is unset in this shell, so it stays a prediction.
+- **Not changed by the window fix:** `ReasoningEffort` and `NumPredict` — whether to buy a longer
+  thinking trace or to stop paying for one is a cost/accuracy call, not a typo.
+
+### Accuracy evidence read from the store
+
+| Observation | Number |
+| --- | --- |
+| Picks stored | 67 — 49 `WATCH_ONLY`, 18 `SMALL_SIZE`, **0 `TRADE`** |
+| Resolved | 5, **all `LOSS_STOP`, −1.0R, every one `BarsHeld = 1`** |
+| Stop distance, the 5 graded picks | **0.50–1.05 ATR** against a designed 1.5 / 2.0 / 2.5 |
+| Stop distance, the 27 provenance-carrying picks | **1.98–2.52 ATR** — already at the profile multiples |
+| Model-vs-screen agreement | ρ = −0.006 MONTH, +0.429 WEEK, +0.503 YEAR (mean **+0.309**) |
+| Trained books | DAY/WEEK/MONTH `PRIOR_FALLBACK`; YEAR active, held-out expectancy **−0.0271R** |
+| 2026-11-27 inputs | PSEi level **and** its 50/200 DMA unreported (12-name proxy), net foreign flow unreported, 3 of 60 names Stage 2, 8 of 9 sectors `LAGGING` |
+
+**Corrected diagnosis.** The five one-bar losses come from the **2026-11-25 pre-provenance run**
+(`QuantRank = NULL`, empty `ModelName`) — the era before the prompt printed a `reference ATR plan` and
+before the model was told to anchor to it. The 11-27 books that carry provenance already sit at
+1.98–2.52 ATR, so the current pipeline was never the main offender: the bad record is **stale**, and the
+rest of the ledger is **unmeasured** (`SMALL_SIZE` n=2, both losses, 16 picks still `OPEN`), not bad.
+
+### Shipped this pass
+
+1. **ATR stop floor.** `PseBoardLotService.ApplyAtrStopFloor(entry, stopLoss, atr14, multiplier)` returns
+   a stop no closer than `AtrStopMultiplier × ATR14`, as a **minimum only** — a structure stop further
+   away is returned untouched, a non-positive ATR leaves the plan as supplied, and a floor at or below
+   zero is ignored. `BuildRun` applies it after `NormalizeTradePlan` and re-normalizes through the same
+   DAY static-band path, logging every widening. Measured against the 27 stored picks before shipping:
+   **25 unaffected, 2 repaired** (MONTH `PGOLD` 1.06 → 2.0 ATR, MONTH `CNPF` 1.01 → 2.0 ATR), **0 lost**
+   to the min net R:R gate. This closes the mismatch where `ProbabilisticEdgeService` prices the hit rate
+   at the profile multiples while the ticket could sit half an ATR away.
+2. **Endorsed-record split on the scorecard.** `SignalScorecardDto.ActionableRecord`
+   (`ActionableRecordDto`) reports the `TRADE` + `SMALL_SIZE` picks only — picks, resolved, win rate,
+   average and total realized R, profit factor, forecasted count and Brier — and is **null** until an
+   endorsed pick resolves, so an empty book is never shown as a 0% win rate. `VerdictBreakdownDto` gained
+   its own `BrierScore`. The headline KPIs still count every pick; `ScorecardDialog` now prints the split
+   above them, with the plain sentence *"If you only took the desk's own buys"*. Live values today:
+   WEEK n=1 −1.0R, YEAR n=1 −1.0R, MONTH null (0 endorsed picks graded), out of 18 endorsed picks overall.
+
+3. **Legal hardening.** `DISCLAIMER.md` §8 now disclaims accuracy/completeness/timeliness/merchantability
+   by name and says plainly that no output is warranted correct and that the desk can be wrong *because
+   its inputs are wrong*; a new **§10 "Assumption of risk and indemnity"** is the clause a reader actually
+   accepts. `legalConsent.ts` gained the matching *"You carry the risk"* card and `CURRENT_LEGAL_VERSION`
+   moved `2026-11-v2 → 2026-12-v1`, so every browser sees the gate again. `LegalDisclaimerGate`'s
+   hard-coded *"Five things worth knowing"* had already drifted (six sections) and now reads
+   `LEGAL_SECTIONS.length`, so it cannot drift again.
+
+### Closed with evidence, no code change
+
+- **The index cannot be fixed from its source.** Ten probes of the Yahoo chart endpoint for `PSEI.PS`
+  return **one live bar and nothing else** at `range=1mo/3mo/5y` and `interval=1d/1wk`, and **zero bars**
+  when explicit `period1/period2` are supplied; the quote itself is live and current (5,611.97). The
+  single-bar answer is not the zero-volume filter — it is what the vendor serves for that symbol. So
+  `ResolveIndexAsync`'s equal-weight heavyweight proxy **is** the intended design, `PseiClose`/`PseiSma50`/
+  `PseiSma200` legitimately stay unreported when the quote is not session-dated, and nothing here should be
+  "fixed" by inventing a level or a moving average.
+- **The DQR has no public template I can verify.** `documents.pse.com.ph/DailyQuotationReport/DQR-*.pdf`
+  and `edge.pse.com.ph/marketReport/` both answer `404`; the exchange exposes the report through its own
+  document IDs rather than a date-addressed path, so `PseDailyQuotationUrlTemplates` stays empty. The
+  supported path already exists and is wired in three places: `QuotationReportImportButton` →
+  `POST /api/signals/quotation-report` applies an uploaded DQR onto a stored session and fills
+  `NetForeignTodayPhp`. Foreign flow is manual-import-only, by design, until a stable URL exists.
+
+### Session note (2026-12-01, fourth pass) — one model call prices all four horizons
 
 Goal: stop buying the same tape, regime, breadth and macro dials four times. Slice 1 made a *stored* book
 free; this slice makes an *unpriced* session one call.

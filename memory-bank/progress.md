@@ -17,6 +17,107 @@ per-user identity, audit logging and an external spend cap, none of which this r
 One reviewed golden moved in Milestone 1: the `YEAR` barrier block in `quantitative_filter_metrics.json`;
 all four `backtest_*.json` files are byte-identical, and every pass since has moved no golden.
 
+## Accuracy pass (2026-12-01 — ATR stop floor + endorsed-record split)
+
+Two changes, both from evidence in the live store rather than from opinion. Backend **718 passed + 1
+skipped = 719**, frontend **104/104**, `npm run build` clean (`tsc --noEmit` + vite).
+
+- **Corrected diagnosis first.** The five one-bar `LOSS_STOP` picks (0.50–1.05 ATR stops against a designed
+  1.5/2.0/2.5) all come from the **2026-11-25 pre-provenance run**. The 27 picks that carry `QuantRank`
+  from 2026-11-27 already sit at **1.98–2.52 ATR**. So the graded record is stale and the rest of the
+  ledger is unmeasured, not bad. A pre-ship simulation over those 27 picks showed the floor would repair
+  **2** (MONTH `PGOLD` 1.06 → 2.0 ATR, MONTH `CNPF` 1.01 → 2.0 ATR), leave **25** untouched and lose **0**
+  to the min net R:R gate.
+- **`PseBoardLotService.ApplyAtrStopFloor`** — a floor, never a target: `BuildRun` widens any stop closer
+  than `AtrStopMultiplier × ATR14`, re-normalizes it (DAY through the static band) and logs the widening;
+  a structure stop further away is returned untouched and a non-positive ATR is inert. This closes the
+  gap where `ComputeBarrierStatistics` priced the profile ATR barrier while the ticket sat half an ATR
+  away, so the printed odds now belong to the plan the reader would place.
+- **`SignalScorecardDto.ActionableRecord`** (`TRADE` + `SMALL_SIZE` only, null until one resolves) plus
+  per-verdict `BrierScore`, rendered above the all-picks KPIs in `ScorecardDialog` as *"If you only took
+  the desk's own buys"*. The headline still counts every pick, because it always has; the split is what
+  answers "does acting on the desk make money". Live today: WEEK n=1 −1.0R, YEAR n=1 −1.0R, MONTH null,
+  of 18 endorsed picks overall.
+
+New coverage: 3 `PseBoardLotServiceTests` cases (widen / keep a wider structure stop / inert inputs),
+2 `SignalPipelineServiceTests` cases (a one-tick WEEK stop is widened to the 1.5-ATR floor on the tick
+grid; a 12-ATR structure stop is left alone) and 2 `SignalOutcomeServiceTests` cases (the endorsed split
+excludes the `WATCH_ONLY` loss; no record is reported when only `WATCH_ONLY` names have resolved).
+
+Still open: the 16 open `SMALL_SIZE` picks from 2026-11-27 are what the new record will be built from —
+nothing to conclude until they resolve.
+
+## Legal hardening (2026-12-01 — the clause a reader actually accepts)
+
+- **`DISCLAIMER.md` §8** now disclaims merchantability, fitness, title, accuracy, completeness, timeliness
+  and non-infringement by name, states that **no output is warranted correct** (enumerating prices, levels,
+  board lots, ticks, indicators, probabilities, expected values, verdicts, theses, pre-mortems, backtests,
+  scorecard statistics and disclosure summaries), and says the desk can be wrong *because its inputs are
+  wrong* — delayed/partial/unreported feeds, unadjusted corporate actions, missed filings, a misreading
+  model, a defect in the code. Liability language now covers contract, tort (including negligence) and
+  strict liability, and whether or not the loss was foreseeable. Last-reviewed date moved to 2026-12-01.
+- **`DISCLAIMER.md` §10 (new) — "Assumption of risk and indemnity"**: the reader accepts the whole risk,
+  including losing a position outright, and indemnifies the authors against claims arising from their use,
+  their orders, decisions taken on any figure or verdict, and any third party they let use the software in
+  breach of `LICENSE`. Carved out for wilful misconduct / gross negligence and for liability Philippine law
+  will not allow to be limited. (The earlier sections 1–9 keep their numbers, so every existing cross-
+  reference — README §7, `THIRD_PARTY_NOTICES.md` §6, `PRIVACY.md` §3 — still points at the right place.)
+- **`legalConsent.ts`** gained the matching *"You carry the risk"* card and `CURRENT_LEGAL_VERSION` moved
+  `2026-11-v2 → 2026-12-v1`, so every browser is re-prompted through `LegalDisclaimerGate`.
+  `LegalDisclaimerGate`'s hard-coded *"Five things worth knowing"* had already drifted from the six live
+  sections and now reads `LEGAL_SECTIONS.length`; `legalConsent.test.ts` asserts the new card exists and
+  that its body carries both the no-warranty and hold-harmless sentences.
+
+Not a substitute for counsel: `LICENSE` (non-commercial, no redistribution, "as is", liability cap
+naming trading losses) plus these two sections cover the third-party path, but only a Philippine lawyer
+can confirm the SEC/Consumer Act/Data Privacy Act posture. **Nothing here was reviewed by one.**
+
+## Two dark feeds closed with probe evidence (2026-12-01)
+
+- **PSEi: unfixable from the source, and the proxy is correct.** `PSEI.PS` on Yahoo returns a live quote
+  (5,611.97) with **one bar** at `range=1mo/3mo/5y`, `interval=1d` and `1wk`, and **zero bars** with
+  explicit `period1/period2`. The single-bar answer is what the vendor serves, not the `dropZeroVolume`
+  filter, so `ResolveIndexAsync`'s equal-weight heavyweight proxy is the intended design; the level and the
+  index moving averages legitimately stay `unreported`/`0` when the quote is not session-dated. No code
+  changed — inventing a level or a 50/200 DMA would be the opposite of honest.
+- **DQR: manual import only.** `documents.pse.com.ph/DailyQuotationReport/DQR-*.pdf` and
+  `edge.pse.com.ph/marketReport/` both answer `404`; PSE addresses the report by internal document id, so
+  `PseDailyQuotationUrlTemplates` stays `[]` until a stable date-addressed URL exists. The supported path
+  is already wired in three places in `App.tsx`: `QuotationReportImportButton` →
+  `POST /api/signals/quotation-report` applies an uploaded DQR to a stored session and fills
+  `NetForeignTodayPhp`, which restores the 15-point pillar for that session.
+
+## Signal reliability audit (2026-12-01 — "can I put real money on this?")
+
+Full document: **`memory-bank/audit-2026-12-01-signal-reliability.md`**. Answer: **not yet**, and the reason
+is measurable rather than vague. Docs-only, so the suite did not move (backend 718+1, frontend 104).
+
+- **Effective n, not `trials`.** `ComputeBarrierStatistics` strides every bar (stride 1) over a fixed
+  forward window, so `trials` are 90-99% overlapping. Honest sample size is `bars / window` → DAY ~70,
+  WEEK ~21, MONTH **~5**, YEAR **~2**, for every name. Consequence: `PNB MONTH` prints `P(win)=0.488`
+  (CI [0.05, 0.93]) and the best number in the record, `ICT YEAR` `EV=+0.443R`, prints `P(win)=0.524`
+  (CI [0.00, 1.00]). Because `EV`'s sign is the `SMALL_SIZE`/`WATCH_ONLY` switch, most verdicts are
+  decided inside noise.
+- **The geometry is fee-negative.** 61 names × 3 years, 43,933 entries, stop-before-target convention,
+  friction on both legs at 0.690%: gross E[R] −0.06…+0.08, **net E[R] −0.05…−0.25R**, realized wins
+  32-37% against a 38-40% breakeven. Friction is 0.125R at a 2-ATR stop and 0.26R at 1-ATR: **stop width
+  is fee efficiency**, which is the durable lesson of the pre-floor book.
+- **Selection does earn something.** Top-3 by trailing 168-bar target-hit rate: **+0.110R vs −0.232R** for
+  the pool; over 40 random 30-name universes the edge averaged +0.226R (sd 0.129) and helped 95% of the
+  time. Momentum, thin, measured with free close fills — but real, and it is the one result that supports
+  the design rather than indicting it.
+- **The record itself proves nothing yet.** 67 picks = 31 ticker-sessions; 18 endorsed = 9 ticker-sessions
+  = **5 + 4 distinct names**; 5 graded losses = **3 distinct bets** (AEV ×3, AP ×2, JFC ×1). Forward
+  windows are 3/10/42/126 sessions, so the endorsed YEAR pick grades ~June 2027.
+- **Self-contradiction to fix if trading ever starts:** both sessions are `BEARISH` with
+  `RecommendedCashPct = 100` while the cards print buy bands, and `TRADE` requires a non-`BEARISH` regime,
+  so 0 of 67 picks could reach the top tier.
+- **Gate gained a calibration clause:** the realized win rate on ≥30 endorsed picks must land **inside the
+  CI** of the `P(win)` printed at the time, not merely positive.
+
+
+
+
 ## Token-cost pass, slice 2 (2026-11-30 — one call prices the whole session)
 
 Slice 1 stopped paying twice for the same book. Slice 2 stops paying four times for the same tape: the four

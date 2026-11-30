@@ -86,6 +86,7 @@ test('the notice leads with a non-advice section and covers simulated results an
   assert.ok(titles.includes('Hypothetical and simulated results'));
   assert.ok(titles.includes('What leaves this machine'));
   assert.ok(titles.includes('Your data'));
+  assert.ok(titles.includes('You carry the risk'));
 
   // The reader must be told the instruction-shaped copy is single-user, not a recommendation, and
   // that running someone else's money is the line that matters legally.
@@ -98,6 +99,12 @@ test('the notice leads with a non-advice section and covers simulated results an
   for (const section of LEGAL_SECTIONS) {
     assert.ok(section.body.trim().length > 0, section.title);
   }
+
+  // The reader also has to accept the risk, not merely be told about it.
+  const risk = LEGAL_SECTIONS.find((section) => section.title === 'You carry the risk');
+  assert.ok(risk);
+  assert.match(risk.body, /warranted correct/i);
+  assert.match(risk.body, /hold the authors harmless/i);
 
   // A disclosure that promises profits is worse than none.
   const joined = LEGAL_SECTIONS.map((section) => `${section.title} ${section.body}`).join(' ');

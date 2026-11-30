@@ -5,7 +5,7 @@ dealer, a fund manager or a source of personalised investment advice, and it is 
 licensed by the Philippine Securities and Exchange Commission.** Nothing it prints is a
 recommendation, an offer, or a solicitation to buy or sell any security.
 
-Last reviewed: 2026-11-26. The reader-facing summary of this document is the first-run gate in
+Last reviewed: 2026-12-01. The reader-facing summary of this document is the first-run gate in
 `frontend/src/lib/legalConsent.ts`; when this file changes in a way a reader should re-read, bump
 `CURRENT_LEGAL_VERSION` there so every browser sees the gate again.
 
@@ -111,10 +111,23 @@ If you are not the only reader of this screen, stop and take counsel first.
 
 ## 8. No warranty, and the limits of liability
 
-The software is provided "as is", without warranty of any kind, express or implied, including
-fitness for a particular purpose. The authors are not liable for any loss or damage arising from its
-use, including trading losses, data loss or service interruption. Nothing in this document limits
-any liability that Philippine law does not allow to be limited.
+The software and every figure it prints are provided **"as is" and "as available"**, without warranty
+of any kind, express or implied, including merchantability, fitness for a particular purpose, title,
+accuracy, completeness, timeliness and non-infringement.
+
+No output is warranted correct. Specifically, and without limiting the generality of the above, no
+warranty is given that any price, level, board lot, tick, indicator, probability, expected value,
+verdict, thesis, pre-mortem, backtest, scorecard statistic or disclosure summary is accurate, complete,
+current or fit for any decision. The desk can be wrong **because its inputs are wrong**: a delayed,
+partial or unreported feed; a split, dividend or corporate action the data vendor adjusted differently;
+a filing the crawler never saw; a model that misreads a filing; a defect in this code; or several of
+those at once. Signals can be stale, contradictory or absent, and the desk can fail to run at all.
+
+The authors are not liable for any loss or damage arising from its use — including trading losses, lost
+profits, lost opportunity, data loss and service interruption — whether the claim sounds in contract,
+tort (including negligence), strict liability or otherwise, and whether or not the possibility of that
+loss was known. Nothing in this document limits any liability that Philippine law does not allow to be
+limited.
 
 ## 9. Not legal, tax or accounting advice
 
@@ -122,3 +135,18 @@ This document explains how the project is built and what it does not do. It is n
 accounting advice. If you intend to operate the desk for anyone other than yourself, take Philippine
 counsel on SEC licensing (including the investment-adviser and broker/dealer regimes), PSE market-data
 licensing and the Data Privacy Act before you do.
+
+## 10. Assumption of risk and indemnity
+
+By using this software you accept, knowingly and voluntarily, the whole risk of every decision you make
+with it — including the risk of losing a position outright and of losing more than the fees and slippage
+modelled here.
+
+You agree to indemnify and hold harmless the authors, contributors and copyright holder from any claim,
+demand, action, loss, liability, cost or expense (including reasonable legal fees) arising out of (a)
+your use of the desk or of any output it produced, (b) any order you place or decline to place, (c) any
+decision you take on the basis of a figure, verdict or sentence in this software, and (d) any use of
+this software by another person to whom you made it available in breach of `LICENSE`.
+
+This section does not apply to the extent a claim results from wilful misconduct or gross negligence,
+and it does not limit any liability that Philippine law does not allow to be limited.

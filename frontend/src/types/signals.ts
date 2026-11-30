@@ -606,6 +606,8 @@ export interface VerdictBreakdown {
   winRate: number;
   averageRealizedNetR: number;
   totalRealizedNetR: number;
+  /** Brier score of this verdict's own forecasts; 0 when none of them carried a probability. */
+  brierScore: number;
 }
 
 /** One graded pick from the forward-outcome ledger. */
@@ -642,6 +644,24 @@ export interface SignalScorecard {
   recentResolved: ResolvedSignal[];
   /** Model-versus-screen ranking read; null until a graded run stores a quant rank. */
   rankingQuality?: RankingQuality | null;
+  /**
+   * The record of the picks the desk actually endorsed. Every headline KPI above counts all picks,
+   * including the WATCH_ONLY rows the desk told you to skip, so this is the only block that answers
+   * "does following the desk make money". Null until at least one endorsed pick resolves.
+   */
+  actionableRecord?: ActionableRecord | null;
+}
+
+/** Endorsed picks only — `TRADE` plus `SMALL_SIZE`, never `WATCH_ONLY`. */
+export interface ActionableRecord {
+  picks: number;
+  resolvedCount: number;
+  winRate: number;
+  averageRealizedNetR: number;
+  totalRealizedNetR: number;
+  profitFactor: number;
+  forecastedCount: number;
+  brierScore: number;
 }
 
 /**

@@ -1076,6 +1076,36 @@ public static class PseBoardLotService
     }
 
     /// <summary>
+    /// Widens a stop that sits closer to its entry than <paramref name="atrStopMultiplier"/> ATRs.
+    /// A stop inside the instrument's own daily range is taken out by noise rather than by the thesis
+    /// being wrong, and the barrier statistics behind the desk's odds are measured at exactly that
+    /// ATR distance — so a plan with a tighter stop is priced against a trade it does not own.
+    /// The floor only ever widens; a structure-based stop that already sits further away is returned
+    /// untouched, and a missing or non-positive ATR leaves the plan exactly as supplied.
+    /// </summary>
+    public static decimal ApplyAtrStopFloor(
+        decimal entry,
+        decimal stopLoss,
+        decimal atr14,
+        decimal atrStopMultiplier)
+    {
+        if (entry <= 0m || atr14 <= 0m || atrStopMultiplier <= 0m)
+        {
+            return stopLoss;
+        }
+
+        var minimumStop = entry - (atrStopMultiplier * atr14);
+        if (minimumStop <= 0m)
+        {
+            return stopLoss;
+        }
+
+        return stopLoss <= minimumStop
+            ? stopLoss
+            : decimal.Round(minimumStop, 4, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
     /// Board-lot rounds a trade plan and guarantees the invariant
     /// <c>target &gt; entry &gt; stop</c> by nudging whole ticks when needed.
     /// </summary>

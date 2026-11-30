@@ -16,7 +16,7 @@ export const LEGAL_CONSENT_KEY = 'psedesk.legalAcceptedVersion';
  * Bump this string whenever `LEGAL_SECTIONS`, `DISCLAIMER.md` or `PRIVACY.md` change in a way a
  * reader should re-read; every browser then sees the gate once more.
  */
-export const CURRENT_LEGAL_VERSION = '2026-11-v2';
+export const CURRENT_LEGAL_VERSION = '2026-12-v1';
 
 export interface LegalSection {
   /** Card heading. */
@@ -71,6 +71,14 @@ export const LEGAL_SECTIONS: LegalSection[] = [
       'The desk has no user accounts, no analytics and no tracker cookies. The signal database and the paper ' +
       'portfolio live in local SQLite files on this machine, and your browser keeps only this acceptance flag ' +
       'and your view mode.',
+  },
+  {
+    title: 'You carry the risk',
+    body:
+      'No number here is warranted correct: a feed can be delayed, partial or unreported, a filing can be ' +
+      'missed, and the desk can fail to run at all. By using it you accept the whole risk of every decision ' +
+      'you make with it — including losing a position outright — and you agree to hold the authors harmless ' +
+      'for any loss, trading losses included.',
   },
 ];
 

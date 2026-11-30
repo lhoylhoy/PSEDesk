@@ -222,6 +222,49 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
 
         {status === 'ready' && scorecard ? (
           <>
+            {scorecard.actionableRecord ? (
+              <div className="mt-4 rounded-xl border border-line/70 bg-ink-850/60 px-4 py-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="type-eyebrow text-fg-subtle">
+                    {simple ? 'If you only took the desk’s own buys' : 'Endorsed picks only · TRADE + SMALL_SIZE'}
+                  </h3>
+                  <span className="tabular text-2xs text-fg-subtle">
+                    {formatInteger(scorecard.actionableRecord.resolvedCount)} /{' '}
+                    {formatInteger(scorecard.actionableRecord.picks)} graded
+                  </span>
+                </div>
+                <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
+                  <span className="tabular text-fg-muted">
+                    {formatProbability(scorecard.actionableRecord.winRate)} win
+                  </span>
+                  <span
+                    className={cn(
+                      'tabular font-semibold',
+                      scorecard.actionableRecord.averageRealizedNetR > 0 ? 'text-mint-400' : 'text-rose-400',
+                    )}
+                  >
+                    {formatR(scorecard.actionableRecord.averageRealizedNetR)} avg
+                  </span>
+                  <span className="tabular text-fg-muted">
+                    {formatR(scorecard.actionableRecord.totalRealizedNetR)} total
+                  </span>
+                  <span className="tabular text-fg-subtle">
+                    PF {scorecard.actionableRecord.profitFactor.toFixed(2)}
+                  </span>
+                  {scorecard.actionableRecord.brierScore > 0 ? (
+                    <span className="tabular text-fg-subtle">
+                      Brier {scorecard.actionableRecord.brierScore.toFixed(3)}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-1.5 type-caption text-fg-faint">
+                  {simple
+                    ? 'These are the picks the desk told you to take. The big numbers below count every pick, including the ones it told you to skip.'
+                    : 'Computed over EdgeVerdict ≠ WATCH_ONLY only. The headline KPIs below include WATCH_ONLY rows, which are negative-expectancy by construction and therefore cannot measure the desk’s actionable record.'}
+                </p>
+              </div>
+            ) : null}
+
             <dl className="mt-4 grid grid-cols-2 gap-2 xs:grid-cols-3 lg:grid-cols-5">
               <KpiTile
                 label={labels.graded}
@@ -400,6 +443,9 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                             {row.resolvedCount > 0 ? formatR(row.averageRealizedNetR) : '—'} avg
                           </span>
                           <span className="tabular text-fg-subtle">{formatR(row.totalRealizedNetR)} total</span>
+                          {row.brierScore > 0 ? (
+                            <span className="tabular text-fg-subtle">{row.brierScore.toFixed(3)} Brier</span>
+                          ) : null}
                         </span>
                       </li>
                     ))}

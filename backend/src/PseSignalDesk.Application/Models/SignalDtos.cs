@@ -349,7 +349,26 @@ public sealed record VerdictBreakdownDto(
     int ResolvedCount,
     decimal WinRate,
     decimal AverageRealizedNetR,
-    decimal TotalRealizedNetR);
+    decimal TotalRealizedNetR,
+    // Appended with a default so responses shaped before the per-verdict calibration existed still map.
+    decimal BrierScore = 0m);
+
+/// <summary>
+/// The realized record of the picks the desk actually endorsed (<c>TRADE</c> or <c>SMALL_SIZE</c>).
+/// Every other headline on the scorecard is computed over <b>every</b> pick — including the
+/// <c>WATCH_ONLY</c> rows the desk told the reader to skip, which are negative-expectancy by
+/// construction — so this is the only block that answers "does acting on the desk make money".
+/// Null until at least one endorsed pick resolves; an empty book is never reported as a 0% win rate.
+/// </summary>
+public sealed record ActionableRecordDto(
+    int Picks,
+    int ResolvedCount,
+    decimal WinRate,
+    decimal AverageRealizedNetR,
+    decimal TotalRealizedNetR,
+    decimal ProfitFactor,
+    int ForecastedCount,
+    decimal BrierScore);
 
 /// <summary>
 /// One graded pick from the forward-outcome ledger.
@@ -405,5 +424,7 @@ public sealed record SignalScorecardDto(
     IReadOnlyList<VerdictBreakdownDto> Verdicts,
     IReadOnlyList<ResolvedSignalDto> RecentResolved,
     // Appended with a default so responses shaped before the ranking read existed still map.
-    RankingQualityDto? RankingQuality = null);
+    RankingQualityDto? RankingQuality = null,
+    // The endorsed-picks-only record, split out of the all-picks headline above.
+    ActionableRecordDto? ActionableRecord = null);
 

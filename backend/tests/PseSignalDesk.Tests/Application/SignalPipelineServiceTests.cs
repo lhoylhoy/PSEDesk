@@ -745,6 +745,40 @@ public sealed class SignalPipelineServiceTests
         Assert.Null(runs.Single(run => !run.Reused).ModelProvenance!.PromptBatchId);
     }
 
+    [Fact]
+    public async Task RunAsync_widens_a_stop_that_sits_inside_the_horizons_atr_distance()
+    {
+        // AAA closes at 104.00 with ATR14 0.50, so the WEEK book's 1.5-ATR floor is 0.75 of risk.
+        // A one-tick stop under the entry is a tenth of that: the kind of plan a single noisy session
+        // takes out, and the kind the probability engine never priced.
+        var repository = NewRepositoryWithOneCandidate();
+        var pick = BuildPick("AAA", entry: 104m, stop: 103.95m, target: 118m);
+        var engine = new FakeSignalEngine(new OllamaSignalOutput { Top10 = { pick } });
+
+        var dto = await CreatePipeline(repository, engine).RunAsync(DayTwo, SignalHorizon.WEEK);
+
+        var item = Assert.Single(dto.Items);
+
+        // 104.00 - 1.5 x 0.50 = 103.25, which the 0.10 tick grid of the 100.00-199.90 bracket rounds
+        // to 103.30 — still under the entry, and now outside one ATR of noise.
+        Assert.Equal(103.30m, item.StopLoss);
+        Assert.Equal(118m, item.TargetPrice);
+        Assert.True(item.EntryPrice > item.StopLoss);
+    }
+
+    [Fact]
+    public async Task RunAsync_keeps_a_structure_stop_that_is_further_away_than_the_atr_floor()
+    {
+        var repository = NewRepositoryWithOneCandidate();
+        var pick = BuildPick("AAA", entry: 104m, stop: 98m, target: 118m);
+        var engine = new FakeSignalEngine(new OllamaSignalOutput { Top10 = { pick } });
+
+        var dto = await CreatePipeline(repository, engine).RunAsync(DayTwo, SignalHorizon.WEEK);
+
+        // The floor is a minimum, not a target: 98.00 is already 12 ATRs away and is left alone.
+        Assert.Equal(98m, Assert.Single(dto.Items).StopLoss);
+    }
+
     private static FakeSignalRepository NewRepositoryWithOneCandidate()
     {
         var repository = new FakeSignalRepository();

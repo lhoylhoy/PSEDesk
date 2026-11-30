@@ -395,6 +395,38 @@ public sealed class PseBoardLotServiceTests
     }
 
     [Fact]
+    public void ApplyAtrStopFloor_widens_a_stop_that_sits_inside_the_horizons_atr_distance()
+    {
+        // The AEV shape from the 2026-11-27 MONTH book: entry 35.50, ATR14 1.1893, and a stop 0.60
+        // below the entry — half an ATR of risk when the MONTH book's barrier is 2.0 ATR away.
+        var floored = PseBoardLotService.ApplyAtrStopFloor(35.50m, 34.90m, 1.1893m, 2.5m);
+        Assert.Equal(32.5268m, floored);
+        Assert.True(floored < 34.90m, "the floor must widen the stop, never leave it inside the ATR.");
+    }
+
+    [Fact]
+    public void ApplyAtrStopFloor_leaves_a_structure_stop_that_already_clears_the_distance()
+    {
+        // A stop below structure, further away than the ATR floor, is the model's own judgment and
+        // is returned untouched — the floor is a minimum, never a target.
+        Assert.Equal(30.00m, PseBoardLotService.ApplyAtrStopFloor(35.50m, 30.00m, 1.1893m, 2.5m));
+
+        // Exactly on the floor is also left alone, so a plan is never widened twice.
+        Assert.Equal(32.5268m, PseBoardLotService.ApplyAtrStopFloor(35.50m, 32.5268m, 1.1893m, 2.5m));
+    }
+
+    [Fact]
+    public void ApplyAtrStopFloor_is_inert_without_a_usable_atr_or_entry()
+    {
+        Assert.Equal(34.90m, PseBoardLotService.ApplyAtrStopFloor(35.50m, 34.90m, atr14: 0m, atrStopMultiplier: 2.5m));
+        Assert.Equal(34.90m, PseBoardLotService.ApplyAtrStopFloor(entry: 0m, 34.90m, 1.1893m, 2.5m));
+        Assert.Equal(34.90m, PseBoardLotService.ApplyAtrStopFloor(35.50m, 34.90m, 1.1893m, atrStopMultiplier: 0m));
+
+        // A floor that would land at or under zero is not a price, so the supplied stop stands.
+        Assert.Equal(4.50m, PseBoardLotService.ApplyAtrStopFloor(5.00m, 4.50m, atr14: 10m, atrStopMultiplier: 2.5m));
+    }
+
+    [Fact]
     public void ComputeNetRiskPhp_and_ComputeNetRewardPhp_are_the_settled_peso_figures()
     {
         var risk = PseBoardLotService.ComputeNetRiskPhp(1_000, entryPrice: 4.00m, stopLoss: 2.50m);

@@ -1712,6 +1712,38 @@ public sealed class SignalPipelineService
                     pick.TargetPrice)
                 : PseBoardLotService.NormalizeTradePlan(pick.EntryPrice, pick.StopLoss, pick.TargetPrice);
 
+            // A stop closer to its entry than the horizon's ATR distance is taken out by the
+            // instrument's own noise instead of by the thesis failing, and the barrier statistics the
+            // desk prices its odds from are measured at exactly that ATR distance — so a tighter plan
+            // would be graded against a trade it does not own. The floor only ever widens; a
+            // structure-based stop further away is left exactly where the model put it.
+            var flooredStop = PseBoardLotService.ApplyAtrStopFloor(
+                plan.Entry,
+                plan.StopLoss,
+                candidate.Atr14,
+                profile.AtrStopMultiplier);
+
+            if (flooredStop < plan.StopLoss)
+            {
+                _logger.LogInformation(
+                    "{Ticker}: stop widened from {Original} to {Floored} so {Horizon} risk is at least " +
+                    "{Multiple}x ATR14 of {Atr}.",
+                    ticker,
+                    plan.StopLoss,
+                    flooredStop,
+                    horizon,
+                    profile.AtrStopMultiplier,
+                    candidate.Atr14);
+
+                plan = profile.Horizon == SignalHorizon.DAY
+                    ? PseBoardLotService.NormalizeTradePlanWithinStaticLimits(
+                        candidate.ClosePrice,
+                        plan.Entry,
+                        flooredStop,
+                        plan.Target)
+                    : PseBoardLotService.NormalizeTradePlan(plan.Entry, flooredStop, plan.Target);
+            }
+
             foreach (var violation in PseBoardLotService.ValidateAgainstStaticThresholds(
                          candidate.ClosePrice,
                          plan.Entry,
