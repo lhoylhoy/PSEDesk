@@ -560,6 +560,239 @@ public sealed class SignalPipelineServiceTests
         Assert.NotEqual("TRADE", dto.Items[2].EdgeVerdict);
     }
 
+    [Fact]
+    public async Task RunAsync_returns_the_stored_book_without_spending_a_second_model_call()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Snapshots[DayTwo] = BuildSnapshot(DayTwo);
+        repository.Metrics[DayTwo] = new List<StockDailyMetric>
+        {
+            BuildMetric(DayTwo, "AAA", close: 104m, score: 90),
+            BuildMetric(DayTwo, "BBB", close: 46m, score: 70)
+        };
+        repository.AddRun(BuildStoredRun(DayTwo, SignalHorizon.WEEK, id: 7));
+
+        var engine = new FakeSignalEngine(new OllamaSignalOutput
+        {
+            Top10 = { BuildPick("AAA", entry: 100m, stop: 95m, target: 115m) }
+        });
+
+        var dto = await CreatePipeline(repository, engine).RunAsync(DayTwo, SignalHorizon.WEEK);
+
+        // The book is finished work: pressing Run again must not buy the same ranking twice.
+        Assert.Equal(7, dto.Id);
+        Assert.True(dto.Reused);
+        Assert.Equal(new[] { "AAA" }, dto.Items.Select(item => item.Ticker).ToArray());
+        Assert.Equal(0, engine.Calls);
+        Assert.Equal(0, repository.SaveRunCalls);
+    }
+
+    [Fact]
+    public async Task RunAsync_force_regenerates_a_stored_book()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Snapshots[DayTwo] = BuildSnapshot(DayTwo);
+        repository.Metrics[DayTwo] = new List<StockDailyMetric>
+        {
+            BuildMetric(DayTwo, "AAA", close: 104m, score: 90),
+            BuildMetric(DayTwo, "BBB", close: 46m, score: 70)
+        };
+        repository.AddRun(BuildStoredRun(DayTwo, SignalHorizon.WEEK, id: 7));
+
+        var engine = new FakeSignalEngine(new OllamaSignalOutput
+        {
+            Top10 = { BuildPick("AAA", entry: 100m, stop: 95m, target: 115m) }
+        });
+
+        var dto = await CreatePipeline(repository, engine).RunAsync(DayTwo, SignalHorizon.WEEK, force: true);
+
+        Assert.False(dto.Reused);
+        Assert.Equal(1, engine.Calls);
+        Assert.Equal(1, repository.SaveRunCalls);
+        Assert.NotNull(engine.LastRequest);
+    }
+
+    [Fact]
+    public async Task RunAllAsync_prices_every_horizon_once_and_reuses_them_on_a_second_press()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Snapshots[DayTwo] = BuildSnapshot(DayTwo);
+        repository.Metrics[DayTwo] = new List<StockDailyMetric>
+        {
+            BuildMetric(DayTwo, "AAA", close: 104m, score: 90),
+            BuildMetric(DayTwo, "BBB", close: 46m, score: 70)
+        };
+
+        var engine = new FakeSignalEngine(new OllamaSignalOutput
+        {
+            Top10 = { BuildPick("AAA", entry: 100m, stop: 95m, target: 115m) }
+        });
+
+        var pipeline = CreatePipeline(repository, engine);
+
+        var first = await pipeline.RunAllAsync(DayTwo);
+
+        Assert.Equal(
+            new[] { "DAY", "WEEK", "MONTH", "YEAR" },
+            first.Select(run => run.Horizon).ToArray());
+        Assert.All(first, run => Assert.False(run.Reused));
+        Assert.Equal(4, engine.Calls);
+        Assert.Equal(4, repository.SaveRunCalls);
+
+        // A second press — the double-click, the retry after a partial failure — costs nothing.
+        var second = await pipeline.RunAllAsync(DayTwo);
+
+        Assert.All(second, run => Assert.True(run.Reused));
+        Assert.Equal(4, engine.Calls);
+        Assert.Equal(4, repository.SaveRunCalls);
+    }
+
+    [Fact]
+    public async Task RunAllAsync_force_prices_the_session_again()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Snapshots[DayTwo] = BuildSnapshot(DayTwo);
+        repository.Metrics[DayTwo] = new List<StockDailyMetric>
+        {
+            BuildMetric(DayTwo, "AAA", close: 104m, score: 90)
+        };
+
+        var engine = new FakeSignalEngine(new OllamaSignalOutput
+        {
+            Top10 = { BuildPick("AAA", entry: 100m, stop: 95m, target: 115m) }
+        });
+
+        var pipeline = CreatePipeline(repository, engine);
+        await pipeline.RunAllAsync(DayTwo);
+
+        await pipeline.RunAllAsync(DayTwo, force: true);
+
+        Assert.Equal(8, engine.Calls);
+        Assert.Equal(8, repository.SaveRunCalls);
+    }
+
+    [Fact]
+    public async Task RunAllAsync_prices_the_whole_session_with_one_batched_call()
+    {
+        var repository = NewRepositoryWithOneCandidate();
+
+        var engine = new FakeSessionEngine();
+        var runs = await CreatePipeline(repository, engine).RunAllAsync(DayTwo);
+
+        // Four books, one model call: the tape and the dials were bought once.
+        Assert.Equal(4, runs.Count);
+        Assert.Equal(1, engine.SessionCalls);
+        Assert.Equal(0, engine.Calls);
+        Assert.Equal(4, repository.SaveRunCalls);
+
+        // Each book still travelled with its own horizon and candidate table.
+        Assert.Equal(
+            new[] { "DAY", "WEEK", "MONTH", "YEAR" },
+            engine.LastSession!.Books.Select(book => book.Horizon.ToString()).ToArray());
+        Assert.All(engine.LastSession.Books, book => Assert.Single(book.Candidates));
+
+        // ...and every run records the one call that produced it, so four identical token counts are
+        // read as one bill.
+        Assert.All(runs, run => Assert.Equal("batch-1", run.ModelProvenance!.PromptBatchId));
+        Assert.All(runs, run => Assert.Equal(4, run.ModelProvenance!.PromptBatchSize));
+    }
+
+    [Fact]
+    public async Task RunAllAsync_falls_back_to_one_call_per_book_when_the_session_call_fails()
+    {
+        var repository = NewRepositoryWithOneCandidate();
+        var engine = new FakeSessionEngine(failSession: true);
+
+        var runs = await CreatePipeline(repository, engine).RunAllAsync(DayTwo);
+
+        // Batching can only save tokens: a failed session is priced book by book instead.
+        Assert.Equal(4, runs.Count);
+        Assert.Equal(1, engine.SessionCalls);
+        Assert.Equal(4, engine.Calls);
+        Assert.Equal(4, repository.SaveRunCalls);
+    }
+
+    [Fact]
+    public async Task RunAllAsync_re_asks_only_the_book_the_session_left_out()
+    {
+        var repository = NewRepositoryWithOneCandidate();
+        var engine = new FakeSessionEngine(missing: new[] { SignalHorizon.WEEK });
+
+        var runs = await CreatePipeline(repository, engine).RunAllAsync(DayTwo);
+
+        Assert.Equal(4, runs.Count);
+        Assert.Equal(1, engine.SessionCalls);
+        Assert.Equal(1, engine.Calls);
+        Assert.Equal(4, repository.SaveRunCalls);
+    }
+
+    [Fact]
+    public async Task RunAllAsync_prices_a_lone_missing_book_without_a_session_call()
+    {
+        var repository = NewRepositoryWithOneCandidate();
+        repository.AddRun(BuildStoredRun(DayTwo, SignalHorizon.DAY, id: 11));
+        repository.AddRun(BuildStoredRun(DayTwo, SignalHorizon.WEEK, id: 12));
+        repository.AddRun(BuildStoredRun(DayTwo, SignalHorizon.MONTH, id: 13));
+
+        var engine = new FakeSessionEngine();
+        var runs = await CreatePipeline(repository, engine).RunAllAsync(DayTwo);
+
+        // Three books are finished work; only the missing one is paid for, and one book is not a batch.
+        Assert.Equal(4, runs.Count);
+        Assert.Equal(3, runs.Count(run => run.Reused));
+        Assert.Equal(0, engine.SessionCalls);
+        Assert.Equal(1, engine.Calls);
+        Assert.Null(runs.Single(run => !run.Reused).ModelProvenance!.PromptBatchId);
+    }
+
+    private static FakeSignalRepository NewRepositoryWithOneCandidate()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Snapshots[DayTwo] = BuildSnapshot(DayTwo);
+        repository.Metrics[DayTwo] = new List<StockDailyMetric>
+        {
+            BuildMetric(DayTwo, "AAA", close: 104m, score: 90)
+        };
+
+        return repository;
+    }
+
+    [Fact]
+    public async Task RunAsync_reuses_the_resolved_session_when_the_feed_re_dates_the_request()
+    {
+        // Saturday's request is served by Friday's close. The tape is re-read once, but the book
+        // that already exists for that resolved session must not be paid for a second time.
+        var repository = new FakeSignalRepository();
+        repository.AddRun(BuildStoredRun(DayTwo, SignalHorizon.WEEK, id: 9));
+
+        var provider = new FakeMarketDataProvider(BuildBatch(DayTwo, "AAA", "BBB"));
+        var engine = new FakeSignalEngine(new OllamaSignalOutput());
+
+        var dto = await CreatePipeline(repository, engine, provider)
+            .RunAsync(DayTwo.AddDays(3), SignalHorizon.WEEK);
+
+        Assert.True(provider.WasCalled);
+        Assert.Equal(1, repository.SaveMarketDataCalls);
+        Assert.Equal(9, dto.Id);
+        Assert.True(dto.Reused);
+        Assert.Equal(0, engine.Calls);
+        Assert.Equal(0, repository.SaveRunCalls);
+    }
+
+    private static SignalRun BuildStoredRun(DateOnly runDate, SignalHorizon horizon, int id) =>
+        new()
+        {
+            Id = id,
+            RunDate = runDate,
+            Horizon = horizon,
+            CreatedAtUtc = runDate.ToDateTime(new TimeOnly(15, 35), DateTimeKind.Utc),
+            RawModelResponseJson = "{}",
+            Items = new List<SignalItem>
+            {
+                BuildPriorItem("AAA", 1, entry: 100m, stop: 95m, target: 115m)
+            }
+        };
+
     private static SignalRun BuildPreviousRun() =>
         new()
         {
@@ -953,12 +1186,16 @@ public sealed class SignalPipelineServiceTests
 
         public string EngineName => "FakeEngine";
 
+        /// <summary>How many times the pipeline asked the model for an answer.</summary>
+        public int Calls { get; private set; }
+
         public OllamaSignalRequest? LastRequest { get; private set; }
 
         public Task<OllamaSignalResult> GenerateSignalAsync(
             OllamaSignalRequest request,
             CancellationToken cancellationToken = default)
         {
+            Calls++;
             LastRequest = request;
 
             var metadata = new OllamaGenerationMetadata(
@@ -977,6 +1214,87 @@ public sealed class SignalPipelineServiceTests
 
             return Task.FromResult(new OllamaSignalResult(_output, metadata));
         }
+    }
+    /// <summary>
+    /// An engine that knows both contracts. It records how the pipeline asked — one session call or
+    /// one call per book — and can simulate the two failure modes that must not cost a book: a session
+    /// call that throws, and a session answer that forgot a book.
+    /// </summary>
+    private sealed class FakeSessionEngine : IOllamaSignalEngine, IOllamaSignalSessionEngine
+    {
+        private readonly bool _failSession;
+        private readonly IReadOnlyList<SignalHorizon>? _missing;
+
+        public FakeSessionEngine(
+            bool failSession = false,
+            IReadOnlyList<SignalHorizon>? missing = null)
+        {
+            _failSession = failSession;
+            _missing = missing;
+        }
+
+        public string EngineName => "FakeSessionEngine";
+
+        /// <summary>Single-book calls.</summary>
+        public int Calls { get; private set; }
+
+        /// <summary>Whole-session calls.</summary>
+        public int SessionCalls { get; private set; }
+
+        public OllamaSessionRequest? LastSession { get; private set; }
+
+        public Task<OllamaSignalResult> GenerateSignalAsync(
+            OllamaSignalRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            Calls++;
+
+            return Task.FromResult(new OllamaSignalResult(BuildOutput(), BuildMetadata()));
+        }
+
+        public Task<OllamaSessionResult> GenerateSessionAsync(
+            OllamaSessionRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            SessionCalls++;
+            LastSession = request;
+
+            if (_failSession)
+            {
+                throw new SignalGenerationException("The session call failed.");
+            }
+
+            var books = request.Horizons
+                .Where(horizon => _missing is null || !_missing.Contains(horizon))
+                .ToDictionary(horizon => horizon, _ => BuildOutput());
+
+            var metadata = BuildMetadata() with
+            {
+                PromptBatchId = "batch-1",
+                PromptBatchSize = request.Horizons.Count
+            };
+
+            return Task.FromResult(new OllamaSessionResult(books, metadata));
+        }
+
+        private static OllamaSignalOutput BuildOutput() => new()
+        {
+            Top10 = { BuildPick("AAA", entry: 100m, stop: 95m, target: 115m) }
+        };
+
+        private static OllamaGenerationMetadata BuildMetadata() => new(
+            "FakeSessionEngine",
+            "fake-model",
+            "fake-prompt-hash",
+            Temperature: 0.1m,
+            Seed: 42,
+            PromptCharacters: 30_000,
+            PromptTokens: 9_000,
+            CompletionTokens: 4_000,
+            RetryCount: 0,
+            LatencyMs: 9_000,
+            SchemaConstrained: true,
+            FastExtractionApplied: false);
     }
 
     /// <summary>A healthy book: the standard PHP 1,000,000 desk account, no open trades.</summary>
@@ -1056,5 +1374,3 @@ public sealed class SignalPipelineServiceTests
             throw new InvalidOperationException("portfolio storage is unavailable");
     }
 }
-
-

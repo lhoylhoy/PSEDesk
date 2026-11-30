@@ -65,6 +65,15 @@ public sealed class ComplianceOptions
     public int ExpensiveRequestsPerHour { get; set; } = 30;
 
     /// <summary>
+    /// Hourly ceiling on <c>POST /api/signals/run-all</c>, the whole-session run. One accepted call
+    /// can price four horizons, so the request budget is a quarter of
+    /// <see cref="ExpensiveRequestsPerHour"/> by default: six calls is 24 rankings an hour at
+    /// worst, which keeps the model bill bounded even if a caller forces regeneration each time.
+    /// Clamped to 1..1000.
+    /// </summary>
+    public int SessionRequestsPerHour { get; set; } = 6;
+
+    /// <summary>
     /// Hourly ceiling on <c>GET /api/research/{symbol}</c>. Each lookup fans out to Yahoo Finance
     /// and PSE Edge for one ticker and runs the quant engine, so walking the catalog in a loop
     /// would hammer both feeds even though the hourly run/backtest/train budget stays untouched.

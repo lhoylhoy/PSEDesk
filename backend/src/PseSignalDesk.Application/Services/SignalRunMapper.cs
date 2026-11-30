@@ -22,7 +22,8 @@ public static class SignalRunMapper
         IReadOnlyDictionary<string, StockFundamentalsDto>? fundamentalsByTicker = null,
         IReadOnlyDictionary<string, InsiderActivitySummaryDto>? insidersByTicker = null,
         IReadOnlyDictionary<string, ForeignFlowStreakDto>? foreignStreaksByTicker = null,
-        IReadOnlyDictionary<string, TickerResearchNoteSummaryDto>? researchNotesByTicker = null)
+        IReadOnlyDictionary<string, TickerResearchNoteSummaryDto>? researchNotesByTicker = null,
+        bool reused = false)
     {
         var items = run.Items
             .OrderBy(i => i.Rank)
@@ -175,8 +176,11 @@ public static class SignalRunMapper
                     run.CompletionTokens,
                     run.PromptCharacters,
                     run.SchemaConstrained,
-                    run.FastExtractionApplied),
-            DataQualityWarnings: dataQualityWarnings is { Count: > 0 } ? dataQualityWarnings : null);
+                    run.FastExtractionApplied,
+                    run.PromptBatchId,
+                    run.PromptBatchSize),
+            DataQualityWarnings: dataQualityWarnings is { Count: > 0 } ? dataQualityWarnings : null,
+            Reused: reused);
     }
 
     public static IReadOnlyList<string> ReadCitations(string? json)

@@ -1,4 +1,5 @@
 using PseSignalDesk.Application.Services;
+using PseSignalDesk.Domain.Enums;
 
 namespace PseSignalDesk.Tests.Application;
 
@@ -192,5 +193,100 @@ public sealed class SignalJsonParserTests
 
         Assert.False(result.IsSuccess);
         Assert.Contains(result.Errors, error => error.Contains("empty", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private const string SessionBook = """
+        {
+          "top_10": [
+            {
+              "ticker": "ICT",
+              "conviction_score": 88,
+              "entry_price": 506.5,
+              "stop_loss": 473.2,
+              "target_price": 575.0,
+              "thesis": "Breakout above the resistance shelf on 2.4x volume."
+            }
+          ],
+          "dropped_from_yesterday": []
+        }
+        """;
+
+    private static readonly SignalHorizon[] AllHorizons =
+    {
+        SignalHorizon.DAY,
+        SignalHorizon.WEEK,
+        SignalHorizon.MONTH,
+        SignalHorizon.YEAR
+    };
+
+    [Fact]
+    public void ParseSession_returns_every_validated_book_keyed_by_horizon()
+    {
+        var payload = "{" + string.Join(",", AllHorizons.Select(horizon => $"\"{horizon}\":{SessionBook}")) + "}";
+
+        var result = _parser.ParseSession(payload, AllHorizons);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(4, result.Books.Count);
+        Assert.Empty(result.Errors);
+        Assert.Empty(result.MissingHorizons(AllHorizons));
+        Assert.Equal("ICT", result.Books[SignalHorizon.YEAR].Top10.Single().Ticker);
+    }
+
+    [Fact]
+    public void ParseSession_matches_book_keys_case_insensitively()
+    {
+        var payload = $$"""{"day": {{SessionBook}}, "Week": {{SessionBook}}}""";
+
+        var result = _parser.ParseSession(payload, new[] { SignalHorizon.DAY, SignalHorizon.WEEK });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, result.Books.Count);
+    }
+
+    [Fact]
+    public void ParseSession_keeps_the_books_that_parsed_and_names_the_one_that_did_not()
+    {
+        var invalidBook = """
+            {
+              "top_10": [
+                {
+                  "ticker": "ICT",
+                  "conviction_score": 88,
+                  "entry_price": 500.0,
+                  "stop_loss": 520.0,
+                  "target_price": 575.0,
+                  "thesis": "Stop above entry is not a plan."
+                }
+              ],
+              "dropped_from_yesterday": []
+            }
+            """;
+
+        var payload = $$"""{"DAY": {{SessionBook}}, "WEEK": {{invalidBook}}}""";
+
+        var result = _parser.ParseSession(payload, new[] { SignalHorizon.DAY, SignalHorizon.WEEK });
+
+        // A book that fails validation is dropped, not the whole answer: the desk re-asks that book
+        // alone instead of paying for the good one twice.
+        Assert.False(result.IsSuccess);
+        Assert.Equal(SignalHorizon.DAY, Assert.Single(result.Books).Key);
+        Assert.Contains(result.Errors, error =>
+            error.StartsWith("WEEK:", StringComparison.Ordinal) &&
+            error.Contains("stop_loss", StringComparison.Ordinal));
+        Assert.Equal(new[] { SignalHorizon.WEEK }, result.MissingHorizons(new[] { SignalHorizon.DAY, SignalHorizon.WEEK }));
+    }
+
+    [Fact]
+    public void ParseSession_reports_every_book_the_answer_left_out()
+    {
+        var payload = $$"""{"DAY": {{SessionBook}}}""";
+
+        var result = _parser.ParseSession(payload, AllHorizons);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(SignalHorizon.DAY, Assert.Single(result.Books).Key);
+        Assert.Equal(3, result.Errors.Count);
+        Assert.All(result.Errors, error => Assert.Contains("missing", error, StringComparison.Ordinal));
     }
 }

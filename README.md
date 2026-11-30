@@ -123,6 +123,17 @@ recorded in the run's `modelRetryCount`. Set `OllamaCloud:ReasoningEffort=off` (
 
 Without a key every `run-now` answers `400` with a configuration problem; the desk never fabricates a ranking.
 
+`run-all` prices the four books in **one** model call. The session prompt prints the tape, the regime,
+the breadth, the macro dials and the retrieved rules once, then one `### BOOK: <HORIZON>` section per
+horizon carrying that book's candidates, playbooks, yesterday's list and own book state. The engine
+sends it with `OllamaCloud:SessionNumCtx` (default `32768`), `OllamaCloud:SessionNumPredict`
+(default `8192`) and `OllamaCloud:SessionRequestTimeoutSeconds` (default `300`) — the single-book
+`NumCtx`/`NumPredict`/`RequestTimeoutSeconds` are unchanged, and each call enforces its own budget.
+Every run of that call records the same `promptBatchId` and its `promptBatchSize`, so four identical
+token counts read as one bill rather than four. A book the model leaves out (or that fails server-side
+validation) is re-asked on its own afterwards, and a session call that fails outright falls back to one
+call per book: batching can only ever save tokens, never a book.
+
 Legal and deployment posture (see `LICENSE`, `DISCLAIMER.md`, `PRIVACY.md`, `THIRD_PARTY_NOTICES.md`):
 
 ```bash
@@ -131,6 +142,7 @@ export PSEDESK_OPERATOR_API_KEY="..."               # required for mutating call
 export Compliance__RequireOperatorKeyOnReads=false  # licensed mode keys reads by default; false opts out
 export Compliance__AllowedHosts="desk.example.ph"   # licensed mode only; overrides the loopback allowlist
 export Compliance__ExpensiveRequestsPerHour=30      # hourly ceiling on run-now / backtest / train
+export Compliance__SessionRequestsPerHour=6         # hourly ceiling on run-all (one call prices four horizons)
 export Compliance__ResearchRequestsPerHour=120      # hourly ceiling on single-ticker research lookups
 export Compliance__KnowledgeRequestsPerHour=10      # hourly ceiling on knowledge uploads / reindex (embeddings)
 ```
@@ -163,10 +175,13 @@ without a leftover value ever widening the personal desk. The outbound `User-Age
 impersonating a browser.
 
 Three guards keep the "polite, personal, bounded" claim true rather than aspirational. Only **one**
-expensive job runs at a time — a second concurrent `run-now`, `train` or `train-all` is answered
-`409` immediately instead of queueing behind minutes of work and re-fetching the same session — and
-those four endpoints share an hourly ceiling (`Compliance:ExpensiveRequestsPerHour`, default `30`,
-clamped 1–1000) that answers `429` with `Retry-After` and a ProblemDetails body. A single-ticker
+expensive job runs at a time — a second concurrent `run-now`, `run-all`, `train` or `train-all` is
+answered `409` immediately instead of queueing behind minutes of work and re-fetching the same
+session — and those endpoints share an hourly ceiling (`Compliance:ExpensiveRequestsPerHour`, default
+`30`, clamped 1–1000) that answers `429` with `Retry-After` and a ProblemDetails body.
+`run-all` prices four horizons in one request, so it has its own, tighter ceiling
+(`Compliance:SessionRequestsPerHour`, default `6`, clamped 1–1000): the expensive budget counts
+requests, not model calls, and six whole-session runs is at most 24 rankings an hour. A single-ticker
 research lookup has its own ceiling (`Compliance:ResearchRequestsPerHour`, default `120`, clamped
 1–10000) because walking the catalog would otherwise hammer Yahoo Finance and PSE Edge without ever
 touching the run budget, and the knowledge-base writes that spend embedding credit share
@@ -238,9 +253,19 @@ The typeface is **Outfit** (variable 100–900), served from `public/fonts/` rat
 ```bash
 curl -X POST "http://localhost:5236/api/signals/run-now"
 curl -X POST "http://localhost:5236/api/signals/run-now?date=2026-11-24&horizon=DAY"
+curl -X POST "http://localhost:5236/api/signals/run-all"                      # all four horizons, one gate
 ```
 
-`run-now` without a date means **today in Asia/Manila** (the provider then re-dates the run to the newest real session in the fetched batch, so a weekend or holiday run cannot invent a session); pass `date=YYYY-MM-DD` to re-run a stored day. `horizon` defaults to `WEEK` and accepts `DAY`, `WEEK`, `MONTH`, `YEAR`. The provider resolves the real session date from the newest `PSEI.PS` bar, requires USD/PHP within 7 days of it, needs at least 10 tickers with enough bars on that same session, and then persists candles + metrics + the model's ranked list with server-computed odds, verdicts, a bear case and an open ledger entry. Re-running the next trading day is what produces `NEW`/`HELD`/`UPGRADED`/`DOWNGRADED`, the three drop categories and the first graded outcomes — the drift and the scorecard are real history, not scripted data.
+`run-now` without a date means **today in Asia/Manila** (the provider then re-dates the run to the newest real session in the fetched batch, so a weekend or holiday run cannot invent a session); pass `date=YYYY-MM-DD` to re-run a stored day. `horizon` defaults to `WEEK` and accepts `DAY`, `WEEK`, `MONTH`, `YEAR`.
+
+A session the desk has already priced is **reused**: `run-now` answers the stored book with
+`"reused": true` and spends nothing, and `run-all` reuses the horizons that exist while pricing only
+the missing ones. Pass `force=true` to regenerate deliberately. The terminal does that for a past
+session ("Re-run This Day") but not for the latest one, so a double-click can no longer buy the same
+ranking twice; the 15:35 scheduler always regenerates, because its stamp is the session's
+authoritative book.
+
+The provider resolves the real session date from the newest `PSEI.PS` bar, requires USD/PHP within 7 days of it, needs at least 10 tickers with enough bars on that same session, and then persists candles + metrics + the model's ranked list with server-computed odds, verdicts, a bear case and an open ledger entry. Re-running the next trading day is what produces `NEW`/`HELD`/`UPGRADED`/`DOWNGRADED`, the three drop categories and the first graded outcomes — the drift and the scorecard are real history, not scripted data.
 
 ```bash
 curl "http://localhost:5236/api/signals/scorecard?horizon=WEEK"
@@ -342,7 +367,8 @@ The blotter is paper-only: no broker connection, no order routing. It exists so 
 | `PATCH` | `/api/portfolio/trades/{id}/stop` | Raise the live stop (e.g. to the break-even tick) |
 | `POST` | `/api/portfolio/trades/{id}/close` | Close at a fill price and settle the ledger |
 | `POST` | `/api/portfolio/trades/{id}/trim` | Bank part of a position: whole board lots on both legs, own `CLOSED` slice |
-| `POST` | `/api/signals/run-now?date=...&horizon=WEEK` | Fetch live data, run the pipeline, grade open picks, persist the run |
+| `POST` | `/api/signals/run-now?date=...&horizon=WEEK&force=false` | Fetch live data, run the pipeline, grade open picks, persist the run; a stored session is reused (`reused: true`) unless `force=true` |
+| `POST` | `/api/signals/run-all?date=...&force=false` | Price the whole session (DAY, WEEK, MONTH, YEAR) under one busy-gate and one cache invalidation, reusing the books already stored and ranking the missing ones in a single model call |
 | `POST` | `/api/signals/eval-llm?horizon=WEEK&sessions=…&lookbackDays=…` | Offline walk-forward benchmark of the LLM ranker against the deterministic Quant Top-10 baseline (1–20 sessions, one paid model call each, so it is under the expensive-endpoint budget and the single-job gate) |
 | `POST` | `/api/signals/quotation-report` | Multipart upload of the official PSE Daily Quotation Report (PDF/CSV/TXT/TSV, ≤ 25 MB, optional `date`) to fill in net foreign flow |
 | `GET` | `/api/knowledge` | Indexed knowledge documents with horizons/categories/chunk counts |

@@ -701,6 +701,98 @@ public sealed class OllamaPromptBuilderTests
         Assert.Contains("book correlation: SM/SMPH 0.93", prompt, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void BuildSessionUserPrompt_prints_the_session_block_once_and_one_section_per_book()
+    {
+        var session = new OllamaSessionRequest(
+            TradeDate,
+            new[] { SignalHorizon.DAY, SignalHorizon.WEEK, SignalHorizon.MONTH, SignalHorizon.YEAR }
+                .Select(horizon => BuildRequest(1_280_000_000m, 2_500_000m) with { Horizon = horizon })
+                .ToList());
+
+        var prompt = OllamaPromptBuilder.BuildSessionUserPrompt(session);
+
+        // The tape, the regime and the dials are bought once, not once per book: that is the saving.
+        Assert.Equal(1, CountOccurrences(prompt, "CROSS-ASSET:"));
+        Assert.Equal(1, CountOccurrences(prompt, "REGIME NOTE:"));
+        Assert.Equal(1, CountOccurrences(prompt, "SESSION BOOKS: DAY, WEEK, MONTH, YEAR"));
+
+        // Each book still arrives with its own mission line, candidate table and task.
+        foreach (var horizon in new[] { SignalHorizon.DAY, SignalHorizon.WEEK, SignalHorizon.MONTH, SignalHorizon.YEAR })
+        {
+            Assert.Contains($"### BOOK: {horizon}", prompt, StringComparison.Ordinal);
+            Assert.Contains($"HORIZON: {horizon}", prompt, StringComparison.Ordinal);
+            Assert.Contains($"TASK: Build today's {horizon} Top 10", prompt, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(4, CountOccurrences(prompt, "CANDIDATES (1,"));
+    }
+
+    [Fact]
+    public void BuildSessionSystemPrompt_lists_every_mission_and_keys_the_contract_by_horizon()
+    {
+        var prompt = OllamaPromptBuilder.BuildSessionSystemPrompt(new[]
+        {
+            SignalHorizon.DAY,
+            SignalHorizon.WEEK,
+            SignalHorizon.MONTH,
+            SignalHorizon.YEAR
+        });
+
+        Assert.Contains("HORIZON MISSIONS", prompt, StringComparison.Ordinal);
+        Assert.Contains("- DAY: Intraday to next-session momentum.", prompt, StringComparison.Ordinal);
+        Assert.Contains("- YEAR: Multi-year compounding book.", prompt, StringComparison.Ordinal);
+
+        // One answer owns four books: the contract is keyed, and the ATR numbers live in each book's
+        // section instead of being frozen into one horizon's rule text.
+        Assert.Contains("\"DAY\": { \"top_10\"", prompt, StringComparison.Ordinal);
+        Assert.Contains("array order IS that book's ranking", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("HORIZON MISSION (WEEK)", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("1.2x ATR14", prompt, StringComparison.Ordinal);
+
+        // The rules that keep the desk honest are still there, unchanged.
+        Assert.Contains("You do not own the odds", prompt, StringComparison.Ordinal);
+        Assert.Contains("TRADE / SMALL_SIZE / WATCH_ONLY", prompt, StringComparison.Ordinal);
+        Assert.Contains("Write `bear_case` BEFORE choosing `conviction_score`", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SessionResponseSchema_keys_one_book_object_per_horizon()
+    {
+        using var document = JsonDocument.Parse(OllamaPromptBuilder.SessionResponseSchemaJson);
+        var root = document.RootElement;
+        var properties = root.GetProperty("properties");
+
+        foreach (var horizon in new[] { "DAY", "WEEK", "MONTH", "YEAR" })
+        {
+            Assert.True(properties.TryGetProperty(horizon, out var book));
+            var bookProperties = book.GetProperty("properties");
+            Assert.True(bookProperties.TryGetProperty("top_10", out var top10));
+            Assert.True(bookProperties.TryGetProperty("dropped_from_yesterday", out _));
+
+            // An empty top_10 is legal in a session: a book with nothing to buy says so honestly
+            // instead of poisoning the other books' call.
+            Assert.False(top10.TryGetProperty("minItems", out _));
+        }
+
+        Assert.Equal(4, root.GetProperty("required").GetArrayLength());
+    }
+
+    private static int CountOccurrences(string haystack, string needle)
+    {
+        var count = 0;
+        var index = 0;
+
+        while ((index = haystack.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += needle.Length;
+        }
+
+        return count;
+    }
+
+
     private static OllamaSignalRequest BuildRequest(decimal? marketFlow, decimal? candidateFlow) =>
         new(
             TradeDate,

@@ -505,12 +505,19 @@ public sealed class SignalsController : ControllerBase
     /// ten minutes would replay the download of the first press. The historical endpoints
     /// (backtest, train) deliberately ride that cache — they read a two-year window whose newest
     /// bar a few minutes of staleness does not change, and reuse is what makes them fast.
+    /// <para>
+    /// A book already stored for the (date, horizon) pair is returned without calling the model,
+    /// with <c>reused: true</c> on the DTO: a second press used to buy the same ranking twice.
+    /// Pass <c>force=true</c> to regenerate deliberately (the terminal does that for a past
+    /// session — "re-run this day" — but not for the latest one).
+    /// </para>
     /// </remarks>
     [HttpPost("run-now")]
     [EnableRateLimiting(DeskRateLimitPolicies.Expensive)]
     public async Task<ActionResult<SignalRunDto>> RunNow(
         [FromQuery] string? date = null,
         [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
+        [FromQuery] bool force = false,
         CancellationToken cancellationToken = default)
     {
         horizon = NormalizeHorizon(horizon);
@@ -550,34 +557,113 @@ public sealed class SignalsController : ControllerBase
         {
             _marketData.InvalidateCache();
 
-            var run = await _pipeline.RunAsync(runDate, horizon, cancellationToken);
-            return Ok(run);
+            var run = await _pipeline.RunAsync(runDate, horizon, force, cancellationToken);
+            return Ok(run.Reused ? await EnrichReusedRunAsync(run, cancellationToken) : run);
         }
-        catch (OllamaConfigurationException ex)
+        catch (Exception ex) when (ex is OllamaConfigurationException or MarketDataUnavailableException or SignalGenerationException)
         {
-            return Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Ollama Cloud is not configured",
-                detail: ex.Message);
-        }
-        catch (MarketDataUnavailableException ex)
-        {
-            return Problem(
-                statusCode: StatusCodes.Status503ServiceUnavailable,
-                title: "Market data unavailable",
-                detail: ex.Message);
-        }
-        catch (SignalGenerationException ex)
-        {
-            _logger.LogWarning(ex, "Signal generation failed for {Date}.", runDate);
-            return Problem(
-                statusCode: StatusCodes.Status502BadGateway,
-                title: "Signal generation failed",
-                detail: ex.Message);
+            return RunFailure(ex, runDate);
         }
         finally
         {
             _workGate.Exit();
+        }
+    }
+
+    /// <summary>
+    /// Prices the whole session in one request: the four horizons in reporting order (DAY, WEEK,
+    /// MONTH, YEAR), under one busy-gate and one cache invalidation. Books the desk already stored
+    /// are reused, so the call is safe to repeat and resumes a partially stored session; pass
+    /// <c>force=true</c> to regenerate every book.
+    /// </summary>
+    /// <remarks>
+    /// A failure answers the same 400/502/503 as <c>run-now</c> and the books completed before it
+    /// stay stored, so retrying only pays for the horizons that are still missing. It carries its
+    /// own, tighter hourly ceiling: one call can spend four rankings, and the expensive budget
+    /// counts requests, not model calls.
+    /// </remarks>
+    [HttpPost("run-all")]
+    [EnableRateLimiting(DeskRateLimitPolicies.Session)]
+    public async Task<ActionResult<IReadOnlyList<SignalRunDto>>> RunAll(
+        [FromQuery] string? date = null,
+        [FromQuery] bool force = false,
+        CancellationToken cancellationToken = default)
+    {
+        DateOnly runDate;
+
+        if (!string.IsNullOrWhiteSpace(date))
+        {
+            if (!TryParseDate(date, out runDate))
+            {
+                return BadRequest(new ProblemDetails
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = "Invalid date",
+                    Detail = "Pass date=YYYY-MM-DD, for example date=2026-11-24."
+                });
+            }
+        }
+        else
+        {
+            runDate = ManilaTimeZone.TodayPht();
+        }
+
+        if (!_workGate.TryEnter())
+        {
+            return WorkAlreadyRunning();
+        }
+
+        try
+        {
+            _marketData.InvalidateCache();
+
+            var runs = await _pipeline.RunAllAsync(runDate, force, cancellationToken);
+            var enriched = new List<SignalRunDto>(runs.Count);
+
+            // Sequentially: the repository is one scoped DbContext, not a thread-safe fan-out.
+            foreach (var run in runs)
+            {
+                enriched.Add(run.Reused ? await EnrichReusedRunAsync(run, cancellationToken) : run);
+            }
+
+            return Ok(enriched);
+        }
+        catch (Exception ex) when (ex is OllamaConfigurationException or MarketDataUnavailableException or SignalGenerationException)
+        {
+            return RunFailure(ex, runDate);
+        }
+        finally
+        {
+            _workGate.Exit();
+        }
+    }
+
+    /// <summary>
+    /// The one mapping from a generation failure to the wire: a missing key is the operator's fix
+    /// (400), a dead feed is upstream (503) and a model refusal is a gateway problem (502).
+    /// </summary>
+    private ActionResult RunFailure(Exception exception, DateOnly runDate)
+    {
+        switch (exception)
+        {
+            case OllamaConfigurationException configuration:
+                return Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    title: "Ollama Cloud is not configured",
+                    detail: configuration.Message);
+
+            case MarketDataUnavailableException market:
+                return Problem(
+                    statusCode: StatusCodes.Status503ServiceUnavailable,
+                    title: "Market data unavailable",
+                    detail: market.Message);
+
+            default:
+                _logger.LogWarning(exception, "Signal generation failed for {Date}.", runDate);
+                return Problem(
+                    statusCode: StatusCodes.Status502BadGateway,
+                    title: "Signal generation failed",
+                    detail: exception.Message);
         }
     }
 
@@ -839,41 +925,13 @@ public sealed class SignalsController : ControllerBase
         var referenceDate = run?.RunDate ?? snapshot?.TradeDate;
         if (referenceDate is DateOnly refDate)
         {
-            if (run is not null && run.Items.Count > 0)
+            if (run is not null)
             {
-                var runTickers = run.Items.Select(i => i.Ticker).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
-                try
-                {
-                    var storedFundamentals = await _repository.GetLatestFundamentalsAsync(runTickers, refDate, cancellationToken);
-                    if (storedFundamentals.Count > 0)
-                    {
-                        fundamentalsByTicker = storedFundamentals.ToDictionary(
-                            kvp => kvp.Key,
-                            kvp => FundamentalValuationCalculator.ToDto(kvp.Value),
-                            StringComparer.OrdinalIgnoreCase);
-                    }
-
-                    var storedInsiders = await _repository.GetInsiderTransactionsAsync(
-                        runTickers,
-                        refDate.AddDays(-90),
-                        refDate,
-                        cancellationToken);
-                    insidersByTicker = FundamentalValuationCalculator.SummarizeInsidersByTicker(storedInsiders, refDate);
-
-                    var trailingMetrics = await _repository.GetMetricsRangeAsync(refDate.AddDays(-35), cancellationToken);
-                    foreignStreaksByTicker = FundamentalValuationCalculator.ComputeForeignFlowStreaksByTicker(trailingMetrics, refDate);
-
-                    var storedNotes = await _repository.GetResearchNotesForTickersAsync(runTickers, refDate, cancellationToken);
-                    if (storedNotes.Count > 0)
-                    {
-                        researchNotesByTicker = FundamentalValuationCalculator.SummarizeResearchNotesByTicker(storedNotes, refDate);
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _logger.LogWarning(ex, "Institutional context enrichment skipped for {Date}.", refDate);
-                }
+                var context = await LoadStoredInstitutionalContextAsync(run, refDate, cancellationToken);
+                fundamentalsByTicker = context.Fundamentals;
+                insidersByTicker = context.Insiders;
+                foreignStreaksByTicker = context.ForeignStreaks;
+                researchNotesByTicker = context.ResearchNotes;
             }
 
             try
@@ -924,6 +982,111 @@ public sealed class SignalsController : ControllerBase
             dates,
             runDto?.Drops ?? Array.Empty<SignalDropDto>(),
             trustPulse);
+    }
+
+    /// <summary>
+    /// The stored institutional context for a run's picks — fundamentals, Form 13-1 insider flow,
+    /// foreign streaks and research notes — read from the desk's own tables. Best-effort: a read
+    /// failure logs and returns empty, so a stored list still renders.
+    /// </summary>
+    private async Task<StoredInstitutionalContext> LoadStoredInstitutionalContextAsync(
+        SignalRun run,
+        DateOnly referenceDate,
+        CancellationToken cancellationToken)
+    {
+        if (run.Items.Count == 0)
+        {
+            return StoredInstitutionalContext.Empty;
+        }
+
+        try
+        {
+            var runTickers = run.Items
+                .Select(item => item.Ticker)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var storedFundamentals = await _repository.GetLatestFundamentalsAsync(runTickers, referenceDate, cancellationToken);
+            var storedInsiders = await _repository.GetInsiderTransactionsAsync(
+                runTickers,
+                referenceDate.AddDays(-90),
+                referenceDate,
+                cancellationToken);
+            var trailingMetrics = await _repository.GetMetricsRangeAsync(referenceDate.AddDays(-35), cancellationToken);
+            var storedNotes = await _repository.GetResearchNotesForTickersAsync(runTickers, referenceDate, cancellationToken);
+
+            return new StoredInstitutionalContext(
+                storedFundamentals.Count == 0
+                    ? null
+                    : storedFundamentals.ToDictionary(
+                        kvp => kvp.Key,
+                        kvp => FundamentalValuationCalculator.ToDto(kvp.Value),
+                        StringComparer.OrdinalIgnoreCase),
+                FundamentalValuationCalculator.SummarizeInsidersByTicker(storedInsiders, referenceDate),
+                FundamentalValuationCalculator.ComputeForeignFlowStreaksByTicker(trailingMetrics, referenceDate),
+                storedNotes.Count == 0
+                    ? null
+                    : FundamentalValuationCalculator.SummarizeResearchNotesByTicker(storedNotes, referenceDate));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Institutional context enrichment skipped for {Date}.", referenceDate);
+            return StoredInstitutionalContext.Empty;
+        }
+    }
+
+    /// <summary>
+    /// A reused book is the same stored row the list endpoints read, so it must carry the same
+    /// institutional context. The pipeline cannot attach it (that path has no run tickers to read
+    /// the stored tables for), so the controller fills it in — best-effort, and the plain book is
+    /// still a valid answer if a table read fails.
+    /// </summary>
+    private async Task<SignalRunDto> EnrichReusedRunAsync(
+        SignalRunDto run,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var horizon = Enum.Parse<SignalHorizon>(run.Horizon, ignoreCase: true);
+            var stored = await _repository.GetRunAsync(run.RunDate, horizon, cancellationToken);
+
+            if (stored is null)
+            {
+                return run;
+            }
+
+            var snapshot = await _repository.GetSnapshotAsync(run.RunDate, cancellationToken);
+            var metrics = await _repository.GetMetricsAsync(run.RunDate, cancellationToken);
+            var metricsByTicker = metrics.ToDictionary(m => m.Ticker, StringComparer.OrdinalIgnoreCase);
+            var book = await _portfolio.GetBookSizingSnapshotAsync(cancellationToken, horizon);
+            var context = await LoadStoredInstitutionalContextAsync(stored, stored.RunDate, cancellationToken);
+
+            return SignalRunMapper.ToDto(
+                stored,
+                metricsByTicker,
+                book,
+                SignalPipelineService.BuildDataQualityWarnings(snapshot, metrics),
+                context.Fundamentals,
+                context.Insiders,
+                context.ForeignStreaks,
+                context.ResearchNotes,
+                reused: true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Stored-context enrichment skipped for the reused {Horizon} run.", run.Horizon);
+            return run;
+        }
+    }
+
+    /// <summary>What the list endpoints attach to each pick from the desk's stored tables.</summary>
+    private sealed record StoredInstitutionalContext(
+        IReadOnlyDictionary<string, StockFundamentalsDto>? Fundamentals,
+        IReadOnlyDictionary<string, InsiderActivitySummaryDto>? Insiders,
+        IReadOnlyDictionary<string, ForeignFlowStreakDto>? ForeignStreaks,
+        IReadOnlyDictionary<string, TickerResearchNoteSummaryDto>? ResearchNotes)
+    {
+        public static StoredInstitutionalContext Empty { get; } = new(null, null, null, null);
     }
 
     private static BadRequestObjectResult LookbackOutOfRange() =>

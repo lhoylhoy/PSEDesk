@@ -770,6 +770,15 @@ namespace PseSignalDesk.Infrastructure.Migrations
                         .HasColumnType("TEXT")
                         .HasDefaultValue(0m);
 
+                    b.Property<string>("PromptBatchId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PromptBatchSize")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
                     b.Property<int>("PromptCharacters")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")

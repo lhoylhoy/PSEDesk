@@ -36,6 +36,26 @@ public sealed class OllamaCloudOptions
     public int RequestTimeoutSeconds { get; set; } = 180;
 
     /// <summary>
+    /// Context window for a whole-session call. Four books share one prompt: the tape, the regime and
+    /// the dials are paid for once, but each book brings its own candidate table, playbooks and prior
+    /// list, so the session needs roughly twice the single-book window. A window that is too small
+    /// truncates the tail of the last book instead of failing loudly.
+    /// </summary>
+    public int SessionNumCtx { get; set; } = 32_768;
+
+    /// <summary>
+    /// Completion budget for a whole-session call. Four books of up to ten picks each, with a
+    /// pre-mortem and a thesis per pick, do not fit in one book's 4096 tokens.
+    /// </summary>
+    public int? SessionNumPredict { get; set; } = 8_192;
+
+    /// <summary>
+    /// Wall-clock budget for a whole-session call. It is enforced per call, so the HttpClient's own
+    /// timeout is only the outer ceiling (see <c>Program.cs</c>).
+    /// </summary>
+    public int SessionRequestTimeoutSeconds { get; set; } = 300;
+
+    /// <summary>
     /// Sampling temperature for the ranking call. The desk wants a considered, repeatable
     /// book rather than variety, so this stays low.
     /// </summary>

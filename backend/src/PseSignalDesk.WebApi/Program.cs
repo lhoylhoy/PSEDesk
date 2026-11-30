@@ -147,6 +147,12 @@ var expensiveRequestsPerHour = Math.Clamp(
     1,
     1000);
 
+// run-all prices four horizons in one request, so its budget is counted separately and tighter.
+var sessionRequestsPerHour = Math.Clamp(
+    complianceConfiguration.GetValue("SessionRequestsPerHour", 6),
+    1,
+    1000);
+
 var researchRequestsPerHour = Math.Clamp(
     complianceConfiguration.GetValue("ResearchRequestsPerHour", 120),
     1,
@@ -164,6 +170,10 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy(
         DeskRateLimitPolicies.Expensive,
         _ => FixedWindowPartition(DeskRateLimitPolicies.Expensive, expensiveRequestsPerHour));
+
+    options.AddPolicy(
+        DeskRateLimitPolicies.Session,
+        _ => FixedWindowPartition(DeskRateLimitPolicies.Session, sessionRequestsPerHour));
 
     options.AddPolicy(
         DeskRateLimitPolicies.Upstream,
@@ -190,7 +200,8 @@ builder.Services.AddRateLimiter(options =>
                 Title = "Hourly request budget exhausted",
                 Detail = $"The desk bounds how often it fans out to Yahoo Finance / PSE Edge or " +
                          $"spends Ollama Cloud credit: {expensiveRequestsPerHour} live runs/replays/" +
-                         $"training jobs, {researchRequestsPerHour} ticker lookups and " +
+                         $"training jobs, {sessionRequestsPerHour} whole-session runs, " +
+                         $"{researchRequestsPerHour} ticker lookups and " +
                          $"{knowledgeRequestsPerHour} knowledge ingestions per hour. Nothing was " +
                          "persisted; wait for the window to reset and try again."
             },
@@ -226,7 +237,12 @@ builder.Services.AddSingleton<IFeedHealthRegistry, FeedHealthRegistry>();
 builder.Services.AddHttpClient<IOllamaSignalEngine, OllamaSignalEngine>((serviceProvider, client) =>
 {
     var options = serviceProvider.GetRequiredService<IOptions<OllamaCloudOptions>>().Value;
-    client.Timeout = TimeSpan.FromSeconds(Math.Max(30, options.RequestTimeoutSeconds));
+
+    // Each call enforces its own budget with a cancellation token — one book and one four-book
+    // session are allowed very different amounts of time — so the client's timeout is only the outer
+    // ceiling that stops a socket from outliving the call that owns it.
+    client.Timeout = TimeSpan.FromSeconds(
+        Math.Max(Math.Max(30, options.RequestTimeoutSeconds), options.SessionRequestTimeoutSeconds) + 30);
 });
 
 builder.Services.AddHttpClient<IMarketDataProvider, PseMarketDataProvider>((serviceProvider, client) =>

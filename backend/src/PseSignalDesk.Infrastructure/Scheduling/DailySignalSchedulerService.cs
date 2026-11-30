@@ -130,37 +130,43 @@ public sealed class DailySignalSchedulerService : BackgroundService
             return;
         }
 
-        foreach (var horizon in Horizons)
+        try
         {
-            try
+            // One scope for the whole session. The four books share the tape and — when the engine
+            // supports it — are ranked by a single model call, and the pipeline still isolates a
+            // failing book, so one bad horizon cannot cost the other three.
+            using var scope = _scopeFactory.CreateScope();
+            var pipeline = scope.ServiceProvider.GetRequiredService<SignalPipelineService>();
+
+            _logger.LogInformation("Scheduled session run starting for {Date}.", runDate);
+
+            // The 15:35 stamp is the session's authoritative book, so it regenerates instead of
+            // reusing: a manual run earlier in the day (or a pre-close screen) must not silence the
+            // post-close re-rank. Idempotency protects the button, not the schedule.
+            var runs = await pipeline.RunAllAsync(runDate, force: true, cancellationToken);
+
+            foreach (var run in runs)
             {
-                using var scope = _scopeFactory.CreateScope();
-                var pipeline = scope.ServiceProvider.GetRequiredService<SignalPipelineService>();
-
-                _logger.LogInformation("Scheduled signal run starting for {Date} ({Horizon}).", runDate, horizon);
-                var result = await pipeline.RunAsync(runDate, horizon, cancellationToken);
-
                 _logger.LogInformation(
                     "Scheduled {Horizon} signal run finished for {Date}: {Picks} picks, {Drops} drops.",
-                    horizon,
+                    run.Horizon,
                     runDate,
-                    result.Items.Count,
-                    result.Drops.Count);
+                    run.Items.Count,
+                    run.Drops.Count);
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                // One failing horizon must not block the other three: each is an
-                // independent LLM run and the next attempt is the next trading day.
-                _logger.LogError(
-                    ex,
-                    "Scheduled {Horizon} signal run failed for {Date}. The next attempt is on the next PSE trading day.",
-                    horizon,
-                    runDate);
-            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            // Books that did complete are already stored; the next attempt is the next trading day
+            // and only pays for the missing ones.
+            _logger.LogError(
+                ex,
+                "Scheduled session run failed for {Date}. The next attempt is on the next PSE trading day.",
+                runDate);
         }
 
         if (ShouldRetrainThisWeek(runDate))

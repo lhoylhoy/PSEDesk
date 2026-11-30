@@ -16,6 +16,14 @@ public static class DeskRateLimitPolicies
     public const string Expensive = "desk-expensive";
 
     /// <summary>
+    /// The whole-session run (<c>POST /api/signals/run-all</c>). One call can spend four rankings,
+    /// and the expensive policy counts requests rather than model calls, so this endpoint gets
+    /// its own, tighter ceiling: the hourly worst case stays inside the expensive budget's spirit
+    /// instead of being four times it.
+    /// </summary>
+    public const string Session = "desk-session";
+
+    /// <summary>
     /// The single-ticker research lookup. It does not spend model credit, but each call still asks
     /// Yahoo Finance and PSE Edge for a chart, so a catalog walk is exactly the "loop that hammers
     /// the exchange" the polite-scraping posture precludes.

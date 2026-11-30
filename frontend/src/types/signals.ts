@@ -401,6 +401,11 @@ export interface SignalRun {
   modelProvenance?: ModelProvenance | null;
   /** Session-level data completeness warnings (e.g. proxy PSEi, unreported DQR flow, zero disclosures). */
   dataQualityWarnings?: string[] | null;
+  /**
+   * True when the server answered from the book it already had stored for that session instead
+   * of spending another model call. Only `run-now` sets it; the terminal says so in the notice.
+   */
+  reused?: boolean;
 }
 
 /**

@@ -1,8 +1,107 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-11-30 (second pass — A-02/A-03/A-06/A-07/A-08/A-10/A-11/A-12/A-13/A-14 fixed, so every finding in `audit_report.md` is closed. Backend **690 passed + 1 skipped = 691**, frontend **104/104**, `restore --locked-mode` green)
+**Last updated:** 2026-12-01 (fourth pass — token-cost slice 2: one Ollama call prices all four horizons. Backend **711 passed + 1 skipped = 712**, frontend **104/104**)
 **Last feature pass:** 2026-11-30 (`PortfolioCorrelationService` + `OrderTicketContext.CorrelationRiskMultiplier` + `CURRENT_BOOK:` `book correlation:` line — Phase C1)
-**Current task:** Milestone 2 — Phase C. C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration). The audit backlog is **empty**: A-01 … A-14 are all fixed and documented.
+**Current task:** Milestone 2 — Phase C. C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration). The audit backlog is **empty**: A-01 … A-14 are all fixed and documented. On the cost side, **both token-plan slices are now done**: slice 1 made a stored book free to re-read and added `run-all`, slice 2 ranks the whole session in one model call. What is left there is measurement, not code — the real token saving needs one live run with `OLLAMA_API_KEY` set.
+## Session note (2026-12-01, fourth pass) — one model call prices all four horizons
+
+Goal: stop buying the same tape, regime, breadth and macro dials four times. Slice 1 made a *stored* book
+free; this slice makes an *unpriced* session one call.
+
+- **New seam.** `IOllamaSignalSessionEngine.GenerateSessionAsync(OllamaSessionRequest) → OllamaSessionResult`
+  (`Application/Interfaces`, models in `Application/Models/OllamaSessionModels.cs`). `OllamaSignalEngine`
+  implements it **alongside** `IOllamaSignalEngine`; `SignalPipelineService` obtains it with
+  `signalEngine as IOllamaSignalSessionEngine`, so no DI registration changed and any engine that only knows
+  the single-book contract simply gets the per-book path.
+- **Prompt (no extra copy of the rules).** `OllamaPromptBuilder.BuildSystemPrompt` became one
+  `BuildSystemPromptCore(profiles, sessionMode)` composing from a `List<string>`: `InstitutionalDialLines`,
+  `HardRuleLines` (only rules 4/7/8/14 branch) and `ResponseContractLines` are single copies used by both
+  the one-book and the four-book prompt. `BuildUserPrompt` was split into `AppendMarketHeader` +
+  `AppendBookState` + `AppendBookBody`; `BuildSessionUserPrompt` prints the header once and then one
+  `### BOOK: <HORIZON>` section per book. **Both single-book prompts were proven byte-identical** with a
+  temporary snapshot harness (`BuildSystemPrompt` ×4 horizons, `BuildUserPrompt` ×4) that was removed after
+  the diff came back identical — so no stored `PromptHash` and no golden moved.
+- **Schema.** `SessionResponseSchemaJson` is `public static readonly`, built from one
+  `SessionBookSchemaJson` template expanded under each horizon key. **Deliberately no `$ref`**: structured
+  output compiles the schema into a grammar, which does not follow references. A book's `top_10` has **no
+  `minItems`** in session mode, so a book with nothing to buy can answer honestly instead of invalidating
+  the other three books' call; the per-book `ResponseSchemaJson` still demands 1–10.
+- **Parser.** `SignalJsonParser.ParseSession(raw, horizons)` matches book keys case-insensitively, validates
+  each book with the existing contract, returns the valid books plus `"<HORIZON>: …"` errors, and exposes
+  `MissingHorizons`. A session is usable as soon as one book parsed.
+- **Pipeline.** `RunAsync` is now `LoadTapeAsync` → `PrepareBookAsync` → engine → `FinalizeBookAsync`
+  (`SessionTape` / `PreparedBook` records). `RunAllAsync` reuses stored books, loads the tape once with
+  `AllHorizons[0]` (DAY) as the disclosure fan-out horizon — identical to what the old first-book loop did —
+  prepares each missing book, and hands them to `GenerateBooksAsync`, which sends one session request and
+  then re-asks, one book at a time, whatever the session did not produce. **A session call that throws
+  falls back to the whole per-book loop**, so batching can only save tokens, never a book.
+- **Failure isolation.** Prepare failures, per-book model failures and finalize failures are collected in
+  one `List<Exception>`; the surviving books are still priced and stored and **the first error is rethrown
+  afterwards** (`ExceptionDispatchInfo`), so the controller's 400/502 mapping and the "retry only pays for
+  the missing books" behaviour are unchanged.
+- **Provenance.** `SignalRun.PromptBatchId` (`TEXT` 64, nullable) + `PromptBatchSize` (`INTEGER` default 1),
+  migration `20261130113524_AddSignalPromptBatchProvenance`, exposed as
+  `ModelProvenanceDto.PromptBatchId/PromptBatchSize`. `OllamaGenerationMetadata` gained the same two
+  defaulted parameters, so every existing constructor call still compiles.
+- **Budgets.** `OllamaCloud:SessionNumCtx` 32768, `SessionNumPredict` 8192, `SessionRequestTimeoutSeconds`
+  300 (pinned in `appsettings.json`, defaults on the options). `SendChatAsync` now takes `numCtx`,
+  `numPredict` and `timeoutSeconds` per call and enforces the budget with a linked
+  `CancellationTokenSource`; the typed client's `Timeout` is only the outer ceiling
+  (`max(request, session) + 30 s`) because one book and one four-book session need very different amounts
+  of time.
+- **Fast extraction.** One cheap pass per session, built from the book with the widest candidate table and
+  attached to **every** book's `FAST_EXTRACTION_NOTE`. Four calls would have given back what the batch saved.
+- **Scheduler.** `DailySignalSchedulerService` now uses one DI scope and `RunAllAsync(runDate, force: true)`,
+  so the 15:35 stamp still regenerates the authoritative book, the fast-extraction latch covers all four
+  horizons, and per-book isolation preserves the old "one bad horizon cannot block the other three".
+- **Tests (+15).** 4 parser (valid / mixed-case / partial / missing), 3 prompt (market block printed once +
+  a section per book, every mission + the keyed contract, the session schema), 4 engine (one call for four
+  books + batch provenance + session knobs, a partial answer keeps the valid book, no book → throws, the
+  screening model runs once), 4 pipeline (one batched call, session failure → four calls, a missed book is
+  re-asked alone, a lone missing book is never batched).
+- **Verified.** `dotnet build` **0 warnings / 0 errors**; **711 passed + 1 skipped**; frontend **104/104**;
+  **no golden moved**; the single-book prompts byte-identical before/after.
+- **Not done.** Real token counts (no `OLLAMA_API_KEY` here, so ~13–17k vs ~36k is still an estimate); no UI
+  surface for the batch id; `PromptEvalService` still prices one book per call on purpose (it compares
+  prompts, so a mixed session would compare two things at once).
+
+
+
+## Session note (2026-11-30, third pass) — a stored book is reused; `run-all` prices the session once
+
+Goal: stop paying for the same four-horizon ranking twice. This is slice 1 of the token-cost plan; **no
+prompt changed**.
+
+- **Idempotent pipeline.** `SignalPipelineService.RunAsync(runDate, horizon, force)` returns the book
+  already stored for that `(date, horizon)` with `Reused = true` and never calls the model. The check
+  runs before the market-data fetch and again after a weekend/holiday re-date, so a Saturday request
+  that resolves to Friday reuses Friday's book (the tape is re-read once, the ranking is not re-bought).
+  `force=true` is the deliberate regeneration; the 3-argument `RunAsync(date, horizon, ct)` keeps its
+  signature and means `force=false` (every test and caller is unchanged), while the 15:35 scheduler
+  passes `force: true` so a pre-close manual run cannot silence the post-close re-rank.
+- **`POST /api/signals/run-all?date=…&force=false`.** New action → `RunAllAsync` loops
+  `ProbabilisticEdgeService.AllHorizons` (DAY, WEEK, MONTH, YEAR) under one `DeskWorkGate` lease and one
+  `MarketDataProvider.InvalidateCache()`, reusing every stored horizon, so a retry after a partial
+  failure only pays for the missing books. Failures map through one `RunFailure` helper to the same
+  400/502/503 as `run-now`, and the completed books stay stored.
+- **Its own budget.** One `run-all` can spend four rankings while the limiter counts requests, so the
+  action carries `DeskRateLimitPolicies.Session` (`Compliance:SessionRequestsPerHour`, default 6, clamp
+  1–1000) — at most 24 rankings an hour — and `Program.cs` names it in the `429` detail.
+  `appsettings.json` pins `6`. `run-now` stays on `Expensive`.
+- **Terminal.** `signalsApi.runNow(horizon, date, force)`; the header action passes
+  `force = viewingHistory`, so "Re-run This Day" still regenerates a past session while the latest
+  session is not bought twice. The notice reads "Already screened…" / "N names already ranked…" when
+  `reused` is true. `SignalRunDto.Reused` is a new defaulted field; the rest of the DTO is unchanged.
+- **Tests (+6).** Stored book reused with zero engine/save calls; `force` regenerates; `run-all` prices
+  four then reuses four; `run-all` with `force` re-prices; a re-dated request reuses the resolved book;
+  the `Session` attribute tripwire in `SignalsControllerRateLimitTests`.
+- **Verified.** `dotnet build` **0 warnings / 0 errors**; **696 passed + 1 skipped**; frontend
+  **104/104** and `npm run build` clean; **no Golden file moved**.
+- **Slice 2 (shipped later the same day).** The batching itself — one Ollama session call returning all
+  four books — is the note above. It needed the two decisions this note left open, and answered both:
+  (a) an EF migration adding `PromptBatchId`/`PromptBatchSize` (rather than four rows sharing a
+  `PromptHash`), and (b) the scheduler moving onto `run-all`, so the four books share one DI scope and the
+  fast-extraction latch covers all of them.
 
 ## Session note (2026-11-30, second pass) — the rest of the audit: every remaining finding closed
 
@@ -1573,7 +1672,7 @@ Still open from the wider plan: `FeatureKeysJson` per-horizon schema persistence
 - **F-06 — error detail:** `KnowledgeController` still returns `ex.Message` to the client.
 - **F-07 — chunk/embed bounds:** `KnowledgeDocumentParser.ChunkPlainText` still bypasses `SplitLong`, and `OllamaEmbeddingClient.EmbedAsync` still sends every chunk in one request.
 - **F-08 – F-15** — security headers/HSTS, unbounded free text (`title`, tags, notes, file name), regex timeouts/response caps, SQLite file mode, lock files + `NuGetAudit` + a `PdfPig` bump, `GET` mutating state, unbounded raw model response persistence.
-- **F-01/F-02 remainder** — there is still no user authentication and no per-user throttling; the cross-site write guard and the three hourly budgets now cover drive-by writes and loop abuse, so keep the desk on `127.0.0.1` until a real identity provider lands.
+- **F-01/F-02 remainder** — there is still no user authentication and no per-user throttling; the cross-site write guard and the four hourly budgets (`Expensive`, `Session`, `Upstream`, `Model`) now cover drive-by writes and loop abuse, so keep the desk on `127.0.0.1` until a real identity provider lands.
 
 ### 4. Live verification backlog (needs network + `OLLAMA_API_KEY`)
 

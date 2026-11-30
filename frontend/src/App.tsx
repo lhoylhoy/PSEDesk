@@ -284,20 +284,29 @@ export default function App() {
     setReloadToken((token) => token + 1);
   }, []);
 
+  // "Latest" is the newest stored session, not whatever day happens to be on screen. Once the
+  // reader steps back, every number below is history and the UI has to say so: re-running it
+  // regenerates a past session, which is a different action from fetching today's advice.
+  const newestStoredSession = newestSessionDate(data?.dates ?? []);
+  const viewingHistory = isViewingHistory(selectedDate, newestStoredSession);
+
   const handleRunNow = useCallback(async () => {
     setBusy('run');
     setNotice(null);
     setError(null);
 
     try {
-      const run = await signalsApi.runNow(horizon, selectedDate);
+      // A past session is regenerated on purpose ("Re-run This Day"); the latest one is only
+      // priced if it has no stored book, so a second press cannot buy the same ranking twice.
+      const run = await signalsApi.runNow(horizon, selectedDate, viewingHistory);
+      const cleared = run.tradeCount + run.smallSizeCount;
       setNotice(
         viewMode === 'simple'
-          ? `Fresh screen for ${formatWeekday(run.runDate)}: ${run.tradeCount + run.smallSizeCount} name${run.tradeCount + run.smallSizeCount === 1 ? '' : 's'
+          ? `${run.reused ? 'Already screened' : 'Fresh screen for'} ${formatWeekday(run.runDate)}: ${cleared} name${cleared === 1 ? '' : 's'
           } cleared the fee-adjusted test, ${run.watchOnlyCount} stayed watch-only, and the model kept about ${run.recommendedCashPct.toFixed(
             0,
           )}% in cash.`
-          : `${run.items.length} names ranked for ${formatWeekday(run.runDate)} · ${run.tradeCount} trade / ${run.smallSizeCount
+          : `${run.items.length} names ${run.reused ? 'already ranked' : 'ranked'} for ${formatWeekday(run.runDate)} · ${run.tradeCount} trade / ${run.smallSizeCount
           } small / ${run.watchOnlyCount} watch · ${run.recommendedCashPct.toFixed(0)}% cash · ${run.drops.length
           } exit${run.drops.length === 1 ? '' : 's'} reconciled against the prior run.`,
       );
@@ -318,19 +327,13 @@ export default function App() {
     } finally {
       setBusy(null);
     }
-  }, [horizon, selectedDate, refresh, refreshPortfolio, viewMode]);
+  }, [horizon, selectedDate, refresh, refreshPortfolio, viewMode, viewingHistory]);
 
   const run = data?.run ?? null;
   const items = run?.items ?? [];
   const drops = run?.drops ?? [];
   const displayDate = run?.runDate ?? data?.regime?.tradeDate ?? null;
   const portfolioAlerts = portfolio?.alerts.length ?? 0;
-
-  // "Latest" is the newest stored session, not whatever day happens to be on screen. Once the
-  // reader steps back, every number below is history and the UI has to say so: re-running it
-  // regenerates a past session, which is a different action from fetching today's advice.
-  const newestStoredSession = newestSessionDate(data?.dates ?? []);
-  const viewingHistory = isViewingHistory(selectedDate, newestStoredSession);
 
   const returnToLatest = useCallback(() => {
     setNotice(null);

@@ -124,6 +124,8 @@ public class PseSignalDbContext : DbContext
             entity.Property(e => e.PromptCharacters).HasDefaultValue(0);
             entity.Property(e => e.SchemaConstrained).HasDefaultValue(false);
             entity.Property(e => e.FastExtractionApplied).HasDefaultValue(false);
+            entity.Property(e => e.PromptBatchId).HasMaxLength(64);
+            entity.Property(e => e.PromptBatchSize).HasDefaultValue(1);
             entity.HasIndex(e => new { e.RunDate, e.Horizon, e.CreatedAtUtc });
 
             entity.HasMany(e => e.Items)

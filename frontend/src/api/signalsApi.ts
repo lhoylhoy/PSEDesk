@@ -148,9 +148,14 @@ export const signalsApi = {
     );
   },
 
-  runNow(horizon: Horizon, date?: string | null): Promise<SignalRun> {
+  runNow(horizon: Horizon, date?: string | null, force = false): Promise<SignalRun> {
     const datePart = date ? `&date=${encodeURIComponent(date)}` : '';
-    return request<SignalRun>(`/api/signals/run-now?${horizonQuery(horizon)}${datePart}`, { method: 'POST' });
+    // A stored book is reused unless force is set: re-running a past session is a deliberate
+    // regeneration, while pressing Run on the latest session must not buy the same ranking twice.
+    const forcePart = force ? '&force=true' : '';
+    return request<SignalRun>(`/api/signals/run-now?${horizonQuery(horizon)}${datePart}${forcePart}`, {
+      method: 'POST',
+    });
   },
 
   /**

@@ -78,6 +78,12 @@ public sealed class OllamaDrop
 /// <summary>
 /// What one generation actually cost and how it was produced. Persisted with the run so the
 /// ranking can be compared across models, prompts and settings instead of guessed at.
+/// <para>
+/// <see cref="PromptBatchId"/> and <see cref="PromptBatchSize"/> exist because one session call can
+/// now produce several books: every run of that call carries the same batch id and the number of
+/// books the call returned, so four identical token counts are never mistaken for four separate
+/// bills. Both are null/1 for a book priced on its own.
+/// </para>
 /// </summary>
 public sealed record OllamaGenerationMetadata(
     string EngineName,
@@ -91,7 +97,10 @@ public sealed record OllamaGenerationMetadata(
     int RetryCount,
     int LatencyMs,
     bool SchemaConstrained,
-    bool FastExtractionApplied);
+    bool FastExtractionApplied,
+    string? PromptBatchId = null,
+    int PromptBatchSize = 1);
+
 
 /// <summary>
 /// The engine's answer plus the provenance of the call that produced it.

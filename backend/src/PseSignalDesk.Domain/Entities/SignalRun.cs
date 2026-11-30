@@ -95,4 +95,14 @@ public class SignalRun
 
     /// <summary>True when the optional fast-extraction note was prepended to the prompt.</summary>
     public bool FastExtractionApplied { get; set; }
+
+    /// <summary>
+    /// The id of the one model call that produced this book. Four books ranked in a single session
+    /// call share it, so their identical token counts read as one bill instead of four. Null on a book
+    /// priced on its own.
+    /// </summary>
+    public string? PromptBatchId { get; set; }
+
+    /// <summary>How many books the call behind <see cref="PromptBatchId"/> produced.</summary>
+    public int PromptBatchSize { get; set; } = 1;
 }

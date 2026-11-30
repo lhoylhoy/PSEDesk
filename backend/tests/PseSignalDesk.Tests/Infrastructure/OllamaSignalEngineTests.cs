@@ -281,6 +281,174 @@ public sealed class OllamaSignalEngineTests
         Assert.Contains("empty assistant message", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("one retry with thinking disabled", error.Message, StringComparison.Ordinal);
     }
+    /// <summary>One validated book, reused to build a session answer for any set of horizons.</summary>
+    private const string SessionBookPayload = """
+        {
+          "top_10": [
+            {
+              "ticker": "ICT",
+              "bear_case": "A close under 473 invalidates the breakout.",
+              "thesis": "Breakout above the resistance shelf on 2.4x volume.",
+              "conviction_score": 88,
+              "entry_price": 506.5,
+              "stop_loss": 473.2,
+              "target_price": 575.0
+            }
+          ],
+          "dropped_from_yesterday": []
+        }
+        """;
+
+    private static string BuildSessionPayload(params SignalHorizon[] horizons) =>
+        "{" + string.Join(",", horizons.Select(horizon => $"\"{horizon}\":{SessionBookPayload}")) + "}";
+
+    private static OllamaSessionRequest BuildSession(params SignalHorizon[] horizons)
+    {
+        var requested = horizons.Length == 0
+            ? new[] { SignalHorizon.DAY, SignalHorizon.WEEK, SignalHorizon.MONTH, SignalHorizon.YEAR }
+            : horizons;
+
+        return new OllamaSessionRequest(
+            new DateOnly(2026, 11, 24),
+            requested.Select(horizon => BuildRequest() with { Horizon = horizon }).ToList());
+    }
+
+    [Fact]
+    public async Task GenerateSessionAsync_ranks_every_book_in_a_single_call()
+    {
+        var allHorizons = new[] { SignalHorizon.DAY, SignalHorizon.WEEK, SignalHorizon.MONTH, SignalHorizon.YEAR };
+        var handler = new CapturingHandler(
+            (_, _) => ChatOk(BuildSessionPayload(allHorizons), promptTokens: 21_000, completionTokens: 5_200));
+        var engine = CreateEngine(handler);
+
+        var result = await engine.GenerateSessionAsync(BuildSession());
+
+        // One completion for four books: that is the whole point of the batch.
+        Assert.Single(handler.Bodies);
+        Assert.Equal(allHorizons, result.Books.Keys.OrderBy(horizon => horizon).ToArray());
+
+        // ...and the provenance says so, so four identical token counts are never read as four bills.
+        Assert.False(string.IsNullOrWhiteSpace(result.Metadata.PromptBatchId));
+        Assert.Equal(4, result.Metadata.PromptBatchSize);
+        Assert.Equal(21_000, result.Metadata.PromptTokens);
+        Assert.Equal(5_200, result.Metadata.CompletionTokens);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Bodies));
+        var format = body.RootElement.GetProperty("format");
+        Assert.True(format.GetProperty("properties").TryGetProperty("DAY", out _));
+
+        // The session needs a wider window and a longer answer than a single book.
+        var options = body.RootElement.GetProperty("options");
+        Assert.Equal(32_768, options.GetProperty("num_ctx").GetInt32());
+        Assert.Equal(8_192, options.GetProperty("num_predict").GetInt32());
+    }
+
+    [Fact]
+    public async Task GenerateSessionAsync_keeps_the_books_that_parsed_and_leaves_the_rest_to_the_caller()
+    {
+        // DAY is valid; WEEK's stop sits above its entry, so only DAY survives validation. The call
+        // must not fail — three good books cannot be thrown away because a fourth is wrong.
+        var payload = """
+            {
+              "DAY": {
+                "top_10": [
+                  {
+                    "ticker": "ICT",
+                    "bear_case": "A close under 473 invalidates the breakout.",
+                    "thesis": "Breakout above the resistance shelf on 2.4x volume.",
+                    "conviction_score": 88,
+                    "entry_price": 506.5,
+                    "stop_loss": 473.2,
+                    "target_price": 575.0
+                  }
+                ],
+                "dropped_from_yesterday": []
+              },
+              "WEEK": {
+                "top_10": [
+                  {
+                    "ticker": "ICT",
+                    "bear_case": "A close under 473 invalidates the breakout.",
+                    "thesis": "Breakout above the resistance shelf on 2.4x volume.",
+                    "conviction_score": 84,
+                    "entry_price": 500.0,
+                    "stop_loss": 520.0,
+                    "target_price": 575.0
+                  }
+                ],
+                "dropped_from_yesterday": []
+              }
+            }
+            """;
+
+        var handler = new CapturingHandler((_, _) => ChatOk(payload));
+        var engine = CreateEngine(handler);
+
+        var result = await engine.GenerateSessionAsync(BuildSession(SignalHorizon.DAY, SignalHorizon.WEEK));
+
+        var only = Assert.Single(result.Books);
+        Assert.Equal(SignalHorizon.DAY, only.Key);
+
+        // The invalid book was fed back as a correction, and the answer that came back was accepted
+        // for the book it got right.
+        Assert.Equal(2, handler.Bodies.Count);
+    }
+
+    [Fact]
+    public async Task GenerateSessionAsync_fails_when_no_book_survives_the_corrective_retry()
+    {
+        var handler = new CapturingHandler((_, _) => ChatOk("""{"session": "no books here"}"""));
+        var engine = CreateEngine(handler);
+
+        var error = await Assert.ThrowsAsync<SignalGenerationException>(
+            () => engine.GenerateSessionAsync(BuildSession()));
+
+        // Nothing usable came back twice, so the caller falls back to pricing each book on its own.
+        Assert.Contains("no usable book", error.Message, StringComparison.Ordinal);
+        Assert.Equal(2, handler.Bodies.Count);
+    }
+
+    [Fact]
+    public async Task GenerateSessionAsync_runs_the_screening_model_once_for_the_whole_session()
+    {
+        var fastCalls = 0;
+        var reasoningCalls = 0;
+        var sessionPayload = BuildSessionPayload(
+            SignalHorizon.DAY,
+            SignalHorizon.WEEK,
+            SignalHorizon.MONTH,
+            SignalHorizon.YEAR);
+
+        var handler = new CapturingHandler((document, _) =>
+        {
+            var model = document.RootElement.GetProperty("model").GetString();
+
+            if (string.Equals(model, FastModel, StringComparison.Ordinal))
+            {
+                fastCalls++;
+                return ChatOk("""{"summary": "Two names carry a fresh catalyst."}""");
+            }
+
+            reasoningCalls++;
+            return ChatOk(sessionPayload);
+        });
+
+        var engine = CreateEngine(handler, new OllamaCloudOptions
+        {
+            BaseUrl = "https://ollama.test",
+            ApiKey = "test-key",
+            Model = ReasoningModel,
+            FastExtractionModel = FastModel
+        });
+
+        var result = await engine.GenerateSessionAsync(BuildSession());
+
+        // Paying the cheap model once per book would give back what the batch just saved.
+        Assert.Equal(1, fastCalls);
+        Assert.Equal(1, reasoningCalls);
+        Assert.True(result.Metadata.FastExtractionApplied);
+        Assert.Equal(4, result.Books.Count);
+    }
 
     /// <summary>
     /// The exact live failure this pass fixes: the model spent its whole <c>num_predict</c>

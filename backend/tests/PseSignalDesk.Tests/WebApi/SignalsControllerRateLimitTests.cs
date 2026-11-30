@@ -30,6 +30,23 @@ public sealed class SignalsControllerRateLimitTests
         Assert.Equal(DeskRateLimitPolicies.Expensive, attribute.PolicyName);
     }
 
+    [Fact]
+    public void Whole_session_run_carries_its_own_tighter_policy()
+    {
+        // One run-all call can spend four rankings while the expensive budget counts requests,
+        // so the endpoint must never fall back to the shared policy or to no policy at all.
+        var method = typeof(SignalsController).GetMethod(
+            nameof(SignalsController.RunAll),
+            BindingFlags.Public | BindingFlags.Instance);
+
+        Assert.NotNull(method);
+
+        var attribute = method.GetCustomAttribute<EnableRateLimitingAttribute>();
+
+        Assert.NotNull(attribute);
+        Assert.Equal(DeskRateLimitPolicies.Session, attribute.PolicyName);
+    }
+
     [Theory]
     [InlineData(nameof(SignalsController.GetLatest))]
     [InlineData(nameof(SignalsController.GetByDate))]

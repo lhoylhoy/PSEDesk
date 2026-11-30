@@ -22,7 +22,7 @@ namespace PseSignalDesk.Infrastructure.AI;
 /// model that spends the whole completion budget on its reasoning trace and answers with an empty
 /// message is retried once without thinking instead of failing the book.
 /// </summary>
-public sealed class OllamaSignalEngine : IOllamaSignalEngine
+public sealed class OllamaSignalEngine : IOllamaSignalEngine, IOllamaSignalSessionEngine
 {
     private static readonly JsonSerializerOptions EnvelopeJsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -31,6 +31,13 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
     /// allocation. The node is only ever read, never mutated.
     /// </summary>
     private static readonly JsonNode ResponseSchema = JsonNode.Parse(OllamaPromptBuilder.ResponseSchemaJson)!;
+
+    /// <summary>
+    /// The four-book contract of a whole-session call. Built from the single-book schema, so the two
+    /// can never describe different shapes.
+    /// </summary>
+    private static readonly JsonNode SessionResponseSchema =
+        JsonNode.Parse(OllamaPromptBuilder.SessionResponseSchemaJson)!;
 
     private static readonly JsonNode FastExtractionSchema = JsonNode.Parse(OllamaPromptBuilder.FastExtractionSchemaJson)!;
 
@@ -107,7 +114,7 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
             new("user", userPrompt)
         };
 
-        var completion = await SendRankingChatAsync(messages, cancellationToken);
+        var completion = await SendRankingChatAsync(messages, _options.RequestTimeoutSeconds, cancellationToken);
         var parse = _parser.Parse(completion.Content);
         var retryCount = completion.RetryCount;
 
@@ -121,7 +128,7 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
             messages.Add(new ChatMessage("assistant", completion.Content));
             messages.Add(new ChatMessage("user", OllamaPromptBuilder.BuildCorrectionPrompt(parse.Errors, enriched)));
 
-            completion = await SendRankingChatAsync(messages, cancellationToken);
+            completion = await SendRankingChatAsync(messages, _options.RequestTimeoutSeconds, cancellationToken);
             retryCount += completion.RetryCount;
             parse = _parser.Parse(completion.Content);
 
@@ -154,12 +161,173 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
         return new OllamaSignalResult(parse.Output!, metadata);
     }
 
+    /// <summary>
+    /// Ranks the whole session in one call. The four books share one tape, one regime, one breadth
+    /// reading and one screening note, so sending them together buys that block once; each book still
+    /// arrives with its own playbooks, candidate table, prior list and book state. A book whose
+    /// payload fails validation is left out of the result instead of failing the call, so the caller
+    /// re-asks only that horizon.
+    /// </summary>
+    public async Task<OllamaSessionResult> GenerateSessionAsync(
+        OllamaSessionRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_options.HasApiKey)
+        {
+            throw new OllamaConfigurationException(
+                "Ollama Cloud is not configured. Set the OLLAMA_API_KEY environment variable (or " +
+                "OllamaCloud:ApiKey / dotnet user-secrets) and run the pipeline again. There is no offline " +
+                "ranking engine: the desk is live-only.");
+        }
+
+        if (request.Books.Count == 0)
+        {
+            throw new SignalGenerationException("A session call needs at least one book to rank.");
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+        var (session, screeningNote) = await EnrichSessionWithFastExtractionAsync(request, cancellationToken);
+
+        var systemPrompt = OllamaPromptBuilder.BuildSessionSystemPrompt(session.Horizons);
+        var userPrompt = OllamaPromptBuilder.BuildSessionUserPrompt(session);
+        var promptHash = OllamaPromptBuilder.ComputePromptHash(systemPrompt, userPrompt);
+
+        var messages = new List<ChatMessage>
+        {
+            new("system", systemPrompt),
+            new("user", userPrompt)
+        };
+
+        var completion = await SendSessionChatAsync(messages, cancellationToken);
+        var parse = _parser.ParseSession(completion.Content, session.Horizons);
+        var retryCount = completion.RetryCount;
+
+        if (!parse.IsSuccess)
+        {
+            _logger.LogWarning(
+                "The session answer failed validation ({Errors}). Sending one corrective retry.",
+                string.Join(" | ", parse.Errors));
+
+            retryCount++;
+            messages.Add(new ChatMessage("assistant", completion.Content));
+            messages.Add(new ChatMessage(
+                "user",
+                OllamaPromptBuilder.BuildSessionCorrectionPrompt(parse.Errors, session)));
+
+            completion = await SendSessionChatAsync(messages, cancellationToken);
+            retryCount += completion.RetryCount;
+            parse = _parser.ParseSession(completion.Content, session.Horizons);
+
+            if (parse.Books.Count == 0)
+            {
+                throw new SignalGenerationException(
+                    "Ollama Cloud returned no usable book in the session payload after one corrective retry: " +
+                    string.Join(" | ", parse.Errors));
+            }
+        }
+
+        stopwatch.Stop();
+
+        // Every book this call produced was bought by the same completion, so the runs it becomes all
+        // carry one batch id and one token count instead of each looking like a separate bill.
+        var metadata = new OllamaGenerationMetadata(
+            EngineName,
+            _options.Model,
+            promptHash,
+            _options.Temperature,
+            _options.Seed,
+            systemPrompt.Length + userPrompt.Length,
+            completion.PromptTokens,
+            completion.CompletionTokens,
+            retryCount,
+            (int)stopwatch.ElapsedMilliseconds,
+            completion.SchemaConstrained,
+            FastExtractionApplied: !string.IsNullOrWhiteSpace(screeningNote),
+            PromptBatchId: Guid.NewGuid().ToString("N"),
+            PromptBatchSize: session.Books.Count);
+
+        await ArchiveSessionPromptAsync(session, systemPrompt, userPrompt, completion.Content, metadata, cancellationToken);
+
+        if (parse.Errors.Count > 0)
+        {
+            _logger.LogWarning(
+                "The session answer produced {Books} of {Requested} books; the rest will be priced one at a time: {Errors}",
+                parse.Books.Count,
+                session.Books.Count,
+                string.Join(" | ", parse.Errors));
+        }
+
+        return new OllamaSessionResult(parse.Books, metadata);
+    }
+
     private async Task ArchivePromptAsync(
         OllamaSignalRequest request,
         string systemPrompt,
         string userPrompt,
         string rawResponse,
         OllamaGenerationMetadata metadata,
+        CancellationToken cancellationToken)
+    {
+        var payload = new
+        {
+            request.TradeDate,
+            Horizon = request.Horizon.ToString(),
+            metadata.Model,
+            metadata.PromptHash,
+            metadata.Temperature,
+            metadata.Seed,
+            SystemPrompt = systemPrompt,
+            UserPrompt = userPrompt,
+            RawResponse = rawResponse,
+            ArchivedAtUtc = DateTime.UtcNow
+        };
+
+        await WriteArchiveAsync(
+            $"{request.TradeDate:yyyy-MM-dd}_{request.Horizon}_{ShortHash(metadata.PromptHash)}.json",
+            payload,
+            $"{request.TradeDate:yyyy-MM-dd} {request.Horizon}",
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Archives a session answer under one file: the prompt it used, the raw reply and the batch it
+    /// belongs to. Four books came from one completion, so four files would only repeat the same body.
+    /// </summary>
+    private async Task ArchiveSessionPromptAsync(
+        OllamaSessionRequest session,
+        string systemPrompt,
+        string userPrompt,
+        string rawResponse,
+        OllamaGenerationMetadata metadata,
+        CancellationToken cancellationToken)
+    {
+        var payload = new
+        {
+            session.TradeDate,
+            Horizons = session.Horizons.Select(horizon => horizon.ToString()).ToArray(),
+            metadata.Model,
+            metadata.PromptHash,
+            metadata.PromptBatchId,
+            metadata.PromptBatchSize,
+            metadata.Temperature,
+            metadata.Seed,
+            SystemPrompt = systemPrompt,
+            UserPrompt = userPrompt,
+            RawResponse = rawResponse,
+            ArchivedAtUtc = DateTime.UtcNow
+        };
+
+        await WriteArchiveAsync(
+            $"{session.TradeDate:yyyy-MM-dd}_SESSION_{ShortHash(metadata.PromptHash)}.json",
+            payload,
+            $"{session.TradeDate:yyyy-MM-dd} session",
+            cancellationToken);
+    }
+
+    private async Task WriteArchiveAsync(
+        string fileName,
+        object payload,
+        string label,
         CancellationToken cancellationToken)
     {
         if (!_options.ArchivePrompts || string.IsNullOrWhiteSpace(_options.PromptArchiveDirectory))
@@ -174,23 +342,11 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
                 : Path.Combine(_archiveRoot, _options.PromptArchiveDirectory);
             Directory.CreateDirectory(directory);
 
-            var shortHash = metadata.PromptHash.Length >= 12 ? metadata.PromptHash[..12] : metadata.PromptHash;
-            var path = Path.Combine(directory, $"{request.TradeDate:yyyy-MM-dd}_{request.Horizon}_{shortHash}.json");
-            var payload = JsonSerializer.Serialize(new
-            {
-                request.TradeDate,
-                Horizon = request.Horizon.ToString(),
-                metadata.Model,
-                metadata.PromptHash,
-                metadata.Temperature,
-                metadata.Seed,
-                SystemPrompt = systemPrompt,
-                UserPrompt = userPrompt,
-                RawResponse = rawResponse,
-                ArchivedAtUtc = DateTime.UtcNow
-            }, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
+            var json = JsonSerializer.Serialize(
+                payload,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
 
-            await File.WriteAllTextAsync(path, payload, cancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(directory, fileName), json, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -198,9 +354,11 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Could not archive prompt for {Date} {Horizon}.", request.TradeDate, request.Horizon);
+            _logger.LogWarning(ex, "Could not archive the prompt for {Label}.", label);
         }
     }
+
+    private static string ShortHash(string hash) => hash.Length >= 12 ? hash[..12] : hash;
 
     /// <summary>
     /// The reasoning call. A non-success answer is rethrown as
@@ -209,6 +367,7 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
     /// </summary>
     private async Task<ChatCompletion> SendRankingChatAsync(
         IReadOnlyList<ChatMessage> messages,
+        int timeoutSeconds,
         CancellationToken cancellationToken)
     {
         try
@@ -217,6 +376,34 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
                 messages,
                 _options.Model,
                 ResponseSchema,
+                _options.NumCtx,
+                _options.NumPredict,
+                timeoutSeconds,
+                cancellationToken);
+        }
+        catch (ChatResponseException ex)
+        {
+            throw new SignalGenerationException(ex.Message, ex);
+        }
+    }
+
+    /// <summary>
+    /// The whole-session call: the four-book contract in one completion, with the wider context
+    /// window and the longer answer budget a session needs, under its own wall-clock budget.
+    /// </summary>
+    private async Task<ChatCompletion> SendSessionChatAsync(
+        IReadOnlyList<ChatMessage> messages,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await SendStructuredChatAsync(
+                messages,
+                _options.Model,
+                SessionResponseSchema,
+                _options.SessionNumCtx,
+                _options.SessionNumPredict,
+                _options.SessionRequestTimeoutSeconds,
                 cancellationToken);
         }
         catch (ChatResponseException ex)
@@ -235,6 +422,9 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
         IReadOnlyList<ChatMessage> messages,
         string model,
         JsonNode schema,
+        int? numCtx,
+        int? numPredict,
+        int timeoutSeconds,
         CancellationToken cancellationToken)
     {
         var constrained = _options.UseStructuredOutput && !_structuredOutputUnavailable;
@@ -246,6 +436,9 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
                 model,
                 constrained ? schema : JsonMode,
                 constrained,
+                numCtx,
+                numPredict,
+                timeoutSeconds,
                 cancellationToken);
         }
         catch (ChatResponseException ex) when (constrained && ex.Status == HttpStatusCode.BadRequest)
@@ -256,7 +449,15 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
                 "rest of this run. Detail: {Detail}",
                 Truncate(ex.Message, 300));
 
-            return await SendChatAsync(messages, model, JsonMode, schemaConstrained: false, cancellationToken);
+            return await SendChatAsync(
+                messages,
+                model,
+                JsonMode,
+                schemaConstrained: false,
+                numCtx,
+                numPredict,
+                timeoutSeconds,
+                cancellationToken);
         }
     }
 
@@ -289,9 +490,11 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
 
     /// <summary>
     /// Only the knobs that are actually configured are sent. Explicit nulls would be rejected
-    /// by the endpoint, and a zero or negative bound is meaningless.
+    /// by the endpoint, and a zero or negative bound is meaningless. The context window and the
+    /// completion budget are per call: a four-book session needs a much larger window and a much
+    /// longer answer than one book.
     /// </summary>
-    private Dictionary<string, object> BuildSamplingOptions()
+    private Dictionary<string, object> BuildSamplingOptions(int? numCtx, int? numPredict)
     {
         var options = new Dictionary<string, object>
         {
@@ -303,14 +506,14 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
             options["seed"] = seed;
         }
 
-        if (_options.NumCtx > 0)
+        if (numCtx is int context && context > 0)
         {
-            options["num_ctx"] = _options.NumCtx;
+            options["num_ctx"] = context;
         }
 
-        if (_options.NumPredict is int numPredict && numPredict > 0)
+        if (numPredict is int predict && predict > 0)
         {
-            options["num_predict"] = numPredict;
+            options["num_predict"] = predict;
         }
 
         if (_options.TopP is decimal topP && topP > 0m && topP <= 1m)
@@ -327,18 +530,29 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
     /// empty <c>content</c>; that is a recoverable configuration mismatch, not a missing book.
     /// The call is retried once with <c>think: false</c> so the whole budget is available for
     /// the JSON answer, and that model is not asked to think again on this engine instance.
+    /// <para>
+    /// The wall-clock budget is enforced per call instead of by <see cref="HttpClient.Timeout"/>:
+    /// one book and one four-book session are allowed very different amounts of time, and the
+    /// client is configured with the larger of the two as its outer ceiling.
+    /// </para>
     /// </summary>
     private Task<ChatCompletion> SendChatAsync(
         IReadOnlyList<ChatMessage> messages,
         string model,
         JsonNode format,
         bool schemaConstrained,
+        int? numCtx,
+        int? numPredict,
+        int timeoutSeconds,
         CancellationToken cancellationToken)
         => SendChatAsync(
             messages,
             model,
             format,
             schemaConstrained,
+            numCtx,
+            numPredict,
+            timeoutSeconds,
             thinkingOverride: null,
             retriedWithoutThinking: false,
             cancellationToken);
@@ -348,6 +562,9 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
         string model,
         JsonNode format,
         bool schemaConstrained,
+        int? numCtx,
+        int? numPredict,
+        int timeoutSeconds,
         object? thinkingOverride,
         bool retriedWithoutThinking,
         CancellationToken cancellationToken)
@@ -368,7 +585,7 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
             body["think"] = thinking;
         }
 
-        var sampling = BuildSamplingOptions();
+        var sampling = BuildSamplingOptions(numCtx, numPredict);
         if (sampling.Count > 0)
         {
             body["options"] = sampling;
@@ -378,16 +595,19 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
         httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey.Trim());
         httpRequest.Content = JsonContent.Create(body);
 
+        using var callBudget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        callBudget.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, timeoutSeconds)));
+
         HttpResponseMessage response;
 
         try
         {
-            response = await _httpClient.SendAsync(httpRequest, cancellationToken);
+            response = await _httpClient.SendAsync(httpRequest, callBudget.Token);
         }
         catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             throw new SignalGenerationException(
-                $"Ollama Cloud did not respond within {_options.RequestTimeoutSeconds} seconds.", ex);
+                $"Ollama Cloud did not respond within {Math.Max(1, timeoutSeconds)} seconds.", ex);
         }
         catch (HttpRequestException ex)
         {
@@ -457,6 +677,9 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
                         model,
                         format,
                         schemaConstrained,
+                        numCtx,
+                        numPredict,
+                        timeoutSeconds,
                         thinkingOverride: false,
                         retriedWithoutThinking: true,
                         cancellationToken);
@@ -524,6 +747,9 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
                 messages,
                 _options.FastExtractionModel,
                 FastExtractionSchema,
+                _options.NumCtx,
+                _options.NumPredict,
+                _options.RequestTimeoutSeconds,
                 cancellationToken);
             var json = SignalJsonParser.ExtractJsonObject(completion.Content);
 
@@ -574,6 +800,47 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
             _logger.LogWarning(ex, "Fast extraction pass failed; continuing with the reasoning model only.");
             return request;
         }
+    }
+    /// <summary>
+    /// One screening pass for the whole session. The note is built from the book with the widest
+    /// candidate table (the most names the desk screened) and then attached to every book: paying the
+    /// cheap model once per book would give back what the batch just saved, and the note is about the
+    /// session's disclosures rather than about a single horizon.
+    /// </summary>
+    private async Task<(OllamaSessionRequest Session, string? Summary)> EnrichSessionWithFastExtractionAsync(
+        OllamaSessionRequest session,
+        CancellationToken cancellationToken)
+    {
+        if (!_options.HasFastExtractionModel || _fastExtractionUnavailable)
+        {
+            return (session, null);
+        }
+
+        var widest = session.Books
+            .OrderByDescending(book => book.Candidates.Count)
+            .FirstOrDefault();
+
+        if (widest is null || widest.Candidates.Count == 0)
+        {
+            return (session, null);
+        }
+
+        var enriched = await EnrichWithFastExtractionAsync(widest, cancellationToken);
+        var summary = enriched.FastExtractionSummary;
+
+        if (string.IsNullOrWhiteSpace(summary))
+        {
+            return (session, null);
+        }
+
+        return (
+            session with
+            {
+                Books = session.Books
+                    .Select(book => book with { FastExtractionSummary = summary })
+                    .ToList()
+            },
+            summary);
     }
 
     /// <summary>
@@ -650,4 +917,3 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine
         public string? Thinking { get; set; }
     }
 }
-

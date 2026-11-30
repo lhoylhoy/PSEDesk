@@ -160,7 +160,11 @@ public sealed record SignalRunDto(
     // How the book was produced (model, prompt fingerprint, sampling settings, cost). Null on
     // runs stored before provenance tracking, so an old run simply shows no provenance.
     ModelProvenanceDto? ModelProvenance = null,
-    IReadOnlyList<string>? DataQualityWarnings = null);
+    IReadOnlyList<string>? DataQualityWarnings = null,
+    // True when the API answered with the book it already had stored for that (date, horizon)
+    // instead of paying for another ranking. A caller that wants a regeneration asks for it
+    // explicitly (force=true); the flag lets the terminal say what actually happened.
+    bool Reused = false);
 
 /// <summary>
 /// The provenance of one generation: which engine and model, the prompt fingerprint, the
@@ -178,7 +182,11 @@ public sealed record ModelProvenanceDto(
     int? CompletionTokens,
     int PromptCharacters,
     bool SchemaConstrained,
-    bool FastExtractionApplied);
+    bool FastExtractionApplied,
+    // Set when one session call produced several books: the runs of that call share the id and the
+    // token counts above are the call's, not each book's own bill. Null/1 for a book priced alone.
+    string? PromptBatchId = null,
+    int PromptBatchSize = 1);
 
 public sealed record MarketBreadthDto(
     decimal? AboveSma50Pct,

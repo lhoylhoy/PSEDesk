@@ -24,6 +24,28 @@ public sealed record SignalParseResult(
 }
 
 /// <summary>
+/// Result of parsing a whole-session answer: one entry per book the model got right, plus every
+/// error, prefixed with the horizon it belongs to. A session is usable as soon as one book parsed;
+/// the caller re-asks only for the horizons that are missing instead of throwing four books away.
+/// </summary>
+public sealed record SignalSessionParseResult(
+    IReadOnlyDictionary<SignalHorizon, OllamaSignalOutput> Books,
+    IReadOnlyList<string> Errors,
+    string? ExtractedJson)
+{
+    public bool IsSuccess => Books.Count > 0 && Errors.Count == 0;
+
+    public IReadOnlyList<SignalHorizon> MissingHorizons(IReadOnlyList<SignalHorizon> requested) =>
+        requested.Where(horizon => !Books.ContainsKey(horizon)).ToList();
+
+    public static SignalSessionParseResult Failure(string error, string? extractedJson = null) =>
+        Failure(new[] { error }, extractedJson);
+
+    public static SignalSessionParseResult Failure(IReadOnlyList<string> errors, string? extractedJson = null) =>
+        new(new Dictionary<SignalHorizon, OllamaSignalOutput>(), errors, extractedJson);
+}
+
+/// <summary>
 /// Defensive parser for LLM output: strips markdown fences, extracts the outermost
 /// JSON object from prose and enforces the trading contract before anything is saved.
 /// </summary>
@@ -75,6 +97,89 @@ public sealed class SignalJsonParser
         return errors.Count == 0
             ? SignalParseResult.Success(output, json)
             : SignalParseResult.Failure(errors, json);
+    }
+
+    /// <summary>
+    /// Parses the answer to a whole-session request: one JSON object keyed by horizon
+    /// (<c>DAY</c>, <c>WEEK</c>, <c>MONTH</c>, <c>YEAR</c>), each holding the same contract as a
+    /// single-book answer. Book keys are matched case-insensitively, a book that fails validation is
+    /// reported and left out, and the returned dictionary only ever contains validated books.
+    /// </summary>
+    public SignalSessionParseResult ParseSession(string? raw, IReadOnlyList<SignalHorizon> horizons)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return SignalSessionParseResult.Failure("The model returned an empty response.");
+        }
+
+        var json = ExtractJsonObject(raw);
+        if (json is null)
+        {
+            return SignalSessionParseResult.Failure(
+                "No JSON object could be found in the response. Return a single JSON object keyed by horizon, " +
+                "with one top_10 and dropped_from_yesterday per book.");
+        }
+
+        Dictionary<string, JsonElement>? booksByKey;
+        try
+        {
+            booksByKey = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json, SerializerOptions);
+        }
+        catch (JsonException ex)
+        {
+            return SignalSessionParseResult.Failure($"The response was not valid JSON: {ex.Message}", json);
+        }
+
+        if (booksByKey is null || booksByKey.Count == 0)
+        {
+            return SignalSessionParseResult.Failure("The JSON payload contained no book objects.", json);
+        }
+
+        var books = new Dictionary<SignalHorizon, OllamaSignalOutput>();
+        var errors = new List<string>();
+
+        foreach (var horizon in horizons)
+        {
+            var key = booksByKey.Keys.FirstOrDefault(candidate =>
+                string.Equals(candidate, horizon.ToString(), StringComparison.OrdinalIgnoreCase));
+
+            if (key is null)
+            {
+                errors.Add($"{horizon}: the response is missing this book.");
+                continue;
+            }
+
+            OllamaSignalOutput? output;
+            try
+            {
+                output = booksByKey[key].Deserialize<OllamaSignalOutput>(SerializerOptions);
+            }
+            catch (JsonException ex)
+            {
+                errors.Add($"{horizon}: the book was not valid JSON ({ex.Message}).");
+                continue;
+            }
+
+            if (output is null)
+            {
+                errors.Add($"{horizon}: the book deserialized to null.");
+                continue;
+            }
+
+            output.Top10 ??= new List<OllamaTopPick>();
+            output.DroppedFromYesterday ??= new List<OllamaDrop>();
+
+            var bookErrors = Validate(output);
+            if (bookErrors.Count == 0)
+            {
+                books[horizon] = output;
+                continue;
+            }
+
+            errors.AddRange(bookErrors.Select(error => $"{horizon}: {error}"));
+        }
+
+        return new SignalSessionParseResult(books, errors, json);
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using PseSignalDesk.Application.Interfaces;
@@ -27,6 +28,12 @@ public sealed class SignalPipelineService
     private readonly IMarketDataProvider _marketDataProvider;
     private readonly QuantitativeFilterService _quantFilter;
     private readonly IOllamaSignalEngine _signalEngine;
+
+    /// <summary>
+    /// The same engine seen through the session contract. A test double — or any engine that only
+    /// knows the single-book contract — leaves this null, and a session is priced one book at a time.
+    /// </summary>
+    private readonly IOllamaSignalSessionEngine? _sessionEngine;
     private readonly ISignalRepository _repository;
     private readonly ILogger<SignalPipelineService> _logger;
     private readonly IKnowledgeRetrievalService? _knowledge;
@@ -48,6 +55,7 @@ public sealed class SignalPipelineService
         _marketDataProvider = marketDataProvider;
         _quantFilter = quantFilter;
         _signalEngine = signalEngine;
+        _sessionEngine = signalEngine as IOllamaSignalSessionEngine;
         _repository = repository;
         _logger = logger;
         _knowledge = knowledge;
@@ -56,15 +64,236 @@ public sealed class SignalPipelineService
         _portfolio = portfolioService;
     }
 
+    /// <summary>
+    /// Runs (or reuses) one horizon's book. A book already stored for the (date, horizon) pair
+    /// is returned from storage instead of paying for another ranking: pressing Run twice would
+    /// otherwise spend the same model budget twice and change nothing.
+    /// </summary>
+    public Task<SignalRunDto> RunAsync(
+        DateOnly runDate,
+        SignalHorizon horizon,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(runDate, horizon, force: false, cancellationToken);
+
+    /// <summary>
+    /// Runs one horizon's book. <paramref name="force"/> <c>true</c> regenerates a stored book —
+    /// the terminal's deliberate "re-run this day" — while the default reuses what is stored.
+    /// </summary>
     public async Task<SignalRunDto> RunAsync(
         DateOnly runDate,
         SignalHorizon horizon,
+        bool force,
         CancellationToken cancellationToken = default)
     {
         var snapshot = await _repository.GetSnapshotAsync(runDate, cancellationToken);
         IReadOnlyList<StockDailyMetric> metrics = snapshot is null
             ? Array.Empty<StockDailyMetric>()
             : await _repository.GetMetricsAsync(runDate, cancellationToken);
+
+        // A stored book is finished work. Checking before the fetch keeps a repeat press from
+        // re-downloading the tape as well as from re-ranking it.
+        if (!force &&
+            await TryBuildStoredRunAsync(runDate, horizon, snapshot, metrics, cancellationToken) is { } storedRun)
+        {
+            return storedRun;
+        }
+
+        var tape = await LoadTapeAsync(runDate, horizon, snapshot, metrics, cancellationToken);
+
+        // A Saturday request is served by Friday's close, so the feed re-dates the run. If that
+        // resolved session already has a book, reuse it: the tape was just re-downloaded, but paying
+        // the model to rewrite the same session would add nothing.
+        if (!force && tape.FreshFetch &&
+            await TryBuildStoredRunAsync(tape.RunDate, horizon, tape.Snapshot, tape.Metrics, cancellationToken) is { } resolvedRun)
+        {
+            return resolvedRun;
+        }
+
+        var prepared = await PrepareBookAsync(tape, horizon, cancellationToken);
+        var result = await _signalEngine.GenerateSignalAsync(prepared.Request, cancellationToken);
+
+        return await FinalizeBookAsync(prepared, result, cancellationToken);
+    }
+
+    /// <summary>
+    /// Produces the whole session — the same four books the scheduler stamps after the close, in the
+    /// desk's reporting order (DAY, WEEK, MONTH, YEAR). Each book already stored is reused, so a
+    /// second call resumes a partial session instead of paying for the finished books again.
+    /// <para>
+    /// The books that still need pricing are ranked together in one model call when the engine
+    /// supports it: the tape, the regime, the breadth and the macro dials are then bought once
+    /// instead of once per book. A book the session did not produce — or a session call that failed
+    /// outright — is re-asked on its own, so one bad book never costs the other three. One horizon
+    /// failing still leaves the completed books stored; the caller retries and only the missing one
+    /// is paid for.
+    /// </para>
+    /// </summary>
+    public async Task<IReadOnlyList<SignalRunDto>> RunAllAsync(
+        DateOnly runDate,
+        bool force = false,
+        CancellationToken cancellationToken = default)
+    {
+        var horizons = ProbabilisticEdgeService.AllHorizons;
+        var snapshot = await _repository.GetSnapshotAsync(runDate, cancellationToken);
+        IReadOnlyList<StockDailyMetric> metrics = snapshot is null
+            ? Array.Empty<StockDailyMetric>()
+            : await _repository.GetMetricsAsync(runDate, cancellationToken);
+
+        var runs = new Dictionary<SignalHorizon, SignalRunDto>(horizons.Count);
+        var pending = new List<SignalHorizon>(horizons.Count);
+
+        foreach (var horizon in horizons)
+        {
+            if (!force &&
+                await TryBuildStoredRunAsync(runDate, horizon, snapshot, metrics, cancellationToken) is { } stored)
+            {
+                runs[horizon] = stored;
+                continue;
+            }
+
+            pending.Add(horizon);
+        }
+
+        if (pending.Count == 0)
+        {
+            return horizons.Select(horizon => runs[horizon]).ToList();
+        }
+
+        // One tape for the whole session: the same snapshot, the same metrics, the same breadth.
+        var tape = await LoadTapeAsync(runDate, horizons[0], snapshot, metrics, cancellationToken);
+
+        if (tape.FreshFetch && tape.RunDate != runDate)
+        {
+            var stillPending = new List<SignalHorizon>(pending.Count);
+
+            foreach (var horizon in pending)
+            {
+                if (!force &&
+                    await TryBuildStoredRunAsync(tape.RunDate, horizon, tape.Snapshot, tape.Metrics, cancellationToken) is { } resolved)
+                {
+                    runs[horizon] = resolved;
+                    continue;
+                }
+
+                stillPending.Add(horizon);
+            }
+
+            pending = stillPending;
+        }
+
+        var prepared = new List<PreparedBook>(pending.Count);
+        var failures = new List<Exception>();
+
+        foreach (var horizon in pending)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            try
+            {
+                prepared.Add(await PrepareBookAsync(tape, horizon, cancellationToken));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // A horizon that cannot even be screened must not cost the other three their run.
+                failures.Add(ex);
+                _logger.LogError(ex, "The {Horizon} book could not be prepared for {Date}.", horizon, runDate);
+            }
+        }
+
+        if (prepared.Count > 0)
+        {
+            foreach (var (book, result) in await GenerateBooksAsync(prepared, failures, cancellationToken))
+            {
+                try
+                {
+                    runs[book.Horizon] = await FinalizeBookAsync(book, result, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    failures.Add(ex);
+                    _logger.LogError(
+                        ex,
+                        "The {Horizon} book failed after its ranking came back for {Date}.",
+                        book.Horizon,
+                        runDate);
+                }
+            }
+        }
+
+        if (failures.Count > 0)
+        {
+            // The books that did complete are already stored, so the caller's retry only pays for the
+            // ones that failed; the first error is still reported as the session's error.
+            ExceptionDispatchInfo.Capture(failures[0]).Throw();
+        }
+
+        return horizons.Select(horizon => runs[horizon]).ToList();
+    }
+
+    /// <summary>
+    /// One day's market state as the desk sees it. <see cref="FreshFetch"/> says the tape came off
+    /// the wire during this call (so the session date may have been re-dated by the feed), and
+    /// <see cref="BarrierStatsByTicker"/> is only valid for <see cref="FanoutHorizon"/>: barrier
+    /// geometry is a function of the horizon, and a book never grades itself on another book's bars.
+    /// </summary>
+    private sealed record SessionTape(
+        DateOnly RunDate,
+        DailyMarketSnapshot Snapshot,
+        IReadOnlyList<StockDailyMetric> Metrics,
+        bool FreshFetch,
+        SignalHorizon FanoutHorizon,
+        IReadOnlyDictionary<string, BarrierStatistics>? BarrierStatsByTicker);
+
+    /// <summary>
+    /// One book, fully prepared: its own disclosure window, candidate screen, playbooks, track record
+    /// and order-ticket context, plus the request the engine will see. Prepared before any model call,
+    /// so a session can ask for all four books at once and still build each from its own inputs.
+    /// </summary>
+    private sealed record PreparedBook(
+        DateOnly RunDate,
+        SignalHorizon Horizon,
+        DailyMarketSnapshot Snapshot,
+        IReadOnlyList<StockDailyMetric> HorizonMetrics,
+        IReadOnlyList<StockDailyMetric> Candidates,
+        SignalRun? PreviousRun,
+        IReadOnlyList<KnowledgeSnippet> Playbooks,
+        MarketBreadth Breadth,
+        IReadOnlyList<SectorRotationDto> SectorRotation,
+        LearnedEdgeModel? LearnedModel,
+        decimal CalibrationOffsetPct,
+        IReadOnlyDictionary<string, BarrierStatistics>? BarrierStatsByTicker,
+        IReadOnlyDictionary<string, StockFundamentalsDto> Fundamentals,
+        IReadOnlyDictionary<string, InsiderActivitySummaryDto> Insiders,
+        IReadOnlyDictionary<string, ForeignFlowStreakDto> ForeignStreaks,
+        IReadOnlyDictionary<string, TickerResearchNoteSummaryDto> ResearchNotes,
+        IReadOnlyDictionary<string, PeerValuationContextDto> PeerValuation,
+        IReadOnlyList<string> DataQualityWarnings,
+        BookSizingSnapshot? Book,
+        OllamaSignalRequest Request);
+
+    /// <summary>
+    /// The day's tape: the stored snapshot and metrics when the desk already has them, otherwise one
+    /// live fetch that is attributed, merged with the rolling disclosure history and persisted.
+    /// Shared by every book of a session, so the exchange is read once per call —
+    /// <paramref name="fanoutHorizon"/> is the horizon whose screen orders the per-company disclosure
+    /// fan-out, exactly as the per-horizon loop did for its first book.
+    /// </summary>
+    private async Task<SessionTape> LoadTapeAsync(
+        DateOnly requestedDate,
+        SignalHorizon fanoutHorizon,
+        DailyMarketSnapshot? snapshot,
+        IReadOnlyList<StockDailyMetric> metrics,
+        CancellationToken cancellationToken)
+    {
+        var runDate = requestedDate;
         var freshFetch = false;
         IReadOnlyDictionary<string, BarrierStatistics>? barrierStatsByTicker = null;
 
@@ -98,7 +327,7 @@ public sealed class SignalPipelineService
                     $"None of the {batch.Stocks.Count} live tickers had enough history to compute the 200-day trend for {runDate:yyyy-MM-dd}.");
             }
 
-            var fetchProfile = HorizonProfile.For(horizon);
+            var fetchProfile = HorizonProfile.For(fanoutHorizon);
             barrierStatsByTicker = batch.Stocks
                 .Where(stock => stock.Bars.Count >= ProbabilisticEdgeService.MinimumHistoryBars)
                 .ToDictionary(
@@ -118,7 +347,7 @@ public sealed class SignalPipelineService
             var fanoutOrderingContext = await LoadPreScreenInstitutionalContextAsync(runDate, metrics, cancellationToken);
             metrics = await EnrichCompanyDisclosuresAsync(
                 runDate,
-                horizon,
+                fanoutHorizon,
                 metrics,
                 fanoutOrderingContext,
                 cancellationToken);
@@ -156,6 +385,29 @@ public sealed class SignalPipelineService
             metrics = await MergeRollingDisclosuresAsync(runDate, metrics, cancellationToken);
         }
 
+        return new SessionTape(
+            runDate,
+            snapshot!,
+            metrics,
+            freshFetch,
+            fanoutHorizon,
+            barrierStatsByTicker);
+    }
+
+    /// <summary>
+    /// Everything one book needs before the model is asked: its own disclosure window, its candidate
+    /// screen, its playbooks, its own track record and its order-ticket context, assembled into the
+    /// request the engine sees. Pure reads apart from the enrichment calls, so preparing four books
+    /// costs no model budget.
+    /// </summary>
+    private async Task<PreparedBook> PrepareBookAsync(
+        SessionTape tape,
+        SignalHorizon horizon,
+        CancellationToken cancellationToken)
+    {
+        var runDate = tape.RunDate;
+        var snapshot = tape.Snapshot;
+        var metrics = tape.Metrics;
         var profile = HorizonProfile.For(horizon);
 
         // The persisted row keeps the full 120-day history. Each book only sees its own window,
@@ -231,6 +483,10 @@ public sealed class SignalPipelineService
         var (fundamentalsByTicker, insidersByTicker, foreignStreaksByTicker, upcomingMacroEvents, researchNotesByTicker, peerValuationByTicker, disclosureExcerptsByTicker) =
             await LoadInstitutionalContextAsync(runDate, horizon, candidates, horizonMetrics, snapshot.UsdPhp, cancellationToken);
 
+        // The fresh barriers belong to the horizon whose screen ordered the fan-out. Every other book
+        // restores its own geometry from its stored row, exactly as a no-fetch run always did.
+        var barrierStatsByTicker = tape.FanoutHorizon == horizon ? tape.BarrierStatsByTicker : null;
+
         if (barrierStatsByTicker is null)
         {
             var restored = new Dictionary<string, BarrierStatistics>(StringComparer.OrdinalIgnoreCase);
@@ -288,29 +544,60 @@ public sealed class SignalPipelineService
             peerValuationByTicker,
             disclosureExcerptsByTicker,
             book?.ToPromptContext());
-        var result = await _signalEngine.GenerateSignalAsync(request, cancellationToken);
 
-        var run = BuildRun(
+        return new PreparedBook(
             runDate,
             horizon,
+            snapshot,
             horizonMetrics,
             candidates,
             previousRun,
-            result.Output,
             playbooks,
-            snapshot.MarketRegime,
             marketBreadth,
             sectorRotation,
-            snapshot.Us10YClosePct,
-            snapshot.NetForeignFlowPhp,
             learnedModel,
             calibrationOffsetPct,
             barrierStatsByTicker,
-            snapshot.PseiRealizedVol20dPct,
             fundamentalsByTicker,
             insidersByTicker,
             foreignStreaksByTicker,
-            peerValuationByTicker);
+            researchNotesByTicker,
+            peerValuationByTicker,
+            dataQualityWarnings,
+            book,
+            request);
+    }
+
+    /// Builds the run from one book's answer, stamps its provenance and stores it. The deterministic
+    /// tail — plan normalisation, the fee-adjusted reward gate, the server-owned odds, drift and
+    /// drops — is identical whether the answer came from a one-book call or from a session batch.
+    /// </summary>
+    private async Task<SignalRunDto> FinalizeBookAsync(
+        PreparedBook book,
+        OllamaSignalResult result,
+        CancellationToken cancellationToken)
+    {
+        var run = BuildRun(
+            book.RunDate,
+            book.Horizon,
+            book.HorizonMetrics,
+            book.Candidates,
+            book.PreviousRun,
+            result.Output,
+            book.Playbooks,
+            book.Snapshot.MarketRegime,
+            book.Breadth,
+            book.SectorRotation,
+            book.Snapshot.Us10YClosePct,
+            book.Snapshot.NetForeignFlowPhp,
+            book.LearnedModel,
+            book.CalibrationOffsetPct,
+            book.BarrierStatsByTicker,
+            book.Snapshot.PseiRealizedVol20dPct,
+            book.Fundamentals,
+            book.Insiders,
+            book.ForeignStreaks,
+            book.PeerValuation);
 
         // Provenance travels with the book: which model, which prompt, which sampling settings
         // and what it cost. Without it a ranking can never be compared with another one.
@@ -318,24 +605,183 @@ public sealed class SignalPipelineService
         await _repository.SaveSignalRunAsync(run, cancellationToken);
 
         _logger.LogInformation(
-            "Signal run {Date} {Horizon} completed with {Engine}: {Items} picks and {Drops} drops.",
-            runDate,
-            horizon,
+            "Signal run {Date} {Horizon} completed with {Engine}{Batch}: {Items} picks and {Drops} drops.",
+            book.RunDate,
+            book.Horizon,
             _signalEngine.EngineName,
+            result.Metadata.PromptBatchId is null
+                ? string.Empty
+                : $" (session batch of {result.Metadata.PromptBatchSize})",
             run.Items.Count,
             run.Drops.Count);
 
-        var metricsByTicker = horizonMetrics.ToDictionary(m => m.Ticker, StringComparer.OrdinalIgnoreCase);
+        var metricsByTicker = book.HorizonMetrics.ToDictionary(m => m.Ticker, StringComparer.OrdinalIgnoreCase);
 
         return SignalRunMapper.ToDto(
             run,
             metricsByTicker,
+            book.Book,
+            book.DataQualityWarnings,
+            book.Fundamentals,
+            book.Insiders,
+            book.ForeignStreaks,
+            book.ResearchNotes);
+    }
+
+    /// <summary>
+    /// Asks the model for every prepared book. More than one book is sent as a single session call
+    /// when the engine supports it, and the books the session did not produce are re-asked on their
+    /// own. A session call that fails outright falls back to the per-book loop, so batching can only
+    /// ever save tokens — never a book.
+    /// </summary>
+    private async Task<IReadOnlyList<(PreparedBook Book, OllamaSignalResult Result)>> GenerateBooksAsync(
+        IReadOnlyList<PreparedBook> books,
+        List<Exception> failures,
+        CancellationToken cancellationToken)
+    {
+        if (books.Count == 1 || _sessionEngine is null)
+        {
+            return await GenerateEachBookAsync(books, failures, cancellationToken);
+        }
+
+        try
+        {
+            var requests = books.Select(book => book.Request).ToList();
+            var session = await _sessionEngine.GenerateSessionAsync(
+                new OllamaSessionRequest(books[0].RunDate, requests),
+                cancellationToken);
+
+            var results = new List<(PreparedBook Book, OllamaSignalResult Result)>(books.Count);
+            var missing = new List<PreparedBook>();
+
+            foreach (var book in books)
+            {
+                if (session.Books.TryGetValue(book.Horizon, out var output))
+                {
+                    results.Add((book, new OllamaSignalResult(output, session.Metadata)));
+                    continue;
+                }
+
+                missing.Add(book);
+            }
+
+            if (missing.Count > 0)
+            {
+                _logger.LogWarning(
+                    "The session call did not produce {Missing} book(s); they are priced one at a time.",
+                    string.Join(", ", missing.Select(book => book.Horizon)));
+
+                results.AddRange(await GenerateEachBookAsync(missing, failures, cancellationToken));
+            }
+
+            return results;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OllamaConfigurationException)
+        {
+            // A missing key (or an unusable endpoint) is not something a smaller prompt can fix.
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "The one-call session failed; the {Count} books of this session are priced one at a time instead.",
+                books.Count);
+
+            return await GenerateEachBookAsync(books, failures, cancellationToken);
+        }
+    }
+
+    private async Task<IReadOnlyList<(PreparedBook Book, OllamaSignalResult Result)>> GenerateEachBookAsync(
+        IReadOnlyList<PreparedBook> books,
+        List<Exception> failures,
+        CancellationToken cancellationToken)
+    {
+        var results = new List<(PreparedBook Book, OllamaSignalResult Result)>(books.Count);
+
+        foreach (var book in books)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            try
+            {
+                results.Add((book, await _signalEngine.GenerateSignalAsync(book.Request, cancellationToken)));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // One book's model failure does not stop the others: its error is reported and the
+                // rest are still priced and stored.
+                failures.Add(ex);
+                _logger.LogError(
+                    ex,
+                    "The {Horizon} book could not be priced on its own for {Date}.",
+                    book.Horizon,
+                    book.RunDate);
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// The stored book for this (date, horizon), mapped into the same DTO a fresh run returns, or
+    /// <c>null</c> when the desk has not priced that session yet. The order-ticket context is
+    /// best-effort: a blotter read failure hides the tickets instead of failing a stored run.
+    /// </summary>
+    private async Task<SignalRunDto?> TryBuildStoredRunAsync(
+        DateOnly runDate,
+        SignalHorizon horizon,
+        DailyMarketSnapshot? snapshot,
+        IReadOnlyList<StockDailyMetric> metrics,
+        CancellationToken cancellationToken)
+    {
+        var stored = await _repository.GetRunAsync(runDate, horizon, cancellationToken);
+
+        if (stored is null)
+        {
+            return null;
+        }
+
+        _logger.LogInformation(
+            "The {Date} {Horizon} book already exists (run {RunId}); returning it instead of calling the model again. Pass force=true to regenerate.",
+            stored.RunDate,
+            horizon,
+            stored.Id);
+
+        BookSizingSnapshot? book = null;
+
+        if (_portfolio is not null)
+        {
+            try
+            {
+                book = await _portfolio.GetBookSizingSnapshotAsync(cancellationToken, horizon);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Order-ticket context unavailable for the stored {Horizon} run.", horizon);
+            }
+        }
+
+        var metricsByTicker = metrics.ToDictionary(m => m.Ticker, StringComparer.OrdinalIgnoreCase);
+
+        return SignalRunMapper.ToDto(
+            stored,
+            metricsByTicker,
             book,
-            dataQualityWarnings,
-            fundamentalsByTicker,
-            insidersByTicker,
-            foreignStreaksByTicker,
-            researchNotesByTicker);
+            BuildDataQualityWarnings(snapshot, metrics),
+            reused: true);
     }
 
     public static IReadOnlyList<string> BuildDataQualityWarnings(
@@ -1013,7 +1459,6 @@ public sealed class SignalPipelineService
         }
     }
 
-
     /// <summary>
     /// Builds the rolling disclosure view for this run. The stored ticker rows over the
     /// maximum window are folded into today's filings, deduplicated and capped. History is an
@@ -1552,6 +1997,8 @@ public sealed class SignalPipelineService
         run.PromptCharacters = metadata.PromptCharacters;
         run.SchemaConstrained = metadata.SchemaConstrained;
         run.FastExtractionApplied = metadata.FastExtractionApplied;
+        run.PromptBatchId = metadata.PromptBatchId;
+        run.PromptBatchSize = metadata.PromptBatchSize;
     }
 
     private static SignalItem CreateItem(
@@ -1791,5 +2238,3 @@ public sealed class SignalPipelineService
     private static string FormatMoney(decimal value) =>
         value.ToString("0.###", CultureInfo.InvariantCulture);
 }
-
-

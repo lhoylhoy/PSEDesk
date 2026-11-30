@@ -2,19 +2,126 @@
 
 **Status snapshot:** 2026-11-30 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
 
-**Latest verification:** **690 backend tests green + 1 skipped (691 total) / 104 frontend tests green**
-(2026-11-30; newest pass is the **rest of the audit — A-02 … A-14 all closed**: security headers/HSTS/no Kestrel
-banner, keyed reads in `LicensedCommercial`, non-backtracking regexes, an 8 MB upstream ceiling, the proxy caveat,
-all six band edges, the calendar tripwire, committed lock files, a `0600` book and the ticker shape gate; the newest
-*source* pass before it is **A-01 — portfolio prices and capital are now bounded**, six regression tests; before
-that **Milestone 2 — Phase C slice 1, the 63-session correlation haircut** — following Milestone 1 (Phase A +
-Phase B institutional risk governance & horizon decision engines), the 2026-11-29 LLM Decision-Quality Upgrade,
-Phases 1–3 of the 5-tier institutional research stack, and the forecast accuracy & parity overhaul).
- Everything past the LLM step is still unverified live here because `OLLAMA_API_KEY` is unset in the shell. The
-audit backlog is empty; what remains for a licensed deployment is per-user identity, audit logging and an external
-spend cap, none of which this repository can supply. One reviewed golden moved in Milestone 1: the `YEAR` barrier
-block in `quantitative_filter_metrics.json`; all four `backtest_*.json` files are byte-identical, Phase C slice 1
-moved no golden at all, and neither audit pass moved one either.
+**Latest verification:** **711 backend tests green + 1 skipped (712 total) / 104 frontend tests green**
+(2026-11-30; newest pass is **token-cost slice 2 — one Ollama call prices all four horizons**: the session
+prompt prints the tape once, the pipeline batches the missing books, `PromptBatchId`/`PromptBatchSize`
+provenance + migration, and the scheduler moved onto `run-all`; fifteen new tests, the single-book prompts
+verified byte-identical, no golden moved. Before it, token-cost slice 1 — idempotent `RunAsync(force)` and
+`POST /api/signals/run-all`. The newest *feature* source pass is **Milestone 2 — Phase C slice 1, the
+63-session correlation haircut**, following Milestone 1 (Phase A + Phase B institutional risk governance &
+horizon decision engines), the 2026-11-29 LLM Decision-Quality Upgrade, Phases 1–3 of the 5-tier
+institutional research stack, and the forecast accuracy & parity overhaul). Everything past the LLM step is
+still unverified live here because `OLLAMA_API_KEY` is unset in the shell, so the real token saving of the
+batch is **not yet measured**. The audit backlog is empty; what remains for a licensed deployment is
+per-user identity, audit logging and an external spend cap, none of which this repository can supply.
+One reviewed golden moved in Milestone 1: the `YEAR` barrier block in `quantitative_filter_metrics.json`;
+all four `backtest_*.json` files are byte-identical, and every pass since has moved no golden.
+
+## Token-cost pass, slice 2 (2026-11-30 — one call prices the whole session)
+
+Slice 1 stopped paying twice for the same book. Slice 2 stops paying four times for the same tape: the four
+books of a session are ranked by **one** model call whose prompt prints the shared market block once.
+
+| Command | Result |
+| --- | --- |
+| `dotnet build` (backend, `PseSignalDesk.slnx`) | **Build succeeded. 0 Warning(s) 0 Error(s)** |
+| `dotnet test` (backend) | **Failed: 0, Passed: 711, Skipped: 1, Total: 712** (9 s) — +15 tests, **no golden moved** |
+| `cd frontend && npm test` | **104/104 pass, 0 fail** (unchanged — no frontend code in this slice) |
+| prompt identity harness (temporary test, removed after) | `BuildSystemPrompt` for all four horizons and `BuildUserPrompt` for all four: **byte-identical** before vs after the prompt-builder refactor |
+
+What works now:
+
+- **`IOllamaSignalSessionEngine`** (`GenerateSessionAsync(OllamaSessionRequest) → OllamaSessionResult`) is
+  implemented by the same `OllamaSignalEngine`; `SignalPipelineService` picks it up with a cast on the
+  injected `IOllamaSignalEngine`, so a test double (or any engine that only knows the single-book contract)
+  degrades to one call per book instead of failing.
+- **The prompt.** `BuildSessionSystemPrompt` composes the system prompt from **one copy** of every rule
+  (missions become a list; rules 4/7/8/14 speak per book), and `BuildSessionUserPrompt` prints the market
+  block once followed by one `### BOOK: <HORIZON>` section per book (playbooks, candidates, yesterday's
+  list, book state). `SessionResponseSchemaJson` is built from a single book template — **no `$ref`**,
+  because structured-output backends compile the schema into a grammar — and a book's `top_10` may be empty
+  so one hopeless book cannot poison the other three.
+- **The parser.** `SignalJsonParser.ParseSession` validates each book independently and returns the valid
+  ones plus horizon-prefixed errors; a book that fails is re-asked on its own.
+- **The pipeline.** `RunAsync` is now `LoadTapeAsync` → `PrepareBookAsync` → engine → `FinalizeBookAsync`.
+  `RunAllAsync` loads the tape once (`LoadTapeAsync` with `AllHorizons[0]` as the disclosure fan-out
+  horizon, exactly what the old first-book loop did), prepares every missing book, and sends them as one
+  `OllamaSessionRequest`. `GenerateBooksAsync` falls back to per-book when the session call throws and
+  re-asks only the books the session left out.
+- **Isolation.** A horizon that cannot be prepared, a book the model fails to price, and a book whose
+  deterministic tail rejects its answer are each logged and skipped; the others are still stored and the
+  first error is rethrown afterwards, so the endpoint's 400/502 and the retry semantics are unchanged.
+- **Provenance.** `SignalRun.PromptBatchId` (nullable, 64) + `PromptBatchSize` (default 1), migration
+  `20261130113524_AddSignalPromptBatchProvenance`, surfaced as `ModelProvenanceDto.PromptBatchId/Size`.
+  Four runs of one call share the id and the call's token counts.
+- **Budgets.** `OllamaCloud:SessionNumCtx` 32768, `SessionNumPredict` 8192,
+  `SessionRequestTimeoutSeconds` 300 (pinned in `appsettings.json`). Each call now enforces its own budget
+  with a linked `CancellationTokenSource`, and the typed client's `Timeout` is only the outer ceiling
+  (max of both + 30 s), so the single-book 180 s bound is unchanged.
+- **Scheduler.** One DI scope for the session (the fast-extraction latch now covers all four books) and
+  `RunAllAsync(runDate, force: true)`; per-book isolation keeps the old "one bad horizon cannot block the
+  other three" property.
+- **Fast extraction.** One cheap pass per session, built from the book with the widest candidate table and
+  attached to every book — four calls would have given back what the batch saved.
+
+Still open:
+
+- **Real token counts.** `OLLAMA_API_KEY` is unset here, so the estimated ~13–17k session prompt vs ~36k
+  for four calls is still an estimate. Measure on the next live run before tuning `SessionNumCtx`.
+- **No UI surface for the batch.** The batch id is in the API only; the terminal does not show it.
+- `PromptEvalService` (the `eval-llm` benchmark) still prices one book per call on purpose: it compares
+  prompts, so a mixed session would compare two things at once.
+
+## Token-cost pass, slice 1 (2026-11-30 — idempotent runs + `run-all`)
+
+The goal was to stop paying twice for the same four-horizon ranking. This slice changes **no prompt and
+no model setting**; the batching itself (one Ollama session call for four books) shipped as slice 2, above.
+
+| Command | Result |
+| --- | --- |
+| `dotnet build` (backend, `PseSignalDesk.slnx`) | **Build succeeded. 0 Warning(s) 0 Error(s)** |
+| `dotnet test` (backend) | **Failed: 0, Passed: 696, Skipped: 1, Total: 697** (9 s) — +6 tests, **no golden moved** |
+| `cd frontend && npm test` | **104/104 pass, 0 fail** |
+| `cd frontend && npm run build` | `tsc --noEmit` clean, `✓ built in 224ms` |
+
+What works now:
+
+- **`RunAsync(runDate, horizon, force)`** returns the stored book for `(runDate, horizon)` with
+  `Reused = true` and never calls the model. The check runs before the fetch and again after a
+  weekend/holiday re-date; `force = true` regenerates. The 3-argument overload keeps its signature
+  and means `force = false`; the 15:35 scheduler passes `force: true` so a pre-close manual run
+  cannot suppress the post-close re-rank.
+- **`POST /api/signals/run-all?date=…&force=false`** → `RunAllAsync` loops
+  `ProbabilisticEdgeService.AllHorizons` (DAY, WEEK, MONTH, YEAR) under one `DeskWorkGate` lease and one
+  `MarketDataProvider.InvalidateCache()`, reusing stored horizons. A failure answers the same
+  400/502/503 as `run-now` through one `RunFailure` helper; completed books stay stored, so a retry only
+  pays for the missing horizons.
+- **`DeskRateLimitPolicies.Session`** + `Compliance:SessionRequestsPerHour` (default `6`, clamped
+  1–1000, pinned in `appsettings.json`). One `run-all` can spend four rankings while the limiter counts
+  requests, so the whole-session endpoint gets a quarter of the expensive budget; the `429` detail now
+  names it. `run-now` stays on `Expensive`.
+- **Reused DTOs are enriched like the list endpoints.** `EnrichReusedRunAsync` re-reads the stored run
+  and attaches fundamentals, insider flow, foreign streaks, research notes and a freshly sized order
+  ticket (best-effort: a failure returns the plain book). `BuildEnvelopeAsync` and the reuse path now
+  share `LoadStoredInstitutionalContextAsync`, so the two cannot drift.
+- **Terminal.** `signalsApi.runNow(horizon, date, force)`; the header action passes
+  `force = viewingHistory`, so "Re-run This Day" regenerates a past session while the latest session is
+  never bought twice. The notice reads "Already screened…" / "N names already ranked…" when `reused`.
+  `SignalRun.Reused` is optional on the TS type; no other shape changed.
+
+Known limitations / next candidates:
+
+- **The actual batching is still open (slice 2).** One session call returning four books was estimated
+  at ~13–17k prompt tokens versus ~36k today; it needs a `SessionSignalOutput`/`ISessionSignalEngine`,
+  book-scoped prompts and schema, a parser split, larger `NumCtx`/`NumPredict` and a per-book fallback.
+  Two decisions block it: (a) an EF migration for `PromptBatchId`/`PromptBatchSize` versus four rows
+  sharing one `PromptHash`, and (b) whether the scheduler moves to `run-all` or keeps its per-horizon
+  loop (moving it would also let the fast-extraction latch cover all four horizons via one DI scope).
+- **The scheduler still runs four scopes**, one per horizon, so it repeats the optional fast-extraction
+  call four times — the latch is per engine instance, not per session. `run-all` shares one scope for
+  all four, so the latch does hold there.
+- **No UI surface for `run-all` yet**: it is an operator/`curl` endpoint (and the future slice-2 seam).
+- Live token counts are still unmeasured; `OLLAMA_API_KEY` is unset in the shell.
 
 ## Audit remediation verification (2026-11-30 — A-02 … A-14, the rest of `audit_report.md` §3)
 
@@ -1179,7 +1286,7 @@ Not run: `dotnet ef database update` (startup applies migrations), any network c
 - [x] Full REST surface: signals (`latest`, `by-date`, `dates`, `ticker/{symbol}/history`, `scorecard`, `backtest`, `model`, `train`, `train-all`, `desk-memory`, `run-now`, `quotation-report`), research (`catalog`, `{symbol}` with horizon/`averageCost`/`shares`), portfolio (summary, settings, order-ticket, trades, stop, close, trim), knowledge (list, reindex, upload, delete), `/health` and `GET /api/health/feeds` (per-upstream feed ledger).
 - [x] RFC 7807 errors: `400` config/input/attestation/rule violation, `404` unknown session/document, `409` protected document, `409` a run or training job already in progress, `429` too many expensive requests (`Retry-After`), `499` client abort, `502` generation, `503` feed.
 - [x] `ComplianceGuardMiddleware` (loopback-only in `PersonalLocal`, constant-time operator key on writes in `LicensedCommercial`, `/health` bypass) and `AllowedHosts` narrowed to loopback names.
-- [x] **Bounded expensive work** — `DeskWorkGate` makes `run-now`/`train`/`train-all` mutually exclusive (`409`); three fixed one-hour policies answer `429` + `Retry-After`: `Expensive` (`Compliance:ExpensiveRequestsPerHour`, default 30, clamped 1–1000) on those three plus `backtest`, `Upstream` (`ResearchRequestsPerHour`, default 120, clamped 1–10000) on `research/{symbol}`, and `Model` (`KnowledgeRequestsPerHour`, default 10, clamped 1–1000) on `knowledge/upload|reindex`. `UseRateLimiter()` runs after the compliance guard so a refused caller never burns budget; stored reads are uncapped. Verified live on `:5411` (`503, 503, 429`), `:5412` (concurrent `409`), `:5421` (research `503 → 429`, knowledge `200 → 429`) and `:5422` (`401 ×4 → 429`).
+- [x] **Bounded expensive work** — `DeskWorkGate` makes `run-now`/`run-all`/`train`/`train-all` mutually exclusive (`409`); four fixed one-hour policies answer `429` + `Retry-After`: `Expensive` (`Compliance:ExpensiveRequestsPerHour`, default 30, clamped 1–1000) on `run-now` plus `backtest`/`train`/`train-all`, `Session` (`SessionRequestsPerHour`, default 6, clamped 1–1000) on `run-all` because one call can price four horizons, `Upstream` (`ResearchRequestsPerHour`, default 120, clamped 1–10000) on `research/{symbol}`, and `Model` (`KnowledgeRequestsPerHour`, default 10, clamped 1–1000) on `knowledge/upload|reindex`. `UseRateLimiter()` runs after the compliance guard so a refused caller never burns budget; stored reads are uncapped. Verified live on `:5411` (`503, 503, 429`), `:5412` (concurrent `409`), `:5421` (research `503 → 429`, knowledge `200 → 429`) and `:5422` (`401 ×4 → 429`).
 - [x] **`LicensedCommercial` reachable from the UI** — `lib/operatorKey.ts` + `VITE_OPERATOR_API_KEY` put `X-PseDesk-Key` on mutating requests only, and `Compliance:AllowedHosts` widens the host allowlist only when the licensed mode is declared.
 - [x] First-run legal gate (`lib/legalConsent.ts` v2, `LegalDisclaimerGate`) plus `LICENSE`, `DISCLAIMER.md` (§7 single-reader rule), `PRIVACY.md`, `THIRD_PARTY_NOTICES.md`; non-solicitation copy across the prompt and the UI.
 - [x] `RequestCancellationMiddleware` (499), caller-cancellation rethrow in the provider, and a one-macrotask deferral in the terminal that removes the common StrictMode abort.
