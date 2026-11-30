@@ -222,6 +222,64 @@ public sealed class PortfolioServiceTests
     }
 
     [Fact]
+    public async Task UpdateSettingsAsync_rejects_starting_capital_above_the_desk_ceiling()
+    {
+        // audit A-01: `decimal.MaxValue` was persisted, overflowed the sizing maths and left every
+        // later ticket answering 500. The ceiling keeps the account usable instead.
+        var portfolio = new FakePortfolioRepository();
+        var service = CreateService(portfolio);
+
+        var error = await Assert.ThrowsAsync<PortfolioRuleViolationException>(
+            () => service.UpdateSettingsAsync(new PortfolioSettingsUpdateRequest(decimal.MaxValue)));
+
+        Assert.Contains("ceiling", error.Message, StringComparison.Ordinal);
+        Assert.Equal(1_000_000m, portfolio.Account.StartingCapitalPhp);
+        Assert.Equal(1_000_000m, portfolio.Account.CashBalancePhp);
+    }
+
+    [Fact]
+    public async Task GetOrderTicketAsync_rejects_an_entry_above_the_tradable_ceiling()
+    {
+        var service = CreateService(new FakePortfolioRepository());
+
+        var error = await Assert.ThrowsAsync<PortfolioRuleViolationException>(
+            () => service.GetOrderTicketAsync(
+                "ICT",
+                decimal.MaxValue,
+                1m,
+                decimal.MaxValue,
+                EdgeVerdict.TRADE));
+
+        Assert.Contains("not an orderable PSE price", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OpenTradeAsync_rejects_an_entry_above_the_tradable_ceiling()
+    {
+        var service = CreateService(new FakePortfolioRepository());
+
+        var error = await Assert.ThrowsAsync<PortfolioRuleViolationException>(
+            () => service.OpenTradeAsync(
+                BuildOpenRequest(shares: 1_000, entryPrice: decimal.MaxValue, stopLoss: 1m, targetPrice: decimal.MaxValue)));
+
+        Assert.Contains("not an orderable PSE price", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CloseTradeAsync_rejects_an_exit_price_above_the_tradable_ceiling()
+    {
+        // The fee identities answer zero for such a price, so without the bound the position would
+        // settle at PHP 0 instead of the caller being told the fill price is impossible.
+        var service = CreateService(new FakePortfolioRepository());
+        var opened = await service.OpenTradeAsync(BuildOpenRequest(shares: 1_000));
+
+        var error = await Assert.ThrowsAsync<PortfolioRuleViolationException>(
+            () => service.CloseTradeAsync(opened.Id, new CloseTradeRequest(decimal.MaxValue)));
+
+        Assert.Contains("ceiling", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task GetSummaryAsync_measures_the_drawdown_from_the_stored_equity_peak()
     {
         var portfolio = new FakePortfolioRepository();

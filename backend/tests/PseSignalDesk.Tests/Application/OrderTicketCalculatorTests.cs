@@ -706,4 +706,21 @@ public sealed class OrderTicketCalculatorTests
         Assert.True(throttled.Shares < normal.Shares);
         Assert.Contains(throttled.Warnings, warning => warning.Contains("BSP Rate Decision", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Build_never_overflows_when_equity_is_absurd()
+    {
+        // audit A-01: `EquityPhp * heatRoomPct` (multiply, then divide by 100) overflowed after an
+        // unbounded capital was persisted, so every ordinary ticket answered 500 until the capital
+        // was reset. The budgets now scale before multiplying and the share counts saturate, so the
+        // same book still sizes a ticket — capped by 2% of turnover, not by an exception.
+        var absurd = Capital with { EquityPhp = decimal.MaxValue, CashPhp = decimal.MaxValue };
+
+        var ticket = OrderTicketCalculator.Build(absurd, 100m, 95m, 110m, EdgeVerdict.TRADE, 25_000_000m);
+
+        // PHP 25m of 20-day turnover × the 2% participation cap ÷ PHP 100 of entry price.
+        Assert.Equal(5_000, ticket.Shares);
+        Assert.True(ticket.RiskBudgetPhp > 0m);
+        Assert.Equal(RiskGovernorState.Normal, ticket.RiskGovernor);
+    }
 }

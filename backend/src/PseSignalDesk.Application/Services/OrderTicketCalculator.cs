@@ -258,8 +258,8 @@ public static class OrderTicketCalculator
         }
 
         var heatRoomPct = Math.Max(0m, context.MaxPortfolioHeatPct - Math.Max(0m, context.OpenHeatPct));
-        var heatBudgetPhp = context.EquityPhp * heatRoomPct / 100m;
-        var riskBudgetPhp = context.EquityPhp * riskFraction;
+        var heatBudgetPhp = ScaleOrZero(context.EquityPhp, heatRoomPct / 100m);
+        var riskBudgetPhp = ScaleOrZero(context.EquityPhp, riskFraction);
 
         if (heatBudgetPhp < riskBudgetPhp)
         {
@@ -294,25 +294,25 @@ public static class OrderTicketCalculator
 
         var buyCostPerShare = entryPrice * (1m + PseBoardLotService.BuyLegFeeRate);
 
-        var riskShares = (long)Math.Floor(budgetPhp / netRiskPerShare);
+        var riskShares = SharesAffordable(budgetPhp, netRiskPerShare);
 
         // The single-position cap applies to the *whole* position, so an add only gets the room
         // that is left above the cost already committed to the same ticker.
         var positionCapPhp = context.EquityPhp > 0m && context.MaxPositionPct > 0m
-            ? context.EquityPhp * Math.Clamp(context.MaxPositionPct, 0m, 100m) / 100m
+            ? ScaleOrZero(context.EquityPhp, Math.Clamp(context.MaxPositionPct, 0m, 100m) / 100m)
             : 0m;
         var committedPhp = Math.Max(0m, context.ExistingPositionCostPhp ?? 0m);
 
         var notionalShares = positionCapPhp > 0m
-            ? (long)Math.Floor(Math.Max(0m, positionCapPhp - committedPhp) / buyCostPerShare)
+            ? SharesAffordable(Math.Max(0m, positionCapPhp - committedPhp), buyCostPerShare)
             : long.MaxValue;
         var cashShares = context.CashPhp > 0m
-            ? (long)Math.Floor(context.CashPhp / buyCostPerShare)
+            ? SharesAffordable(context.CashPhp, buyCostPerShare)
             : 0L;
 
         var hasLiquidityCap = avgTurnover20dPhp > 0m;
         var liquidityShares = hasLiquidityCap
-            ? (long)Math.Floor(avgTurnover20dPhp * MaxLiquidityFraction / entryPrice)
+            ? SharesAffordable(ScaleOrZero(avgTurnover20dPhp, MaxLiquidityFraction), entryPrice)
             : long.MaxValue;
 
         // 6. Pod-shop position rules: the pyramid shape above, never exceed the per-sector name
@@ -363,8 +363,8 @@ public static class OrderTicketCalculator
         if (context.SectorExposurePct is decimal sectorExposure && context.MaxSectorExposurePct > 0m)
         {
             var roomPct = Math.Max(0m, context.MaxSectorExposurePct - Math.Max(0m, sectorExposure));
-            var roomPhp = context.EquityPhp * roomPct / 100m;
-            sectorShares = buyCostPerShare > 0m ? (long)Math.Floor(roomPhp / buyCostPerShare) : 0L;
+            var roomPhp = ScaleOrZero(context.EquityPhp, roomPct / 100m);
+            sectorShares = buyCostPerShare > 0m ? SharesAffordable(roomPhp, buyCostPerShare) : 0L;
 
             if (roomPct <= 0m)
             {
@@ -409,8 +409,8 @@ public static class OrderTicketCalculator
             if (context.GroupExposurePct is decimal groupExposure && context.MaxGroupExposurePct > 0m)
             {
                 var groupRoomPct = Math.Max(0m, context.MaxGroupExposurePct - Math.Max(0m, groupExposure));
-                var groupRoomPhp = context.EquityPhp * groupRoomPct / 100m;
-                groupShares = buyCostPerShare > 0m ? (long)Math.Floor(groupRoomPhp / buyCostPerShare) : 0L;
+                var groupRoomPhp = ScaleOrZero(context.EquityPhp, groupRoomPct / 100m);
+                groupShares = buyCostPerShare > 0m ? SharesAffordable(groupRoomPhp, buyCostPerShare) : 0L;
 
                 if (groupRoomPct <= 0m)
                 {
@@ -704,6 +704,48 @@ public static class OrderTicketCalculator
 
     private static string Format(decimal value) =>
         value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// <c>value × fraction</c>, or zero when the product cannot be represented. Every call site now
+    /// divides the percentage before multiplying (which is what removed the audit-A-01 overflow), so
+    /// this is a net: a future dial that multiplies equity by a large number returns an empty budget
+    /// — the "risk budget is exhausted" ticket — instead of a <c>500</c>.
+    /// </summary>
+    private static decimal ScaleOrZero(decimal value, decimal fraction)
+    {
+        try
+        {
+            return value * fraction;
+        }
+        catch (OverflowException)
+        {
+            return 0m;
+        }
+    }
+
+    /// <summary>
+    /// Peso budget divided by the all-in cost of one share, floored to whole shares and saturated
+    /// at <see cref="int.MaxValue"/> — the widest count a ticket can carry. Saturating means a
+    /// capital or turnover figure that would overflow <c>long</c> sizes the largest legal clip
+    /// instead of throwing, and a non-positive budget or divisor sizes nothing.
+    /// </summary>
+    private static long SharesAffordable(decimal budgetPhp, decimal costPerShare)
+    {
+        if (budgetPhp <= 0m || costPerShare <= 0m)
+        {
+            return 0L;
+        }
+
+        try
+        {
+            var shares = budgetPhp / costPerShare;
+            return shares >= int.MaxValue ? int.MaxValue : (long)Math.Floor(shares);
+        }
+        catch (OverflowException)
+        {
+            return int.MaxValue;
+        }
+    }
 }
 
 /// <summary>Pod-shop governor states reported on every ticket.</summary>

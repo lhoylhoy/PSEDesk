@@ -19,6 +19,15 @@ public sealed class PortfolioService
     private const int ClosedTradePageSize = 100;
     private const int MarkLookbackSessions = 20;
 
+    /// <summary>
+    /// Largest starting capital (or cash balance) the desk accepts, in pesos: PHP one billion.
+    /// Equity is multiplied by the risk, heat, position and sector fractions and by 20-day
+    /// turnover, so an unbounded capital overflowed <c>decimal</c> in the sizing path and left the
+    /// account unable to produce another ticket until the capital was reset (audit A-01). A
+    /// billion pesos is far beyond any personal book and keeps every product exact.
+    /// </summary>
+    public const decimal MaximumStartingCapitalPhp = 1_000_000_000m;
+
     private readonly IPortfolioRepository _portfolio;
     private readonly ISignalRepository _signals;
     private readonly SignalOutcomeService? _outcomes;
@@ -181,7 +190,7 @@ public sealed class PortfolioService
                       throw new PortfolioRuleViolationException(
                           "The desk account has no equity. Set the starting capital before sizing an order.");
 
-        var plan = PseBoardLotService.NormalizeTradePlan(entryPrice, stopLoss, targetPrice);
+        var plan = NormalizeOrderPlan(entryPrice, stopLoss, targetPrice);
         var turnoverPhp = await ResolveTurnoverAsync(ticker, cancellationToken);
 
         return OrderTicketCalculator.Build(context, plan.Entry, plan.StopLoss, plan.Target, verdict, turnoverPhp, edge);
@@ -207,6 +216,14 @@ public sealed class PortfolioService
                 throw new PortfolioRuleViolationException("Starting capital must be greater than zero.");
             }
 
+            if (capital > MaximumStartingCapitalPhp)
+            {
+                throw new PortfolioRuleViolationException(
+                    $"Starting capital of PHP {Format(capital)} is above the PHP " +
+                    $"{Format(MaximumStartingCapitalPhp)} ceiling: the sizing maths multiplies equity by the " +
+                    "risk, heat and position fractions, so a bigger figure overflows it.");
+            }
+
             account.StartingCapitalPhp = decimal.Round(capital, 2, MidpointRounding.AwayFromZero);
 
             if (trades.Count == 0 && closed.Count == 0)
@@ -220,6 +237,13 @@ public sealed class PortfolioService
             if (cash < 0m)
             {
                 throw new PortfolioRuleViolationException("Cash balance cannot be negative.");
+            }
+
+            if (cash > MaximumStartingCapitalPhp)
+            {
+                throw new PortfolioRuleViolationException(
+                    $"A cash balance of PHP {Format(cash)} is above the PHP " +
+                    $"{Format(MaximumStartingCapitalPhp)} ceiling the desk will size against.");
             }
 
             account.CashBalancePhp = decimal.Round(cash, 2, MidpointRounding.AwayFromZero);
@@ -310,7 +334,7 @@ public sealed class PortfolioService
             throw new PortfolioRuleViolationException("Share count must be greater than zero.");
         }
 
-        var plan = PseBoardLotService.NormalizeTradePlan(request.EntryPrice, request.StopLoss, request.TargetPrice);
+        var plan = NormalizeOrderPlan(request.EntryPrice, request.StopLoss, request.TargetPrice);
         var boardLot = PseBoardLotService.GetBoardLotSize(plan.Entry);
 
         if (boardLot <= 0 || request.Shares % boardLot != 0)
@@ -702,6 +726,11 @@ public sealed class PortfolioService
             throw new PortfolioRuleViolationException("The stop must be a positive PSE price.");
         }
 
+        if (!PseBoardLotService.IsTradablePrice(stop))
+        {
+            throw AboveTradableCeiling("stop", stop);
+        }
+
         if (stop >= trade.TargetPrice)
         {
             throw new PortfolioRuleViolationException(
@@ -742,6 +771,11 @@ public sealed class PortfolioService
         if (exitPrice <= 0m)
         {
             throw new PortfolioRuleViolationException("The exit price must be a positive PSE price.");
+        }
+
+        if (!PseBoardLotService.IsTradablePrice(exitPrice))
+        {
+            throw AboveTradableCeiling("exit price", exitPrice);
         }
 
         var proceedsPhp = PseBoardLotService.ComputeSellNetProceedsPhp(trade.Shares, exitPrice);
@@ -808,6 +842,11 @@ public sealed class PortfolioService
         if (exitPrice <= 0m)
         {
             throw new PortfolioRuleViolationException("The trim price must be a positive PSE price.");
+        }
+
+        if (!PseBoardLotService.IsTradablePrice(exitPrice))
+        {
+            throw AboveTradableCeiling("trim price", exitPrice);
         }
 
         var exitBoardLot = PseBoardLotService.GetBoardLotSize(exitPrice);
@@ -1460,6 +1499,48 @@ public sealed class PortfolioService
         trade.Notes);
 
     private static string Format(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Bounds a ticket's levels at the boundary and then board-lot rounds them. The board-lot table
+    /// is open-ended but the ledger is not: a price above
+    /// <see cref="PseBoardLotService.MaximumTradablePrice"/> reached the sizing maths and overflowed
+    /// <c>decimal</c>, answering <c>500</c> instead of naming the mistake (audit A-01). A zero,
+    /// negative or absurd level is a rejected order, not a number to size.
+    /// </summary>
+    private static (decimal Entry, decimal StopLoss, decimal Target) NormalizeOrderPlan(
+        decimal entryPrice,
+        decimal stopLoss,
+        decimal targetPrice)
+    {
+        if (!PseBoardLotService.IsTradablePrice(entryPrice))
+        {
+            throw new PortfolioRuleViolationException(
+                $"The entry price of PHP {Format(entryPrice)} is not an orderable PSE price: it must be above " +
+                $"zero and no higher than PHP {Format(PseBoardLotService.MaximumTradablePrice)}.");
+        }
+
+        if (stopLoss > PseBoardLotService.MaximumTradablePrice)
+        {
+            throw AboveTradableCeiling("stop", stopLoss);
+        }
+
+        if (targetPrice > PseBoardLotService.MaximumTradablePrice)
+        {
+            throw AboveTradableCeiling("target", targetPrice);
+        }
+
+        return PseBoardLotService.NormalizeTradePlan(entryPrice, stopLoss, targetPrice);
+    }
+
+    /// <summary>
+    /// The rejection shared by every settlement leg whose price is above the tradable ceiling. The
+    /// fee and P&amp;L identities are guarded by <c>IsTradablePrice</c> and answer zero for such a
+    /// price, so without this check a fat-fingered exit closed a position at PHP 0 instead of being
+    /// refused (audit A-01).
+    /// </summary>
+    private static PortfolioRuleViolationException AboveTradableCeiling(string leg, decimal price) =>
+        new($"The {leg} of PHP {Format(price)} is above the PHP " +
+            $"{Format(PseBoardLotService.MaximumTradablePrice)} ceiling for an orderable PSE price.");
 
     /// <summary>
     /// Latest session price for one position plus the values the exit rules read.

@@ -19,6 +19,9 @@ namespace PseSignalDesk.WebApi.Controllers;
 [Route("api/research")]
 public sealed class ResearchController : ControllerBase
 {
+    /// <summary>Longest symbol the on-demand research route accepts; the longest tracked one is five.</summary>
+    private const int MaxTickerLength = 10;
+
     private readonly TickerResearchService _research;
     private readonly ISignalRepository _repository;
     private readonly ScreenerService _screener;
@@ -289,6 +292,24 @@ public sealed class ResearchController : ControllerBase
             });
         }
 
+        // A symbol that cannot be a PSE ticker is refused before the fan-out: an hourly Upstream
+        // permit and a 30-second upstream timeout are the wrong price for a typo. The gate is about
+        // shape only — research deliberately serves names outside the tracked catalog, so a
+        // well-formed symbol still goes to the feed and answers 503 when it has no history.
+        var normalizedSymbol = NormalizeTicker(symbol);
+
+        if (normalizedSymbol is null || !IsPlausibleTicker(normalizedSymbol))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid ticker",
+                Detail = $"'{symbol.Trim()}' is not a PSE ticker symbol. Pass 1-10 letters or digits " +
+                         "(for example ICT, BDO, MWIDE), optionally with a .PS suffix — " +
+                         "GET /api/research/catalog lists the names this desk tracks."
+            });
+        }
+
         if (averageCost is decimal cost && cost <= 0m)
         {
             return BadRequest(new ProblemDetails
@@ -341,6 +362,37 @@ public sealed class ResearchController : ControllerBase
 
         var trimmed = raw.Trim().ToUpperInvariant();
         return trimmed.EndsWith(".PS", StringComparison.Ordinal) ? trimmed[..^3] : trimmed;
+    }
+
+    /// <summary>
+    /// The shape of a PSE symbol: one to ten ASCII letters or digits (a preferred series such as
+    /// <c>MWP2A</c> qualifies), which the exchange also punctuates with <c>&amp;</c> or <c>-</c>,
+    /// and at least one letter so a bare number is refused. The longest tracked symbol is five
+    /// characters, so ten leaves room for a new listing while a typed sentence or a pasted name
+    /// never reaches the feed.
+    /// </summary>
+    private static bool IsPlausibleTicker(string symbol)
+    {
+        if (symbol.Length is 0 or > MaxTickerLength)
+        {
+            return false;
+        }
+
+        var hasLetter = false;
+
+        foreach (var character in symbol)
+        {
+            if (char.IsAsciiLetter(character))
+            {
+                hasLetter = true;
+            }
+            else if (!char.IsAsciiDigit(character) && character is not ('&' or '-'))
+            {
+                return false;
+            }
+        }
+
+        return hasLetter;
     }
 
     private static string? NullIfBlank(string? value) =>

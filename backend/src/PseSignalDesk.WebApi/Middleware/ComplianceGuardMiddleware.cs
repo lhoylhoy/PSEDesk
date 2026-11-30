@@ -21,8 +21,12 @@ namespace PseSignalDesk.WebApi.Middleware;
 /// <item>
 /// <b>Operator key.</b> When <c>Compliance:OperatorApiKey</c> is set, every mutating request
 /// (<c>POST</c>/<c>PUT</c>/<c>PATCH</c>/<c>DELETE</c>) must present the matching
-/// <c>X-PseDesk-Key</c> header, compared in constant time. A <c>LicensedCommercial</c> deployment
-/// without a key is misconfigured and answers <c>503</c> instead of exposing writes.
+/// <c>X-PseDesk-Key</c> header, compared in constant time. Reads are keyed too when
+/// <see cref="ComplianceOptions.KeyedReadsRequired"/> says so — the default in
+/// <c>LicensedCommercial</c>, where reads would otherwise be a public API over scraped market
+/// data, and never in <c>PersonalLocal</c>, where the loopback rule is the boundary. A
+/// <c>LicensedCommercial</c> deployment without a key is misconfigured and answers <c>503</c>
+/// instead of exposing either.
 /// </item>
 /// <item>
 /// <b>Cross-site writes.</b> A state-changing request whose browser <c>Origin</c> is not the
@@ -109,7 +113,18 @@ public sealed class ComplianceGuardMiddleware
             return;
         }
 
-        if (IsMutating(context.Request.Method))
+        var method = context.Request.Method;
+        var isWrite = IsMutating(method);
+
+        // Reads are keyed only when the deployment asks for it. PersonalLocal keeps them open: the
+        // loopback rule is the boundary and the terminal has no login to present. LicensedCommercial
+        // closes them by default, because the alternative is a public read API over scraped market
+        // data — an operator with its own per-user front door opts out explicitly. OPTIONS is never
+        // keyed, because a CORS preflight cannot carry a custom header.
+        var isKeyedRead = !isWrite && IsRead(method) && _options.KeyedReadsRequired;
+        var endpointKind = isWrite ? "state-changing endpoints" : "reads";
+
+        if (isWrite || isKeyedRead)
         {
             var configuredKey = _options.OperatorApiKey?.Trim() ?? string.Empty;
             var caller = context.Connection.RemoteIpAddress?.ToString() ?? "local";
@@ -157,8 +172,12 @@ public sealed class ComplianceGuardMiddleware
                         context,
                         StatusCodes.Status401Unauthorized,
                         "Operator key required",
-                        "This deployment accepts state-changing requests only with a valid " +
-                        $"{ComplianceOptions.OperatorKeyHeaderName} header.");
+                        isKeyedRead
+                            ? $"This deployment answers reads only with a valid " +
+                              $"{ComplianceOptions.OperatorKeyHeaderName} header " +
+                              "(Compliance:RequireOperatorKeyOnReads)."
+                            : "This deployment accepts state-changing requests only with a valid " +
+                              $"{ComplianceOptions.OperatorKeyHeaderName} header.");
 
                     return;
                 }
@@ -177,8 +196,8 @@ public sealed class ComplianceGuardMiddleware
                     StatusCodes.Status503ServiceUnavailable,
                     "Operator key not configured",
                     "This desk is configured as a licensed multi-user deployment but no " +
-                    "Compliance:OperatorApiKey is set, so state-changing endpoints are disabled. " +
-                    "Set PSEDESK_OPERATOR_API_KEY before serving writes.");
+                    "Compliance:OperatorApiKey is set, so keyed " + endpointKind + " are disabled. " +
+                    "Set PSEDESK_OPERATOR_API_KEY before serving the desk.");
 
                 return;
             }
@@ -198,6 +217,14 @@ public sealed class ComplianceGuardMiddleware
         HttpMethods.IsPut(method) ||
         HttpMethods.IsPatch(method) ||
         HttpMethods.IsDelete(method);
+
+    /// <summary>
+    /// A read in the sense that matters here: it changes nothing. <c>OPTIONS</c> is deliberately not
+    /// a read — it is a CORS preflight, the browser sends no custom header on it, and answering
+    /// <c>401</c> to a preflight would break the keyed deployment's own terminal.
+    /// </summary>
+    private static bool IsRead(string method) =>
+        HttpMethods.IsGet(method) || HttpMethods.IsHead(method);
 
     /// <summary>Length-safe, constant-time comparison so a wrong key cannot be timed out byte by byte.</summary>
     private static bool Matches(string supplied, string expected)

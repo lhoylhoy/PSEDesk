@@ -959,7 +959,9 @@ public static class PseBoardLotService
 
     /// <summary>
     /// Checks entry, stop and target against the static daily band. Returns human
-    /// readable violations (empty when the plan is tradable inside the band).
+    /// readable violations (empty when the plan is tradable inside the band). All six
+    /// edges of the band are tested, so the report cannot read as complete while a
+    /// level sits outside a limit that was never checked.
     /// </summary>
     public static IReadOnlyList<string> ValidateAgainstStaticThresholds(
         decimal referenceClose,
@@ -968,7 +970,7 @@ public static class PseBoardLotService
         decimal target)
     {
         var limits = GetStaticPriceLimits(referenceClose);
-        var violations = new List<string>(4);
+        var violations = new List<string>(6);
 
         if (entry > limits.StaticCeiling)
         {
@@ -986,6 +988,18 @@ public static class PseBoardLotService
         {
             violations.Add(
                 $"Target {target:0.####} is above the static +50% ceiling of {limits.StaticCeiling:0.####}.");
+        }
+
+        if (target < limits.StaticFloor)
+        {
+            violations.Add(
+                $"Target {target:0.####} is below the static -30% floor of {limits.StaticFloor:0.####}.");
+        }
+
+        if (stopLoss > limits.StaticCeiling)
+        {
+            violations.Add(
+                $"Stop {stopLoss:0.####} is above the static +50% ceiling of {limits.StaticCeiling:0.####}.");
         }
 
         if (stopLoss < limits.StaticFloor)
@@ -1093,6 +1107,18 @@ public static class PseBoardLotService
         var guard = 0;
         while (normalizedTarget <= normalizedEntry && guard++ < 32)
         {
+            // One tick above the entry is the only way to honour `target > entry`, and it is the
+            // only unchecked addition in the plan. A price at the top of the tradable band has no
+            // orderable tick above it, so it is a rejected plan rather than a number to hand to the
+            // ledger: `entry + tick` on a decimal.MaxValue payload used to answer 500 (audit A-01).
+            if (normalizedEntry > MaximumTradablePrice - entryTick)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(entry),
+                    entry,
+                    $"Entry must be a positive PSE price below {MaximumTradablePrice} so a tick exists above it.");
+            }
+
             var candidate = decimal.Round(normalizedEntry + entryTick, 4, MidpointRounding.AwayFromZero);
 
             // Adding a tick can cross into a coarser bracket; re-round against it.
@@ -1101,6 +1127,17 @@ public static class PseBoardLotService
                 ? candidate
                 : RoundToValidTick(candidate);
             entryTick = GetTickSize(normalizedEntry);
+        }
+
+        // The nudge can only stall when the grid has no room left, which the guard above rejects.
+        // Asserting the documented invariant keeps a future tick table from returning a plan whose
+        // target sits on (or under) its entry.
+        if (normalizedTarget <= normalizedEntry)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(target),
+                target,
+                $"The target could not be moved above the entry of {normalizedEntry} on the {entryTick} tick grid.");
         }
 
         return (normalizedEntry, normalizedStop, normalizedTarget);

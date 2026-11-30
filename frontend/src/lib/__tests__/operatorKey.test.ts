@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The operator-key header is the only thing that makes a LicensedCommercial deployment usable
-// from the terminal. These cases pin the two properties that matter: a write carries the key, a
-// read never does, and a blank configuration changes nothing at all. Run with `npm test`.
+// from the terminal. These cases pin the properties that matter: a write carries the key, a read
+// carries it only when the caller asks for keyed reads, a preflight never does, and a blank
+// configuration changes nothing at all. Run with `npm test`.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OPERATOR_KEY_HEADER, operatorKeyHeaders } from '../operatorKey.ts';
@@ -16,6 +17,23 @@ test('a read never carries the key, even when one is configured', () => {
   for (const method of ['GET', 'HEAD', 'OPTIONS']) {
     assert.deepEqual(operatorKeyHeaders(method, 's3cret-key'), {});
   }
+});
+
+test('a read carries the key when the caller asks for keyed reads', () => {
+  // Compliance:RequireOperatorKeyOnReads (the licensed default) answers 401 to an unkeyed GET.
+  for (const method of ['GET', 'HEAD']) {
+    assert.deepEqual(operatorKeyHeaders(method, 's3cret-key', true), { [OPERATOR_KEY_HEADER]: 's3cret-key' });
+  }
+});
+
+test('a preflight or a trace never carries the key, even with keyed reads on', () => {
+  for (const method of ['OPTIONS', 'TRACE']) {
+    assert.deepEqual(operatorKeyHeaders(method, 's3cret-key', true), {});
+  }
+});
+
+test('a blank key adds no header on a keyed read either', () => {
+  assert.deepEqual(operatorKeyHeaders('GET', '', true), {});
 });
 
 test('lowercase and padded method names are read as the method they are', () => {

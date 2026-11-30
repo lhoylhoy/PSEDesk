@@ -132,6 +132,18 @@ public sealed class PseBoardLotServiceTests
     }
 
     [Fact]
+    public void NormalizeTradePlan_rejects_a_price_with_no_orderable_tick_above_it()
+    {
+        // audit A-01: `entry + tick` overflowed `decimal` here, so one absurd query parameter
+        // answered 500. It must be a rejected plan instead.
+        var error = Assert.Throws<ArgumentOutOfRangeException>(
+            () => PseBoardLotService.NormalizeTradePlan(decimal.MaxValue, 1m, decimal.MaxValue));
+
+        Assert.Equal("entry", error.ParamName);
+        Assert.Contains("tick exists above it", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void GetStaticPriceLimits_uses_a_plus_50_ceiling_and_minus_30_floor()
     {
         var limits = PseBoardLotService.GetStaticPriceLimits(100m);
@@ -139,6 +151,32 @@ public sealed class PseBoardLotServiceTests
         Assert.Equal(150m, limits.StaticCeiling);
         Assert.Equal(70m, limits.StaticFloor);
         Assert.Empty(PseBoardLotService.ValidateAgainstStaticThresholds(100m, 120m, 95m, 145m));
+    }
+
+    [Fact]
+    public void ValidateAgainstStaticThresholds_reports_every_level_above_the_ceiling()
+    {
+        // audit A-10: `stop > ceiling` was never checked, so the four-message contract read as a
+        // complete verdict while a level sat outside a limit nobody tested.
+        var violations = PseBoardLotService.ValidateAgainstStaticThresholds(100m, 151m, 152m, 153m);
+
+        Assert.Equal(3, violations.Count);
+        Assert.All(violations, violation => Assert.Contains("ceiling", violation, StringComparison.Ordinal));
+        Assert.Contains(violations, violation => violation.StartsWith("Entry", StringComparison.Ordinal));
+        Assert.Contains(violations, violation => violation.StartsWith("Stop", StringComparison.Ordinal));
+        Assert.Contains(violations, violation => violation.StartsWith("Target", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateAgainstStaticThresholds_reports_every_level_below_the_floor()
+    {
+        var violations = PseBoardLotService.ValidateAgainstStaticThresholds(100m, 69m, 68m, 67m);
+
+        Assert.Equal(3, violations.Count);
+        Assert.All(violations, violation => Assert.Contains("floor", violation, StringComparison.Ordinal));
+        Assert.Contains(violations, violation => violation.StartsWith("Entry", StringComparison.Ordinal));
+        Assert.Contains(violations, violation => violation.StartsWith("Stop", StringComparison.Ordinal));
+        Assert.Contains(violations, violation => violation.StartsWith("Target", StringComparison.Ordinal));
     }
 
     [Fact]

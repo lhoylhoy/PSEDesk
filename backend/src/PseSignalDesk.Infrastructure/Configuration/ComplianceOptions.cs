@@ -81,6 +81,28 @@ public sealed class ComplianceOptions
     /// </summary>
     public int KnowledgeRequestsPerHour { get; set; } = 10;
 
+    /// <summary>
+    /// Whether a read (<c>GET</c>/<c>HEAD</c>) must also present <see cref="OperatorKeyHeaderName"/>.
+    /// Unset — the default — means "decide by mode": reads are keyed in
+    /// <see cref="LicensedCommercialMode"/>, where the alternative is a public read API over scraped
+    /// market data, and open in <see cref="PersonalLocalMode"/>, where the loopback refusal is the
+    /// boundary and the terminal has no login to present. Set <c>false</c> for a licensed deployment
+    /// that terminates its own per-user authentication in front of the API (and understands that its
+    /// market data is then served to whoever reaches that proxy); set <c>true</c> to key even a
+    /// personal deployment's reads. <c>OPTIONS</c> is never keyed, because a CORS preflight cannot
+    /// carry a custom header.
+    /// </summary>
+    public bool? RequireOperatorKeyOnReads { get; set; }
+
+    /// <summary>
+    /// True when <see cref="OperatorApiKey"/> is set. A keyed deployment is the only one that can
+    /// enforce the header, so the read rule below is inert without it.
+    /// </summary>
+    public bool IsKeyed => !string.IsNullOrWhiteSpace(OperatorApiKey);
+
+    /// <summary>The effective read rule: the explicit setting, or the deployment mode's default.</summary>
+    public bool KeyedReadsRequired => RequireOperatorKeyOnReads ?? IsLicensedCommercial;
+
     /// <summary>True when the desk is running as the single-operator local research desk.</summary>
     public bool IsPersonalLocal =>
         !string.Equals(DeploymentMode, LicensedCommercialMode, StringComparison.OrdinalIgnoreCase);

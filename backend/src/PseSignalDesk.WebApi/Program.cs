@@ -21,6 +21,14 @@ using PseSignalDesk.WebApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Kestrel stamps `Server: Kestrel` on every response by default. That banner is free
+// reconnaissance on an API with no other fingerprint to give away, so the desk stops advertising
+// which server (and which major version) answers on the port.
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+
+// Ceiling on one upstream response body (see the market-data client registration below).
+const long MarketDataResponseCeilingBytes = 8L * 1024 * 1024;
+
 builder.Services
     .AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -226,6 +234,13 @@ builder.Services.AddHttpClient<IMarketDataProvider, PseMarketDataProvider>((serv
     var marketOptions = serviceProvider.GetRequiredService<IOptions<MarketDataOptions>>().Value;
     client.Timeout = TimeSpan.FromSeconds(30);
 
+    // Every upstream body is read with ReadAsStringAsync, which buffers the whole response. Eight
+    // megabytes is generous for what these feeds actually send (a chart is a few hundred kilobytes,
+    // a PSE Edge page tens) and bounds what a misbehaving or hijacked host can make the process
+    // hold: past the cap the read throws and the existing soft-fail path answers as a feed warning
+    // instead of growing the heap for the whole 30-second timeout.
+    client.MaxResponseContentBufferSize = MarketDataResponseCeilingBytes;
+
     // A transparent, application-identifying User-Agent. The desk used to impersonate a desktop
     // Chrome build to get past upstream bot checks; that misrepresents the client and breaches
     // the feeds' terms of use, so it is configurable instead.
@@ -273,6 +288,11 @@ builder.Services.AddHostedService<DailySignalSchedulerService>();
 
 var app = builder.Build();
 
+// The book is the most sensitive file the desk writes: paper blotter, research vault, knowledge
+// base. SQLite creates it with the process umask, which is world-readable on a default login, so
+// the permissions are narrowed before SQLite opens it.
+HardenDatabaseFilePermissions(connectionString, app.Logger);
+
 using (var scope = app.Services.CreateScope())
 {
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
@@ -291,6 +311,19 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseExceptionHandler();
+
+// HSTS is only emitted over HTTPS (`HstsMiddleware` skips a plain-http request) and its default
+// exclusion list covers localhost, so this is inert on the personal desk and becomes a real
+// downgrade protection the moment a licensed deployment terminates TLS in front of the API.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+// Registered before every other middleware and implemented through Response.OnStarting, so the
+// headers land on the problem-details responses the guard, the limiter and the exception handler
+// write — including the 499 a client-aborted request gets.
+app.UseMiddleware<SecurityHeadersMiddleware>();
 
 // Registered inside UseExceptionHandler on purpose: a request the browser abandoned is not
 // a fault, so it is answered with a quiet 499 before the problem-details handler sees it.
@@ -320,6 +353,63 @@ app.MapGet("/health", () => Results.Ok(new
 }));
 
 app.Run();
+
+// Narrows the SQLite database (and any existing -wal/-shm sidecar) to owner-only access. SQLite
+// creates the file with the process umask — 0644 on a default macOS/Linux login — which would let
+// any other account on a shared machine read the blotter, the research vault and the knowledge
+// base. The file is opened (creating it empty when it does not exist yet) and the mode set before
+// the first migration, so SQLite never gets to write a world-readable file; SQLite copies the main
+// file's permissions onto a sidecar it creates later. Windows inherits the per-user profile ACL,
+// and an in-memory or unwritable path is not worth failing the boot over: a warning names the file
+// and the OS default stands.
+static void HardenDatabaseFilePermissions(string connectionString, ILogger logger)
+{
+    if (OperatingSystem.IsWindows())
+    {
+        return;
+    }
+
+    var dataSource = new SqliteConnectionStringBuilder(connectionString).DataSource;
+
+    if (string.IsNullOrWhiteSpace(dataSource) ||
+        dataSource.Equals(":memory:", StringComparison.OrdinalIgnoreCase))
+    {
+        return;
+    }
+
+    try
+    {
+        var path = Path.GetFullPath(dataSource);
+        var directory = Path.GetDirectoryName(path);
+
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        // OpenOrCreate so an existing book keeps its contents: only the mode changes.
+        using (File.Open(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite))
+        {
+        }
+
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+        foreach (var sidecar in new[] { path + "-wal", path + "-shm" })
+        {
+            if (File.Exists(sidecar))
+            {
+                File.SetUnixFileMode(sidecar, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+        }
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+    {
+        logger.LogWarning(
+            ex,
+            "Could not restrict {Path} to the current account; it keeps the operating system's default permissions.",
+            dataSource);
+    }
+}
 
 static string ResolveConnectionString(string? configured, string contentRootPath)
 {

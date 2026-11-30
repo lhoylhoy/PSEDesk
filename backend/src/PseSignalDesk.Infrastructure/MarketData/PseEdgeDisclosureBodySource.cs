@@ -20,25 +20,30 @@ internal sealed class PseEdgeDisclosureBodySource
     private const int MaterialLookbackDays = 14;
     private const int MaxExcerptChars = 700;
 
+    // These five run over remote HTML, so they are compiled as non-backtracking automata: a match
+    // is linear in the input instead of exponential in a pathological one, and because the engine
+    // cannot backtrack there is no timeout to tune. The `Singleline` lazy `.*?` in StripBlockRegex
+    // was the only quadratic candidate (many unclosed openers in one body); NonBacktracking removes
+    // that class of risk rather than capping it.
     private static readonly Regex FileIdRegex = new(
         @"downloadHtml\.do\?file_id=(?<id>\d+)",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
 
     private static readonly Regex StripBlockRegex = new(
         @"<(?:script|style|head|noscript)\b[^>]*>.*?</(?:script|style|head|noscript)>",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.Singleline);
+        RegexOptions.IgnoreCase | RegexOptions.NonBacktracking | RegexOptions.Singleline);
 
     private static readonly Regex BlockBreakRegex = new(
         @"<(?:/?(?:p|div|tr|li|h[1-6])|br\b[^>]*)>",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
 
     private static readonly Regex HtmlTagRegex = new(
         "<[^>]+>",
-        RegexOptions.Compiled | RegexOptions.Singleline);
+        RegexOptions.NonBacktracking | RegexOptions.Singleline);
 
     private static readonly Regex WhitespaceRegex = new(
         @"\s+",
-        RegexOptions.Compiled);
+        RegexOptions.NonBacktracking);
 
     private readonly HttpClient _client;
     private readonly MarketDataOptions _options;

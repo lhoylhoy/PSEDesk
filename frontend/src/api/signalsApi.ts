@@ -70,11 +70,13 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   const method = options.method ?? 'GET';
 
-  // A LicensedCommercial deployment rejects an unkeyed write with 401; a personal one leaves the
-  // key blank, so this spread is empty and nothing changes. Reads never carry it.
+  // A LicensedCommercial deployment rejects an unkeyed write with 401 and, unless the operator
+  // opted out of keyed reads, an unkeyed read too; a personal deployment leaves the key blank, so
+  // this spread is empty and nothing changes. When a key is configured it rides on reads as well,
+  // so one build works against either posture.
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    ...operatorKeyHeaders(method, OPERATOR_API_KEY),
+    ...operatorKeyHeaders(method, OPERATOR_API_KEY, true),
   };
 
   if (options.json !== undefined) {

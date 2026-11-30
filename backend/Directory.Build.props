@@ -1,0 +1,15 @@
+<Project>
+
+  <PropertyGroup>
+    <!--
+      audit A-12: direct package versions were already exact, but transitive resolution was not
+      pinned and CI could not ask for a locked restore. Every project under backend/ now writes a
+      packages.lock.json next to its .csproj; commit it, and restore with RestoreLockedMode=true
+      (the locked-mode switch of the restore task) to fail when the resolved graph drifts from it.
+      Locked mode is deliberately not the default: a day-to-day restore should update the lock file,
+      not refuse to build until someone checks it in.
+    -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+</Project>

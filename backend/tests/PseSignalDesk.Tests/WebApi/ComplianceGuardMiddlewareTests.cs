@@ -95,19 +95,122 @@ public sealed class ComplianceGuardMiddlewareTests
         Assert.True(called);
     }
 
-    [Theory]
-    [InlineData("GET")]
-    [InlineData("HEAD")]
-    [InlineData("OPTIONS")]
-    public async Task InvokeAsync_does_not_require_the_operator_key_for_reads(string method)
+    [Fact]
+    public async Task InvokeAsync_never_keys_a_cors_preflight()
     {
+        // A browser preflight carries no custom header, so keying OPTIONS would break the keyed
+        // deployment's own terminal before it could send the real request.
         var called = false;
-        var context = CreateContext(method, RemoteV4);
+        var context = CreateContext("OPTIONS", RemoteV4);
         var middleware = CreateMiddleware(LicensedWithKey("s3cret-key"), _ => called = true);
 
         await middleware.InvokeAsync(context);
 
         Assert.True(called);
+    }
+
+    [Theory]
+    [InlineData("s3cret-key", 0)]
+    [InlineData("wrong", StatusCodes.Status401Unauthorized)]
+    [InlineData(null, StatusCodes.Status401Unauthorized)]
+    public async Task InvokeAsync_keys_a_licensed_read(string? key, int expectedStatus)
+    {
+        // audit A-03: LicensedCommercial used to leave every GET open, so "licensed" silently meant
+        // "public read API over scraped market data". Reads are keyed by default in that mode now.
+        var called = false;
+        var context = CreateContext("GET", RemoteV4);
+
+        if (key is not null)
+        {
+            context.Request.Headers[ComplianceOptions.OperatorKeyHeaderName] = key;
+        }
+
+        var middleware = CreateMiddleware(LicensedWithKey("s3cret-key"), _ => called = true);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal(expectedStatus == 0, called);
+
+        if (expectedStatus != 0)
+        {
+            Assert.Equal(expectedStatus, context.Response.StatusCode);
+            Assert.Contains(
+                "RequireOperatorKeyOnReads",
+                await ReadBodyAsync(context),
+                StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task InvokeAsync_allows_anonymous_licensed_reads_when_the_operator_opts_out()
+    {
+        // A licensed deployment that terminates its own per-user authentication in front of the API
+        // can reopen reads explicitly; the desk stops pretending the bundle key is a login.
+        var called = false;
+        var options = LicensedWithKey("s3cret-key");
+        options.RequireOperatorKeyOnReads = false;
+
+        var context = CreateContext("GET", RemoteV4);
+        var middleware = CreateMiddleware(options, _ => called = true);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.True(called);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_keys_personal_reads_when_the_operator_asks_for_it()
+    {
+        var called = false;
+        var options = PersonalLocal();
+        options.OperatorApiKey = "s3cret-key";
+        options.RequireOperatorKeyOnReads = true;
+
+        var context = CreateContext("GET", LoopbackV4);
+        var middleware = CreateMiddleware(options, _ => called = true);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.False(called);
+        Assert.Equal(StatusCodes.Status401Unauthorized, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_does_not_key_personal_local_reads_by_default()
+    {
+        var called = false;
+        var options = PersonalLocal();
+        options.OperatorApiKey = "s3cret-key";
+
+        var context = CreateContext("GET", LoopbackV4);
+        var middleware = CreateMiddleware(options, _ => called = true);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.True(called);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_answers_503_for_a_licensed_read_when_no_key_is_configured()
+    {
+        // Fails closed on both legs: an unconfigured licensed deployment serves neither writes nor
+        // reads, because neither can be authenticated.
+        var called = false;
+        var options = new ComplianceOptions
+        {
+            DeploymentMode = ComplianceOptions.LicensedCommercialMode,
+            EnforceLoopbackInPersonalMode = false,
+            OperatorApiKey = "   "
+        };
+
+        var context = CreateContext("GET", RemoteV4);
+        var middleware = CreateMiddleware(options, _ => called = true);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.False(called);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, context.Response.StatusCode);
+        Assert.Contains("reads are", await ReadBodyAsync(context), StringComparison.Ordinal);
     }
 
     [Theory]

@@ -82,6 +82,16 @@ public static class PseTradingSessionRules
         };
 
     /// <summary>
+    /// The years with an explicit movable-observance table. From the year after the last entry the
+    /// desk silently falls back to the eleven fixed dates, which means it would treat Chinese New
+    /// Year, Holy Week and both Eids as trading days. A unit test reads this collection and fails
+    /// once next year has no entry, so the annual review cannot be forgotten; the same list answers
+    /// "does the desk know this year's proclamations?" for an operator.
+    /// </summary>
+    public static IReadOnlyList<int> MovableHolidayYears { get; } =
+        MovableHolidays.Keys.Order().ToList();
+
+    /// <summary>
     /// Every holiday the desk knows about for a year: the fixed dates plus that year's
     /// movable observances.
     /// </summary>
