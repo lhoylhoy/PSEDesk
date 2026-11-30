@@ -2,15 +2,95 @@
 
 **Status snapshot:** 2026-11-30 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
 
-**Latest verification:** **663 backend tests green + 1 skipped (664 total) / 101 frontend tests green**
-(2026-11-30; newest pass is **Milestone 2 — Phase C slice 1, the 63-session correlation haircut** — following
-Milestone 1 (Phase A + Phase B institutional risk governance & horizon decision engines), the 2026-11-29 LLM
-Decision-Quality Upgrade, Phases 1–3 of the 5-tier institutional research stack, and the forecast accuracy & parity
-overhaul.
- Everything past the LLM step is still unverified live here because `OLLAMA_API_KEY` is unset in the shell; the
-open security remediation is listed under *Remaining*. One reviewed golden moved in Milestone 1: the `YEAR` barrier
-block in `quantitative_filter_metrics.json`; all four `backtest_*.json` files are byte-identical and Phase C slice 1
-moved no golden at all.
+**Latest verification:** **690 backend tests green + 1 skipped (691 total) / 104 frontend tests green**
+(2026-11-30; newest pass is the **rest of the audit — A-02 … A-14 all closed**: security headers/HSTS/no Kestrel
+banner, keyed reads in `LicensedCommercial`, non-backtracking regexes, an 8 MB upstream ceiling, the proxy caveat,
+all six band edges, the calendar tripwire, committed lock files, a `0600` book and the ticker shape gate; the newest
+*source* pass before it is **A-01 — portfolio prices and capital are now bounded**, six regression tests; before
+that **Milestone 2 — Phase C slice 1, the 63-session correlation haircut** — following Milestone 1 (Phase A +
+Phase B institutional risk governance & horizon decision engines), the 2026-11-29 LLM Decision-Quality Upgrade,
+Phases 1–3 of the 5-tier institutional research stack, and the forecast accuracy & parity overhaul).
+ Everything past the LLM step is still unverified live here because `OLLAMA_API_KEY` is unset in the shell. The
+audit backlog is empty; what remains for a licensed deployment is per-user identity, audit logging and an external
+spend cap, none of which this repository can supply. One reviewed golden moved in Milestone 1: the `YEAR` barrier
+block in `quantitative_filter_metrics.json`; all four `backtest_*.json` files are byte-identical, Phase C slice 1
+moved no golden at all, and neither audit pass moved one either.
+
+## Audit remediation verification (2026-11-30 — A-02 … A-14, the rest of `audit_report.md` §3)
+
+Every remaining finding from the consolidated audit is fixed. The per-finding evidence is in `audit_report.md` §3
+and the status table in §4; this is what was run.
+
+| Command | Result |
+| --- | --- |
+| `dotnet build PseSignalDesk.slnx` | **Build succeeded. 0 Warning(s) 0 Error(s)** |
+| `dotnet test PseSignalDesk.slnx` | **Failed: 0, Passed: 690, Skipped: 1, Total: 691** (8 s) — +21 tests, **no golden moved** |
+| `dotnet restore PseSignalDesk.slnx --locked-mode` | restores all 5 projects against the committed `packages.lock.json` files |
+| `cd frontend && npm test` | **104/104 pass, 0 fail** (+3 `operatorKey` cases) |
+| `cd frontend && npm run build` | `tsc --noEmit` clean, `✓ built in 373ms`, `index-DkNinVwZ.js` 97.33 kB → 27.25 kB gzip |
+| live `:5299` Production (`/tmp/psedesk-audit2.db`, deleted; port confirmed free) | five security headers on `200`/`400`/`403`//health; **no `Server:` header**; book `-rw-------`; `GET /api/research/NOTAREALTICKER` → **400** naming `/api/research/catalog`; licensed mode → catalogue read **401** without `X-PseDesk-Key` and **200** with it, `/health` **200**, `OPTIONS` **204**; `RequireOperatorKeyOnReads=false` → read **200** while an unkeyed write stayed **401** |
+
+New tests: `SecurityHeadersMiddlewareTests` (header set, survives `Response.Clear()`, no overwrite — driven by a
+response feature that runs `OnStarting` the way Kestrel does), eight `ComplianceGuardMiddlewareTests` cases for keyed
+reads (default on in licensed mode, opt-out, personal default, personal opt-in, preflight exemption, `503` without a
+key), four `PseTradingSessionRulesTests` (next-year coverage, fixed-date fallback, weekend/holiday, table shape), two
+`PseBoardLotServiceTests` band-edge cases, seven `ResearchControllerTests` (five impossible shapes refused with zero
+fetches, `FOO`/`ict.ps` still fanning out) and three `operatorKey` cases.
+
+## A-01 fix verification (2026-11-30 — bounded portfolio inputs)
+
+`audit_report.md` §3/A-01 reproduced a `500` from `GET /api/portfolio/order-ticket?entry=<decimal.MaxValue>` and a
+sticky account break from `PUT /api/portfolio/settings {"startingCapitalPhp": <decimal.MaxValue>}` (`200` persisted,
+then every ordinary ticket `500`s). Both are fixed at the **application service**, so the blotter and the signal
+paths obey one rule. Full before/after evidence and file:line references are in `audit_report.md` §3/A-01.
+
+| Command | Result |
+| --- | --- |
+| `dotnet build PseSignalDesk.slnx --disable-build-servers -m:1` | **Build succeeded. 0 Warning(s) 0 Error(s)** |
+| `dotnet test tests/PseSignalDesk.Tests/PseSignalDesk.Tests.csproj --no-build` | **Failed: 0, Passed: 669, Skipped: 1, Total: 670** (9 s) — 663 + 6 new regression tests; **no golden moved** |
+| live probes on `:5299` (`/tmp/psedesk-fix.db`, deleted; zero `OverflowException` in the log) | ticket with `entry=<max>` → **400**; `PUT settings` with capital `<max>` → **400** and the account untouched; capital `1e9` → **200**, `1e9+1` → **400**; ordinary ticket at `1e9` → **200** (PHP 10m risk budget); `POST /trades`, `PATCH /trades/1/stop`, `POST /trades/1/close`, `POST /trades/1/trim` with `<max>` → **400** each; a real close at 190 → **200** |
+
+What changed: `PortfolioService.NormalizeOrderPlan` + `MaximumStartingCapitalPhp` (PHP 1bn) bound every portfolio
+level and the capital/cash, all as `PortfolioRuleViolationException` → `400` (this also turned `POST /trades` with a
+zero entry from an unhandled `500` into a `400`); `AboveTradableCeiling` covers the stop/exit/trim legs, which used to
+settle a position at PHP 0; `PseBoardLotService.NormalizeTradePlan` checks `normalizedEntry > MaximumTradablePrice -
+entryTick` **before** adding (the overflow site) and asserts `target > entry` after the nudge loop; `OrderTicketCalculator`
+divides the percentage before multiplying equity and routes every `equity × fraction` through `ScaleOrZero` and every
+`pesos ÷ cost` through `SharesAffordable` (floored, saturated at `int.MaxValue`). Six tests pin it:
+`NormalizeTradePlan_rejects_a_price_with_no_orderable_tick_above_it`,
+`UpdateSettingsAsync_rejects_starting_capital_above_the_desk_ceiling`,
+`GetOrderTicketAsync_rejects_an_entry_above_the_tradable_ceiling`,
+`OpenTradeAsync_rejects_an_entry_above_the_tradable_ceiling`,
+`CloseTradeAsync_rejects_an_exit_price_above_the_tradable_ceiling`, `Build_never_overflows_when_equity_is_absurd`.
+The same pass corrected the README drift A-05 logged (`670`/`669` test counts, `MaxSnippets` 10, the nine macro dials)
+and added the `eval-llm` row (A-04); A-09 fell out of the `NormalizeTradePlan` hardening.
+
+## Audit verification (2026-11-30 — consolidated `audit_report.md`, read-only)
+
+A full audit of every controller, middleware, service, infrastructure adapter and domain rule, plus a live smoke test
+of the API on a throwaway DB (`/tmp/psedesk-audit.db`, `:5299`; DB and listener removed afterwards, operator's
+`pse_signals.db` untouched). No source file was modified. Deliverable: **`audit_report.md`** at the repo root;
+`security_audit_report.md` now carries a "superseded 2026-11-30" banner.
+
+| Command | Result |
+| --- | --- |
+| `cd backend && dotnet test PseSignalDesk.slnx` | **Failed: 0, Passed: 663, Skipped: 1, Total: 664** (12 s) — the skip is the manual replay benchmark |
+| `cd frontend && npm test` | **101/101 pass, 0 fail** |
+| `cd frontend && npm run build` | `tsc --noEmit` clean, `✓ built in 272ms`, 139 modules, `index-*.js` 97.33 kB → 27.26 kB gzip |
+| `npm audit` / `npm audit --omit=dev` | `found 0 vulnerabilities` (both) |
+| `dotnet list package --vulnerable --include-transitive` | no vulnerable packages in all 5 projects |
+| live probes on `:5299` | loopback OK; cross-site `POST` with a foreign `Origin` → **403**; `reindex` ×10 → `200`, then **429 + `Retry-After: 3600`**; `lookbackDays=0` → **400**; `eval-llm?sessions=99` → **400**; `date=not-a-date` → **400**; `horizon=FORTNIGHT` → **400**; `/api/research/NOTAREALTICKER` → **503** |
+| `git status --porcelain` + `git check-ignore -v` | clean tree; `*.db`, `*.db.bak*` and `frontend/dist` all ignored |
+
+**One open defect at audit time (A-01, reproduced).** `order-ticket?entry=<decimal.MaxValue>` → `500` (`OverflowException`
+at `PseBoardLotService.cs:1096`), and `PUT /api/portfolio/settings {"startingCapitalPhp": <decimal.MaxValue>}` → `200`
+persisted, after which every ordinary ticket answers `500` (`OrderTicketCalculator.cs:261`) until the capital is reset.
+**Fixed later the same day** (see *A-01 fix verification* above), and so was everything else in §3 of that report —
+documentation drift (A-04/A-05), the nudge loop (A-09), headers/HSTS (A-02), keyed licensed reads (A-03), regexes
+(A-06), the upstream ceiling (A-07), the proxy caveat (A-08), the band edges (A-10), the calendar tripwire (A-11), lock
+files (A-12), the `0600` book (A-13) and the ticker shape gate (A-14). See *Audit remediation verification* above and
+`audit_report.md` §4.
+
 
 ## Phase C slice 1 verification (2026-11-30 — 63-session correlation haircut)
 
@@ -1199,7 +1279,7 @@ Counts are the executed `dotnet test --list-tests` rows per class (parameterised
 - [ ] **Pillar 2 remainder** — `TrainedHorizonModel.FeatureKeysJson` (+ loader refusal on schema mismatch) so a book cannot price a feature vector it was not trained on.
 - [ ] **Pillar 5 remainder** — `InvalidationFirstPlanBuilder`, pipeline inversion (invalidation before target), `TradeExitLadderPolicy` as the single ladder, `OllamaTopPick` audit-only fields.
 - [ ] **Pillar 4 remainder** — real walk-forward folds (disjoint rolling windows + fold report); today the replay refits one rolling model.
-- [ ] **Frontend + docs** — mirror new server fields in `types/signals.ts` / `plainAdvice.ts`, extend `PseDisclosureClassifier` categories, and keep the README/memory-bank counts in sync (now 578 executed + 1 skipped = 579 / 93). `signalsApi.orderTicket` still has no caller and no `horizon` argument, so the manual sizing endpoint stays unthrottled by design.
+- [ ] **Frontend + docs** — mirror new server fields in `types/signals.ts` / `plainAdvice.ts`, extend `PseDisclosureClassifier` categories, and keep the README/memory-bank counts in sync (now **690 executed + 1 skipped = 691 / 104**; the README no longer prints a stale count — see `audit_report.md` A-05). `signalsApi.orderTicket` still has no caller and no `horizon` argument, so the manual sizing endpoint stays unthrottled by design.
 
 ### Data truth — the 2026-11-26 assessment, slices 3–4 (next up)
 
@@ -1210,7 +1290,7 @@ The audit behind slice 1 found seven data sources and one LLM, and the failure m
 - [~] **Slice 4 — measure the model.** **Shipped (2026-11-26, LLM pass):** `20261126124346_AddSignalRankingProvenance` (`SignalItems.QuantPreScore`/`QuantRank`, 12 run-provenance columns incl. `PromptHash`), `OllamaGenerationMetadata` on the engine seam, `SignalRunDto.ModelProvenance`, `SignalItemDto.QuantPreScore`/`QuantRank`, and `SignalScorecardDto.RankingQuality` (mean Spearman rho model-vs-screen + each side's top-three win rate / mean R). The ranking call is also no longer a bare JSON-mode chat: schema `format`, `seed`, `num_ctx`, `num_predict`, `top_p`, optional `think`, and the dead `rank`/`drift_status`/`previous_rank` fields are gone. **Still open:** opt-in prompt archive (`Signals:ArchivePrompts`, default false) + `POST /api/signals/eval-prompt-replay` behind the existing `Expensive` policy — deliberately deferred until a graded sample exists to replay against.
 - [x] **Refit + observable coverage (2026-11-28 refit).** `POST /api/signals/train-all` ran against the real store: all four books now carry 14 weights, every held-out Brier improved, the stale pre-gate `MONTH` row (`0.25016`) is replaced, and `MONTH` is now honestly `PRIOR_FALLBACK`. `MoneyManagerTrainingService.MinimumFeatureObservations = 25` makes a thinly-observed factor weightless (neutral mean, unit scale, zero weight, zeroed design column), which is why the dividend-yield column is inert until the training slice reaches December 2025 — see the top section and `systemPatterns.md`.
 - [ ] **±12pp tilt widening — decided: not shipped (2026-11-28).** Only `YEAR` is `LEARNED` and its raw held-out expectancy is `−0.0271R`; widening a bound that three of four books cannot use would be manufacturing confidence. Revisit when more than one book clears the funded-policy expectancy gate with positive expectancy.
-- [ ] **Deliberately deferred:** `CorporateActionAdjuster` (unadjusted prices mean a split distorts ATR, RS63 and every barrier; the Edge dividends table publishes **cash only** — every row across the catalog is `Type of Dividend = Cash` and MAC's 21% stock dividend is absent — so no split ratio may be inferred from it), embedding access (`/api/embed` answers `401` for this key, so retrieval is lexical), the DQR staying manual-only, and the F-03 prompt-fencing patch (`security_audit_report.md:1561`, drafted but unapplied — keep it separate so a prompt change is never conflated with a data fix).
+- [ ] **Deliberately deferred:** `CorporateActionAdjuster` (unadjusted prices mean a split distorts ATR, RS63 and every barrier; the Edge dividends table publishes **cash only** — every row across the catalog is `Type of Dividend = Cash` and MAC's 21% stock dividend is absent — so no split ratio may be inferred from it), embedding access (`/api/embed` answers `401` for this key, so retrieval is lexical), and the DQR staying manual-only. (The F-03 prompt-fencing patch once listed here **has since landed**: `<untrusted_data>` fencing with delimiter escaping in `OllamaPromptBuilder.cs:747-754` — see `audit_report.md` §4.)
 
 ### UI/UX follow-ups (2026-11-26 legibility pass)
 
@@ -1230,13 +1310,15 @@ The audit behind slice 1 found seven data sources and one LLM, and the failure m
 - [ ] Re-run the benchmark only in `Release`; `Debug` timings on this laptop are noise.
 - [ ] Raise `MarketDataCache.DefaultMaxEntries` if the tracked universe grows far beyond ~58 names.
 
-### Security remediation (`security_audit_report.md`, 2026-11-26 — 15 findings)
+### Security remediation (`audit_report.md`, 2026-11-30 — supersedes the 2026-11-26 numbering)
 
-- **Done** — F-01/F-02 partly: `ComplianceGuardMiddleware` (loopback-only `PersonalLocal`, constant-time operator key on writes in `LicensedCommercial`), loopback `AllowedHosts`, `/health` bypass.
-- **Done** — F-13: `DeskWorkGate` (`409` on a concurrent expensive job) plus three fixed one-hour policies (`429` + `Retry-After`): `Expensive` on `run-now`/`backtest`/`train`/`train-all`, `Upstream` on `research/{symbol}`, and `Model` on `knowledge/upload|reindex`; `UseRateLimiter()` is placed after the compliance guard. The cross-site write guard (`403`) and the five-wrong-key `OperatorKeyThrottle` (`429` + `Retry-After`) are also landed. Verified live (`503, 503, 429`; concurrent `409`; `401 ×4 → 429`; cross-site `403`).
-- **P0/P1 open** — F-03 prompt fencing for retrieved text; F-06 `KnowledgeController` error detail; F-07 chunk bounds + batched embeddings; F-05 mostly closed (`IsTradablePrice` bounds every peso identity, `GetBracket` itself still unguarded). F-04 is closed at the HTTP edge (`DeskRequestLimits`, `400` outside `1..1825`).
-- **P2 open** — F-08 security headers/HSTS, F-09 unbounded free text (`PortfolioTrades.Notes` is still unfiltered, which is the DPA/PII ingress), F-10 regex timeout/response caps, F-11 SQLite file mode still `0644`, F-12 committed lock files + `NuGetAudit` + `PdfPig` bump, F-14 `GET` mutating state, F-15 raw model response persistence (partially closed by the LLM pass: the parsed output is stored as `RawModelResponseJson` and each run now carries `PromptHash`/token/latency provenance, but the **raw prompt/thinking text archive** and the replay endpoint are still absent).
-- **Auth** — still no user authentication; the origin allowlist and the per-caller operator-key lockout now cover drive-by writes and key guessing, but the operator key remains a single-operator convenience (a bundle-shipped key is readable by anyone who loads the page). Keep the desk on `127.0.0.1` and treat `LicensedCommercial` as "one trusted operator behind their own network boundary", not as multi-user identity.
+- **Current state (verified 2026-11-30, after both remediation passes).** All fifteen findings in `security_audit_report.md` are accounted for — 12 fully closed (F-02 … F-08, F-10, F-11, F-13, F-14, F-15) and 3 in part (F-01, F-09, F-12) — with none open, and every finding (A-01 … A-14) in `audit_report.md` §3 is fixed. The per-finding table with file:line evidence is `audit_report.md` §4; the old report is kept only as history, under a "superseded 2026-11-30" banner.
+- **Fixed — A-01 (High).** Unbounded `decimal` prices and capital: `GET /api/portfolio/order-ticket?entry=<decimal.MaxValue>` answered `500` (`OverflowException` in `NormalizeTradePlan`) and `PUT /api/portfolio/settings` with `startingCapitalPhp = decimal.MaxValue` was **persisted**, after which every ordinary ticket `500`d. Now: `PortfolioService.NormalizeOrderPlan` rejects an entry that is not `IsTradablePrice` and any stop/target above `MaximumTradablePrice`; `MaximumStartingCapitalPhp = 1_000_000_000` bounds capital **and** cash; `AboveTradableCeiling` bounds the stop/exit/trim legs (they used to settle at PHP 0); `NormalizeTradePlan` checks the band *before* adding a tick and asserts `target > entry`; `OrderTicketCalculator` uses `ScaleOrZero`/`SharesAffordable` so no equity figure can throw. Six regression tests + a live re-run; see *A-01 fix verification* at the top of this file.
+- **Fixed — A-04 / A-05 / A-09.** The `eval-llm` row is in the README API table; README test counts (`691`/`690`, frontend `104`), `MaxSnippets` (10) and the nine macro dials are correct; `NormalizeTradePlan`'s nudge loop can no longer stall silently.
+- **Fixed — A-02 / A-03.** `SecurityHeadersMiddleware` (five headers via `Response.OnStarting`), `UseHsts()` outside Development and `AddServerHeader = false`; `LicensedCommercial` now keys reads by default through `Compliance:RequireOperatorKeyOnReads` (`bool?`, unset = keyed when licensed), with `OPTIONS` and `/health` exempt. The terminal sends the key on reads once `VITE_OPERATOR_API_KEY` is set.
+- **Fixed — low/info.** A-06 non-backtracking regexes; A-07 an 8 MB `MaxResponseContentBufferSize`; A-08 the "never front a `PersonalLocal` API with a proxy" caveat in `README.md`/`PRIVACY.md`; A-10 all six band edges checked; A-11 `MovableHolidayYears` + a next-year coverage test; A-12 `Directory.Build.props` + five committed `packages.lock.json` (`restore --locked-mode` green); A-13 the book is `0600` before SQLite opens it; A-14 a `400` shape gate before the research fan-out.
+- **Free text.** Research-note fields are now bounded (title ≤ 160, body ≤ 4000, KPI ≤ 240, source ≤ 160), as are macro titles, ticker symbols and uploads; `PortfolioTrades.Notes` is still unfiltered and remains the DPA/PII ingress point to fix next.
+- **Auth unchanged.** There is still no user identity: the loopback refusal, the cross-site write guard and the per-caller operator-key lockout cover drive-by writes and key guessing, but the key is a single-operator convenience (a bundle-shipped key is readable by anyone who loads the page). Keep the desk on `127.0.0.1` and treat `LicensedCommercial` as "one trusted operator behind their own network boundary", not as multi-user identity.
 
 ### Live verification (needs network + `OLLAMA_API_KEY`)
 

@@ -1,8 +1,100 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-11-30 (Milestone 2 — **Phase C slice 1 shipped**: the 63-session correlation haircut; backend **663 passed + 1 skipped**, frontend **101/101** + `tsc` clean, goldens byte-identical)
+**Last updated:** 2026-11-30 (second pass — A-02/A-03/A-06/A-07/A-08/A-10/A-11/A-12/A-13/A-14 fixed, so every finding in `audit_report.md` is closed. Backend **690 passed + 1 skipped = 691**, frontend **104/104**, `restore --locked-mode` green)
 **Last feature pass:** 2026-11-30 (`PortfolioCorrelationService` + `OrderTicketContext.CorrelationRiskMultiplier` + `CURRENT_BOOK:` `book correlation:` line — Phase C1)
-**Current task:** Milestone 2 — Phase C. C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration).
+**Current task:** Milestone 2 — Phase C. C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration). The audit backlog is **empty**: A-01 … A-14 are all fixed and documented.
+
+## Session note (2026-11-30, second pass) — the rest of the audit: every remaining finding closed
+
+`audit_report.md` §3 had ten findings left after the A-01 pass. All ten are now closed, each with a test
+and, where it could be observed, a live probe on a throwaway DB (`/tmp/psedesk-audit2.db`, `:5299`,
+Production, stopped and deleted).
+
+- **A-02 — headers, HSTS, no banner.** New `SecurityHeadersMiddleware` writes `nosniff`,
+  `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, a `default-src 'none'` CSP and a
+  `Permissions-Policy` that grants nothing — from `Response.OnStarting`, so `Response.Clear()` in the
+  guard/limiter/problem-details handler cannot drop them. `Program.cs` adds `app.UseHsts()` outside
+  Development and `AddServerHeader = false`. Live: the five headers on `200`/`400`/`403`/`/health`,
+  `Server:` gone.
+- **A-03 — licensed reads are keyed.** `ComplianceOptions.RequireOperatorKeyOnReads` is `bool?`: unset =
+  "decide by mode" (`true` when licensed, `false` when personal); `false` is the documented opt-out for
+  a proxy that already authenticates per user, `true` keys even a personal desk.
+  `ComplianceGuardMiddleware` now enforces on `GET`/`HEAD` too, never on `OPTIONS` (a preflight cannot
+  carry a header) and never on `/health`; licensed-without-key fails closed with `503` on reads as well.
+  `operatorKeyHeaders(method, key, includeOnSafeMethods)` + `signalsApi` send the key on reads whenever
+  `VITE_OPERATOR_API_KEY` is set, so one build serves both postures and a blank key still adds no header.
+  Live: `401` → `200` with the header, `204` preflight, `200` `/health`, `200` again with the flag
+  `false`.
+- **A-06 — regexes.** The five `PseEdgeDisclosureBodySource` patterns are `RegexOptions.NonBacktracking`
+  (`Compiled` dropped): linear time instead of a timeout, and it covers the lazy `.*?` case.
+- **A-07 — response ceiling.** `client.MaxResponseContentBufferSize = 8 MB` on the market-data typed
+  client (`MarketDataResponseCeilingBytes`), so all eight `ReadAsStringAsync` reads are bounded and
+  overflow lands in the existing soft-fail path.
+- **A-08 — proxy caveat.** `README.md` + `PRIVACY.md` §6 say in bold that a `PersonalLocal` API must
+  never sit behind a reverse proxy (the refusal reads the socket address; forwarded headers stay
+  unprocessed), and that a proxy belongs in licensed mode with an explicit trusted-proxy list.
+- **A-10 — band edges.** `ValidateAgainstStaticThresholds` checks all six (`stop > ceiling`,
+  `target < floor` added). Its only caller logs, so nothing persisted or golden moved.
+- **A-11 — calendar.** `PseTradingSessionRules.MovableHolidayYears` + `PseTradingSessionRulesTests`,
+  which fails when next year (Manila clock) has no entry; `README.md`/`techContext.md` carry the
+  January review line. No dates were invented.
+- **A-12 — lock files.** `backend/Directory.Build.props` sets `RestorePackagesWithLockFile`; five
+  `packages.lock.json` are committed and `dotnet restore --locked-mode` passes. No Central Package
+  Management (direct versions were already exact).
+- **A-13 — book permissions.** `HardenDatabaseFilePermissions` chmods the data source (and any existing
+  `-wal`/`-shm`) to `0600` before SQLite opens it; Windows/`:memory:` skip, a failure logs. Live: the
+  fresh book came out `-rw-------`.
+- **A-14 — ticker shape.** `ResearchController` refuses a symbol that cannot be a PSE ticker (>10 chars,
+  a character outside `[A-Z0-9&-]`, or no letter) with a `400` naming `/api/research/catalog`, before the
+  fan-out. Deliberately *not* a catalog gate: research is documented as serving any PSE name, so `FOO`
+  and `ict.ps` still reach the feed.
+- **Verified.** `dotnet build` `0 warnings / 0 errors`; **690 passed + 1 skipped** (+21: 3 security
+  headers, 8 middleware, 2 band, 4 calendar, 7 research controller, minus 3 retired theory cases);
+  frontend **104/104** and `npm run build` clean; no Golden file touched.
+
+
+## Session note (2026-11-30) — A-01 fixed: the portfolio API can no longer be broken by a number
+
+`audit_report.md` §3/A-01 reproduced two defects from one cause (unbounded `decimal`): an absurd ticket price `500`d
+inside `PseBoardLotService.NormalizeTradePlan`, and an absurd `startingCapitalPhp` was **persisted**, after which every
+ordinary ticket `500`d until the capital was reset. Both are closed, with the bound in the **application service** so
+the blotter and the signal paths share it.
+
+- **Ticket levels.** `PortfolioService.NormalizeOrderPlan` rejects an entry that is not `IsTradablePrice` and any
+  stop/target above `PseBoardLotService.MaximumTradablePrice` as a `PortfolioRuleViolationException`, which the
+  existing controller `catch` turns into `400 "Order rejected"` naming the value. It is now the only way into
+  `NormalizeTradePlan` from `GetOrderTicketAsync` and `OpenTradeAsync` — which also turns `POST /trades` with a zero
+  entry from an **unhandled** `500` into a `400`.
+- **Capital.** `PortfolioService.MaximumStartingCapitalPhp = 1_000_000_000` bounds `startingCapitalPhp` *and*
+  `cashBalancePhp`. At the ceiling an ordinary ticket still sizes (PHP 10m risk budget at 1%); one peso over is a `400`
+  that leaves the account untouched.
+- **Settlement legs.** `AboveTradableCeiling` now bounds the `PATCH stop`, `POST close` and `POST trim` prices, which
+  previously *settled at PHP 0* (the fee identities return zero for an unpricable price) instead of being refused.
+- **Domain + calculator.** `NormalizeTradePlan` checks `normalizedEntry > MaximumTradablePrice - entryTick` **before**
+  the addition (the exact overflow site) and asserts `target > entry` after the nudge loop (A-09's stall now throws);
+  `OrderTicketCalculator` divides the percentage before multiplying equity and routes every `equity × fraction` through
+  `ScaleOrZero` and every `pesos ÷ cost` through `SharesAffordable` (floored, saturated at `int.MaxValue`).
+- **Verified.** `dotnet build` clean; **669 passed + 1 skipped** (663 + 6 new tests, no golden moved); live on
+  `/tmp/psedesk-fix.db` (`:5299`, deleted): `<max>` on ticket/trade/stop/close/trim → `400`, capital `1e9` → `200` and
+  `1e9+1` → `400`, an ordinary ticket at `1e9` → `200`, a real close at 190 → `200`, zero `OverflowException` logged.
+- **Also in this pass:** README drift corrected (A-05: `670`/`669` counts, `MaxSnippets` 10, nine macro dials) and the
+  `eval-llm` row added (A-04). Details and the status table: `audit_report.md` §3, §4, §7.
+
+## Session note (2026-11-30) — full audit (`audit_report.md`)
+
+A read-only audit of every controller, middleware, service, adapter and domain rule, plus a live smoke test on a
+throwaway DB (`/tmp/psedesk-audit.db`, `:5299`, deleted afterwards). Findings live in **`audit_report.md`** (repo root);
+`security_audit_report.md` now carries a "superseded 2026-11-30" banner because all fifteen of its findings are
+accounted for (12 fully closed, 3 in part — F-01, F-09, F-12 — none open).
+
+- **A-01 (High, reproduced) — fixed** (see the note above): unbounded `decimal` prices and capital.
+- **A-02 … A-14 — all fixed in the second pass of 2026-11-30** (see the note above): headers/HSTS/banner, keyed
+  licensed reads, regex timeouts, upstream body ceiling, proxy caveat, band edges, calendar tripwire, lock files,
+  `0600` book, ticker shape gate. **A-04/A-05/A-09** were fixed in the first pass.
+- **Verified, not assumed.** Loopback + cross-site write refusal (`403`), `10×200` then `429 Retry-After: 3600` on
+  `reindex`, `lookbackDays=0` → `400`, `sessions=99` → `400`, `date=not-a-date` → `400`, `sessions/horizon` binding
+  errors → `400`, no `dangerouslySetInnerHTML`/`eval` in `frontend/src`, clean tree with every `.db`/`dist` ignored.
+
 
 ## Session note (2026-11-30) — Phase C slice 1: the 63-session correlation haircut
 

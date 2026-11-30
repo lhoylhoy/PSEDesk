@@ -29,7 +29,11 @@ dotnet run --project src/PseSignalDesk.WebApi        # http://localhost:5236
 
 # Backend tests
 cd backend
-dotnet test PseSignalDesk.slnx                        # 663 passing, 1 skipped (the manual benchmark)
+dotnet test PseSignalDesk.slnx                        # 690 passing, 1 skipped (the manual benchmark)
+
+# Package restore is pinned by the committed packages.lock.json files (Directory.Build.props
+# sets RestorePackagesWithLockFile); this fails instead of resolving a different graph.
+dotnet restore PseSignalDesk.slnx --locked-mode
 
 # Golden snapshots (output-equivalence guard: replay + quantitative filter)
 dotnet test PseSignalDesk.slnx --filter "FullyQualifiedName~Golden"
@@ -44,7 +48,7 @@ cd frontend
 npm install
 npm run dev                                          # http://localhost:5173 (strict port)
 npm run build                                        # tsc --noEmit && vite build
-npm test                                             # node --test "src/lib/__tests__/*.test.ts" (101 passing)
+npm test                                             # node --test "src/lib/__tests__/*.test.ts" (104 passing)
 npm run icons                                        # regenerate public/favicon.{svg,ico} + apple-touch-icon.png
 npm run fonts                                        # re-download the bundled Outfit woff2 + OFL.txt
 node scripts/fetch-fonts.mjs --check                 # print the upstream subset URLs without writing (offline → error)
@@ -134,9 +138,10 @@ curl -X DELETE http://localhost:5236/api/knowledge/7        # upload → 204, bu
 | `MarketData:RequestTimeoutSeconds` | `15` | Per-request timeout; a timeout is a 503 |
 | `Cors:AllowedOrigins` | `http://localhost:5173` | Frontend origin for CORS **and** the write-origin allowlist (`ComplianceGuardMiddleware` refuses a mutating request from any other origin with `403`) |
 | `AllowedHosts` | `localhost;127.0.0.1;[::1]` | Host-header allowlist (no wildcard, so a forged `Host:` cannot resolve) |
-| `Compliance:DeploymentMode` | `PersonalLocal` | `PersonalLocal` refuses non-loopback callers with `403`; `LicensedCommercial` opens that check and requires the operator key on writes. Unrecognised values fall back to personal |
+| `Compliance:DeploymentMode` | `PersonalLocal` | `PersonalLocal` refuses non-loopback callers with `403`; `LicensedCommercial` opens that check and keys reads and writes. Unrecognised values fall back to personal |
 | `Compliance:EnforceLoopbackInPersonalMode` | `true` | The loopback refusal switch; only a deliberate `false` disables it |
 | `Compliance:OperatorApiKey` | empty | Shared key required on `POST`/`PUT`/`PATCH`/`DELETE` when set; blank is fine in personal mode and a `503` fail-closed in licensed mode |
+| `Compliance:RequireOperatorKeyOnReads` | unset (`bool?`) | Unset = "decide by mode": `GET`/`HEAD` need the key in `LicensedCommercial` and never in `PersonalLocal`. `false` is the documented opt-out for a licensed deployment that terminates its own per-user login in front; `true` keys even a personal desk. `OPTIONS` and `/health` are never keyed. Deliberately **not** written into `appsettings.json`: an explicit `false` there would disable the licensed default |
 | `Compliance:AllowedHosts` | empty | Licensed mode only: replaces the loopback `AllowedHosts` so a deployment under a real host name is reachable; ignored in `PersonalLocal`, so it can never widen the personal desk |
 | `Compliance:ExpensiveRequestsPerHour` | `30` | One fixed one-hour window over `run-now` / `backtest` / `train` / `train-all`; `429` + `Retry-After` beyond it. Clamped 1–1000 |
 | `Compliance:ResearchRequestsPerHour` | `120` | One fixed one-hour window over `GET /api/research/{symbol}` (each call fans out to Yahoo / PSE Edge); `429` + `Retry-After` beyond it. Clamped 1–10000 |
@@ -151,7 +156,7 @@ curl -X DELETE http://localhost:5236/api/knowledge/7        # upload → 204, bu
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | `http://localhost:5236` | API base URL (trailing slashes stripped) |
-| `VITE_OPERATOR_API_KEY` | empty | Shared `X-PseDesk-Key` for a `LicensedCommercial` API, sent on `POST`/`PUT`/`PATCH`/`DELETE` only (`lib/operatorKey.ts`). Blank in personal mode, where writes need no key. Not per-user identity — a bundle-shipped key is readable by anyone who loads the page |
+| `VITE_OPERATOR_API_KEY` | empty | Shared `X-PseDesk-Key` for a `LicensedCommercial` API, sent on `POST`/`PUT`/`PATCH`/`DELETE` always and on reads too when set (`lib/operatorKey.ts`, `operatorKeyHeaders(method, key, includeOnSafeMethods)`), so the same build works whether or not the deployment keys reads. Blank in personal mode, where nothing needs a key. Not per-user identity — a bundle-shipped key is readable by anyone who loads the page |
 
 See `frontend/.env.example`.
 
@@ -273,10 +278,19 @@ the API at all.
 
 ## Constraints and gotchas
 
+- **The response headers ride on `OnStarting`, not on the way in.** `SecurityHeadersMiddleware` (registered first in `Program.cs`) registers its five headers through `Response.OnStarting`, because the compliance guard, the rate limiter and the problem-details handler all call `Response.Clear()` before answering and an eagerly-set header would vanish on every `4xx`. So `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy` and a `default-src 'none'` CSP are present on `200` and `400`/`403`/`429`/`503` alike; `UseHsts()` runs outside Development (inert on `http://`, localhost excluded by default) and `AddServerHeader = false` removes `Server: Kestrel`. `DefaultHttpContext` never fires `OnStarting` — `SecurityHeadersMiddlewareTests` installs a response feature that does, so the hook is actually exercised.
+- **Reads are keyed only where the deployment says so.** `ComplianceOptions.KeyedReadsRequired` is `RequireOperatorKeyOnReads ?? IsLicensedCommercial`: personal keeps `GET` open (the loopback rule is the boundary and the terminal has no login), licensed closes it. `OPTIONS` is never keyed because a CORS preflight cannot carry a header, and `/health` always passes. Do **not** add an explicit `false` to `appsettings.json` — that would silently disable the licensed default.
+- **Never front a `PersonalLocal` API with a reverse proxy.** The loopback refusal reads `Connection.RemoteIpAddress` and forwarded headers are deliberately not processed, so a same-machine proxy makes every caller look local and ends the "no redistribution off this machine" rule silently. A proxy belongs in `LicensedCommercial` mode with your own per-user login in front.
+- **Upstream bodies are capped and the HTML regexes are linear.** `MaxResponseContentBufferSize = 8 MB` on the market-data typed client, and the five `PseEdgeDisclosureBodySource` patterns use `RegexOptions.NonBacktracking` (linear time, so no timeout to tune; `Compiled` is dropped because it buys nothing there).
+- **The SQLite book is `0600` from the first open.** `HardenDatabaseFilePermissions` runs before `MigrateAsync`, chmods the data source and any existing `-wal`/`-shm`, skips Windows (per-user profile ACL) and `:memory:`, and warns — never fails the boot — when the path is not writable.
+- **`MovableHolidays` is a hand-maintained table: review it every January.** `PseTradingSessionRules.MovableHolidayYears` lists the covered years and `PseTradingSessionRulesTests` fails when next year (Manila clock) is missing. A missing year silently treats Chinese New Year, Holy Week and both Eids as trading days; nothing invents a date.
+- **Restore is pinned.** `backend/Directory.Build.props` sets `RestorePackagesWithLockFile`; the five `packages.lock.json` files are committed and `dotnet restore --locked-mode` is the CI gate. Locked mode is deliberately not the default — a normal restore updates the lock file.
+- **`/api/research/{symbol}` refuses a shape, not a catalog miss.** More than 10 characters, a character outside `[A-Z0-9&-]`, or no letter at all → `400` before any fetch; a well-formed untracked symbol still goes to the feed and answers `503`. Research deliberately serves any PSE name (`TickerResearchService` doc), so a membership gate would narrow a documented contract.
+
 - **All four horizons are live.** `DAY`/`WEEK`/`MONTH`/`YEAR` each get their own run, mandate (`HorizonProfile`) and drift chain.
 - **Live-only, fail-fast.** No synthetic series or demo seed exists. `POST /api/signals/run-now` needs network access to Yahoo Finance + PSE Edge and `OLLAMA_API_KEY`; otherwise it returns `503`/`400` and persists nothing.
 - **Foreign flow needs a DQR.** No public feed exposes per-ticker net foreign flow; the desk reads the official Daily Quotation Report only when a template is configured or an operator uploads one. Without it the columns stay `null`, the UI shows `—` / `unreported` and `ComputePreScore` rescales its 85 technical points.
-- **Macro dials are context, not inputs to a verdict.** `^TNX` / `BZ=F` / `EPHE` can be missing or stale (older than `MaxSessionLagDays`) and report `null`; nothing gates on them.
+- **Macro dials are context, not inputs to a verdict.** All nine (`^TNX` / `BZ=F` / `EPHE` / `DX-Y.NYB` / `^VIX` / `^IRX` / `EMB` / `GC=F` / `HG=F`) can be missing or stale (older than `MaxSessionLagDays`) and report `null`; nothing gates on them.
 - **The DQR upload never fabricates.** An unmatched ticker keeps its stored value, a file with no recognizable rows is a `400`, an unstored session is a `404`, and a successful re-save preserves the macro dials, FX, realized vol, rotation and breadth.
 - **Configuration collections are additive, not replacing.** `ConfigurationBinder` binds an `IList<T>` property by **adding** the section's entries to the instance the class already initialized, so `MarketDataOptions` would end up with the code defaults *plus* the `appsettings.json` list (12 → 24 constituents, `PSEI.PS` twice) — which is exactly the "0 of 24" a failed run used to print. `MarketDataOptions.Normalize()` trims, drops blanks and de-duplicates those lists (case-insensitive, first spelling wins, order preserved); `Program.cs` runs it in a `PostConfigure` on the `MarketData` options, and `PseMarketDataProvider` normalises again in its constructor so a hand-built `Options.Create(...)` behaves the same. Never read `IndexYahooSymbols` / `IndexProxyConstituents` raw.
 - **A failing proxy names every constituent once, in configured order.** `FetchProxyConstituentBarsAsync` returns a `ProxyConstituentFetch(bars, reason)` per name and appends the reasons after `Task.WhenAll` — the old code had 24 tasks writing one `List<string>`, which duplicated and shuffled the `503` detail. `JoinReasons` trims each reason's own period before the message adds one.

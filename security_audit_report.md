@@ -1,5 +1,11 @@
 # PSE Signal Desk — Application & AI/RAG Security Audit
 
+> **Superseded on 2026-11-30.** This report reflects the tree at `4b1e0d9`. All fifteen of its findings are
+> now accounted for — twelve closed fully (F-02 … F-08, F-10, F-11, F-13, F-14, F-15) and three in part
+> (F-01, F-09, F-12), with none left open; F-08 and F-11 were closed after this report was written (A-02,
+> A-13). Read `audit_report.md` for the current state (it carries a per-finding status table in §4); keep
+> this file as the historical record of the 2026-11-26 review.
+
 | | |
 |---|---|
 | **Report date** | 2026-11-26 |

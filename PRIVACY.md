@@ -4,14 +4,14 @@ PSE Signal Desk runs on your own machine, stores its data in a local SQLite file
 no analytics, no cookies for tracking and no telemetry. This notice describes what is stored where,
 and which requests leave your machine.
 
-Last reviewed: 2026-11-26. The reader-facing summary is the first-run gate in
+Last reviewed: 2026-11-30. The reader-facing summary is the first-run gate in
 `frontend/src/lib/legalConsent.ts`.
 
 ## 1. What the desk stores locally
 
 | Where | What | Why |
 | --- | --- | --- |
-| `backend/**/psedesk*.db` (SQLite) | Market snapshots, per-session metrics, disclosures, published signals, the forward-outcome ledger, the paper blotter and its settings, knowledge chunks and their embeddings, and model run metadata | The pipeline, the scorecard and the paper blotter read from it. Nothing is uploaded. |
+| `backend/**/psedesk*.db` (SQLite) | Market snapshots, per-session metrics, disclosures, published signals, the forward-outcome ledger, the paper blotter and its settings, knowledge chunks and their embeddings, and model run metadata | The pipeline, the scorecard and the paper blotter read from it. Nothing is uploaded. The file is `0600` (owner-only) on macOS/Linux, set at startup. |
 | `backend/knowledge-base/*.md` | Hand-written PSE rules and playbooks shipped with the repo | Retrieval corpus for the model |
 | Browser `localStorage` | `psedesk.legalAcceptedVersion`, `psedesk.viewMode`, `psedesk.welcomeDismissed`, `psedesk.howToReadDismissed` | Remember the consent version, the Simple/Pro choice and two dismissed first-run hints. The colour palette is **not** stored — it follows the local clock (light 06:00–18:00, dark otherwise). |
 | Process environment | `OllamaCloud__ApiKey`, `PSEDESK_OPERATOR_API_KEY` | Credentials. Never persisted by the app, never logged and never returned by an endpoint. |
@@ -87,14 +87,29 @@ requests a page load makes are to the desk's own API.
 - The API binds to loopback by default and refuses non-loopback requests in `PersonalLocal` mode
   (`ComplianceGuardMiddleware`).
 - In `LicensedCommercial` mode every mutating request (POST/PUT/PATCH/DELETE) requires the operator
-  key from `PSEDESK_OPERATOR_API_KEY`, compared in constant time. With no key configured, mutations
-  fail closed with `503` instead of running unauthenticated.
+  key from `PSEDESK_OPERATOR_API_KEY`, compared in constant time. Reads require it too by default in
+  that mode (`Compliance:RequireOperatorKeyOnReads`, unset = required when licensed, not required in
+  `PersonalLocal`); `OPTIONS` is never keyed and `GET /health` stays open. With no key configured, a
+  licensed deployment fails closed with `503` on both reads and writes instead of running
+  unauthenticated.
 - Credentials live in environment variables, not in the repo, and are redacted from logs.
+- Responses carry `nosniff`, `no-referrer`, `X-Frame-Options: DENY`, a `default-src 'none'` CSP and a
+  `Permissions-Policy` that grants nothing; HSTS is added for HTTPS requests outside Development, and
+  the Kestrel `Server` banner is off.
+- The SQLite book is created — and an existing one is re-chmodded — owner-only (`0600`) at startup on
+  macOS/Linux, together with its `-wal`/`-shm` sidecars, so another account on a shared machine cannot
+  read the blotter, the research vault or the knowledge base. Windows inherits the per-user profile
+  ACL. Disk encryption is still your responsibility: file permissions do not protect a stolen disk or
+  a backup.
 - The endpoints that fan out to the exchange and the model are bounded: one expensive job at a time (`409` for a second concurrent caller) and an hourly ceiling per endpoint group (`429` with `Retry-After`). Reads of stored data are uncapped.
 - There is no multi-user authentication. Do not expose the port to the internet, and do not put the
   API behind a public reverse proxy without adding authentication and TLS yourself. A shared operator
   key (`PSEDESK_OPERATOR_API_KEY` / `VITE_OPERATOR_API_KEY`) is a single-operator convenience, not
   per-user identity, and a key shipped in a browser bundle is readable by anyone who loads the page.
+- **Never front a `PersonalLocal` API with a reverse proxy.** The loopback refusal reads the socket
+  address and forwarded headers are deliberately not processed, so a same-machine proxy would make
+  every external caller look local and silently end the "no redistribution off this machine" rule.
+  Proxies belong in `LicensedCommercial` mode, with your own per-user login and TLS in front.
 
 ## 7. Changes
 
