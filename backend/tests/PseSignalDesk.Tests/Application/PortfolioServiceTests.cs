@@ -552,6 +552,49 @@ public sealed class PortfolioServiceTests
     }
 
     [Fact]
+    public async Task GetOrderTicketContextAsync_scales_a_candidate_that_duplicates_an_open_holding()
+    {
+        var session = new DateOnly(2026, 11, 24);
+        var portfolio = new FakePortfolioRepository();
+        var signals = new EmptySignalRepository(BuildMetric(100m, session));
+        var service = new PortfolioService(portfolio, signals, outcomes: new SignalOutcomeService(signals));
+
+        await service.OpenTradeAsync(new OpenTradeRequest(
+            Ticker: "SM",
+            Shares: 100,
+            EntryPrice: 800m,
+            StopLoss: 760m,
+            TargetPrice: 880m,
+            Horizon: SignalHorizon.WEEK,
+            EdgeVerdict: EdgeVerdict.TRADE,
+            Sector: "Holding Firms"));
+
+        // Two names compounding by the same daily return is the definition of one exposure, so
+        // the stored range gives both the identical return series.
+        var price = 100m;
+        for (var index = 0; index < 64; index++)
+        {
+            var tradeDate = session.AddDays(index - 63);
+            signals.Range.Add(new StockDailyMetric { TradeDate = tradeDate, Ticker = "SM", ClosePrice = price });
+            signals.Range.Add(new StockDailyMetric { TradeDate = tradeDate, Ticker = "AC", ClosePrice = price * 2m });
+            price *= 1m + (((index % 7) - 3) * 0.004m);
+        }
+
+        var context = await service.GetOrderTicketContextAsync("AC", default, SignalHorizon.WEEK);
+
+        Assert.NotNull(context);
+        Assert.Equal(0.50m, context!.CorrelationRiskMultiplier);
+        Assert.Contains("SM", context.CorrelationRiskWarning!, StringComparison.Ordinal);
+
+        // The 1% risk unit is halved, so the ticket funds about PHP 5,000 of open risk rather
+        // than PHP 10,000. Equity is marked, so the figure is asserted within centavos.
+        var ticket = OrderTicketCalculator.Build(context, 100m, 95m, 110m, EdgeVerdict.TRADE, 100_000_000m);
+
+        Assert.InRange(ticket.RiskBudgetPhp, 4_995m, 5_005m);
+        Assert.Contains(ticket.Warnings, warning => warning.Contains("SM", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task GetOrderTicketContextAsync_without_a_horizon_stays_unthrottled()
     {
         var portfolio = new FakePortfolioRepository();
@@ -565,6 +608,122 @@ public sealed class PortfolioServiceTests
         Assert.NotNull(context);
         Assert.Equal(LiveDriftStatus.STABLE, context!.LiveDrift);
         Assert.Equal(0, context.LiveDriftGradedPicks);
+    }
+
+    [Fact]
+    public async Task OpenTradeAsync_rejects_orders_when_hard_drawdown_limit_is_breached()
+    {
+        var portfolio = new FakePortfolioRepository();
+        portfolio.Account.PeakEquityPhp = 1_200_000m; // 1M / 1.2M = 16.67% drawdown >= 10% hard limit.
+        var service = CreateService(portfolio);
+
+        var error = await Assert.ThrowsAsync<PortfolioRuleViolationException>(
+            () => service.OpenTradeAsync(BuildOpenRequest(shares: 500)));
+
+        Assert.Contains("hard drawdown", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OpenTradeAsync_rejects_orders_when_conglomerate_group_cap_is_full()
+    {
+        var portfolio = new FakePortfolioRepository();
+        var service = CreateService(portfolio);
+
+        await service.OpenTradeAsync(new OpenTradeRequest(
+            Ticker: "SM",
+            Shares: 100,
+            EntryPrice: 800m,
+            StopLoss: 760m,
+            TargetPrice: 880m,
+            Horizon: SignalHorizon.WEEK,
+            EdgeVerdict: EdgeVerdict.TRADE,
+            Sector: "Holding Firms"));
+
+        await service.OpenTradeAsync(new OpenTradeRequest(
+            Ticker: "BDO",
+            Shares: 500,
+            EntryPrice: 150m,
+            StopLoss: 142m,
+            TargetPrice: 166m,
+            Horizon: SignalHorizon.WEEK,
+            EdgeVerdict: EdgeVerdict.TRADE,
+            Sector: "Financials"));
+
+        // SMPH is in Property (different sector), but it is the 3rd SM Group name.
+        var error = await Assert.ThrowsAsync<PortfolioRuleViolationException>(
+            () => service.OpenTradeAsync(new OpenTradeRequest(
+                Ticker: "SMPH",
+                Shares: 1_000,
+                EntryPrice: 30m,
+                StopLoss: 28.5m,
+                TargetPrice: 33m,
+                Horizon: SignalHorizon.WEEK,
+                EdgeVerdict: EdgeVerdict.TRADE,
+                Sector: "Property")));
+
+        Assert.Contains("SM Group", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OpenTradeAsync_rejects_orders_exceeding_two_percent_adv_liquidity_cap()
+    {
+        var portfolio = new FakePortfolioRepository();
+        var metric = new StockDailyMetric
+        {
+            TradeDate = new DateOnly(2026, 11, 24),
+            Ticker = "ICT",
+            Sector = "Industrials",
+            ClosePrice = 100m,
+            AvgTurnover20dPhp = 5_000_000m // 2% cap = PHP 100,000
+        };
+        var service = CreateService(portfolio, metric);
+
+        // 1,100 shares @ PHP 100 = PHP 110,000 gross > PHP 100,000 (2% ADV).
+        var error = await Assert.ThrowsAsync<PortfolioRuleViolationException>(
+            () => service.OpenTradeAsync(BuildOpenRequest(shares: 1_100)));
+
+        Assert.Contains("2% 20-day turnover", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetSummaryAsync_signals_trail_stop_sma50_for_month_positions_above_one_point_five_r()
+    {
+        var portfolio = new FakePortfolioRepository();
+        var metric = new StockDailyMetric
+        {
+            TradeDate = new DateOnly(2026, 11, 25),
+            Ticker = "ICT",
+            Sector = "Industrials",
+            OpenPrice = 109m,
+            HighPrice = 110m,
+            LowPrice = 108m,
+            ClosePrice = 109m, // ~+1.47R at 100 entry / 95 stop; use 110 close for >= +1.5R
+            Ema20 = 106m,
+            Sma50 = 103m
+        };
+        metric.ClosePrice = 110m;
+        metric.HighPrice = 110.5m;
+
+        var service = CreateService(portfolio, metric);
+        var opened = await service.OpenTradeAsync(new OpenTradeRequest(
+            Ticker: "ICT",
+            Shares: 500,
+            EntryPrice: 100m,
+            StopLoss: 95m,
+            TargetPrice: 120m,
+            Horizon: SignalHorizon.MONTH,
+            EdgeVerdict: EdgeVerdict.TRADE,
+            Sector: "Industrials",
+            OpenedDate: new DateOnly(2026, 11, 24)));
+
+        var breakEven = PseBoardLotService.ComputeBreakEvenStopPrice(opened.EntryPrice);
+        await service.UpdateStopAsync(opened.Id, new UpdateStopRequest(breakEven));
+
+        var summary = await service.GetSummaryAsync();
+        var pos = Assert.Single(summary.Positions);
+
+        Assert.Equal(nameof(PositionActionSignal.TRAIL_STOP_SMA50), pos.Action);
+        Assert.Contains("SMA50", pos.ActionNote, StringComparison.Ordinal);
     }
 
     private static PortfolioService CreateService(
@@ -674,6 +833,12 @@ public sealed class PortfolioServiceTests
 
         public List<SignalRun> Runs { get; } = new();
 
+        /// <summary>
+        /// Stored rows the correlation haircut reads. Empty is the honest answer for a book whose
+        /// history has never been stored, and that is the state every other test runs in.
+        /// </summary>
+        public List<StockDailyMetric> Range { get; } = new();
+
         public Task<TrainedHorizonModel?> GetTrainedModelAsync(
             SignalHorizon horizon,
             CancellationToken cancellationToken = default) =>
@@ -768,7 +933,8 @@ public sealed class PortfolioServiceTests
         public Task<IReadOnlyList<StockDailyMetric>> GetMetricsRangeAsync(
             DateOnly fromDate,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<StockDailyMetric>>(Array.Empty<StockDailyMetric>());
+            Task.FromResult<IReadOnlyList<StockDailyMetric>>(
+                Range.Where(metric => metric.TradeDate >= fromDate).ToList());
 
         public Task UpdateResolvedOutcomesAsync(
             IReadOnlyList<SignalItem> items,

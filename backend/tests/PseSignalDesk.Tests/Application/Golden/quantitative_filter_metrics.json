@@ -537,7 +537,7 @@
       "EmpiricalWinRate": 0.4002,
       "EmpiricalWinRateDay": 0.4104,
       "EmpiricalWinRateMonth": 0.2141,
-      "EmpiricalWinRateYear": 0.1848,
+      "EmpiricalWinRateYear": 0.1743,
       "UpDownVolumeRatio20d": 0.90,
       "ChaikinMoneyFlow20d": 0.0097,
       "TrendEfficiency63d": 0.0760,
@@ -546,7 +546,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:62,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:130,\u0022winRate\u0022:0.4104,\u0022averageWinR\u0022:0.4920,\u0022averageLossR\u0022:0.5293,\u0022expiryRate\u0022:0.8725},\u0022WEEK\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:60,\u0022targetHits\u0022:36,\u0022stopOuts\u0022:67,\u0022expiries\u0022:46,\u0022winRate\u0022:0.4002,\u0022averageWinR\u0022:1.1177,\u0022averageLossR\u0022:0.8477,\u0022expiryRate\u0022:0.3087},\u0022MONTH\u0022:{\u0022trials\u0022:136,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:109,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2141,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9122,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:83,\u0022wins\u0022:13,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:70,\u0022expiries\u0022:1,\u0022winRate\u0022:0.1848,\u0022averageWinR\u0022:1.5899,\u0022averageLossR\u0022:0.8890,\u0022expiryRate\u0022:0.0120}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:62,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:130,\u0022winRate\u0022:0.4104,\u0022averageWinR\u0022:0.4920,\u0022averageLossR\u0022:0.5293,\u0022expiryRate\u0022:0.8725},\u0022WEEK\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:60,\u0022targetHits\u0022:36,\u0022stopOuts\u0022:67,\u0022expiries\u0022:46,\u0022winRate\u0022:0.4002,\u0022averageWinR\u0022:1.1177,\u0022averageLossR\u0022:0.8477,\u0022expiryRate\u0022:0.3087},\u0022MONTH\u0022:{\u0022trials\u0022:136,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:109,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2141,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9122,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:83,\u0022wins\u0022:12,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:71,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1743,\u0022averageWinR\u0022:1.6510,\u0022averageLossR\u0022:0.8768,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -587,7 +587,7 @@
       "EmpiricalWinRate": 0.4002,
       "EmpiricalWinRateDay": 0.4316,
       "EmpiricalWinRateMonth": 0.1968,
-      "EmpiricalWinRateYear": 0.1626,
+      "EmpiricalWinRateYear": 0.1533,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.3031,
       "TrendEfficiency63d": 0.0679,
@@ -596,7 +596,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:68,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:136,\u0022winRate\u0022:0.4316,\u0022averageWinR\u0022:0.5124,\u0022averageLossR\u0022:0.5293,\u0022expiryRate\u0022:0.8774},\u0022WEEK\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:60,\u0022targetHits\u0022:36,\u0022stopOuts\u0022:67,\u0022expiries\u0022:46,\u0022winRate\u0022:0.4002,\u0022averageWinR\u0022:1.1177,\u0022averageLossR\u0022:0.8477,\u0022expiryRate\u0022:0.3087},\u0022MONTH\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:122,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1968,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:96,\u0022wins\u0022:13,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:83,\u0022expiries\u0022:1,\u0022winRate\u0022:0.1626,\u0022averageWinR\u0022:1.5899,\u0022averageLossR\u0022:0.9064,\u0022expiryRate\u0022:0.0104}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:68,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:136,\u0022winRate\u0022:0.4316,\u0022averageWinR\u0022:0.5124,\u0022averageLossR\u0022:0.5293,\u0022expiryRate\u0022:0.8774},\u0022WEEK\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:60,\u0022targetHits\u0022:36,\u0022stopOuts\u0022:67,\u0022expiries\u0022:46,\u0022winRate\u0022:0.4002,\u0022averageWinR\u0022:1.1177,\u0022averageLossR\u0022:0.8477,\u0022expiryRate\u0022:0.3087},\u0022MONTH\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:122,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1968,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:96,\u0022wins\u0022:12,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:84,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1533,\u0022averageWinR\u0022:1.6510,\u0022averageLossR\u0022:0.8959,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -637,7 +637,7 @@
       "EmpiricalWinRate": 0.4418,
       "EmpiricalWinRateDay": 0.4616,
       "EmpiricalWinRateMonth": 0.1968,
-      "EmpiricalWinRateYear": 0.1451,
+      "EmpiricalWinRateYear": 0.1369,
       "UpDownVolumeRatio20d": 8.26,
       "ChaikinMoneyFlow20d": 0.2194,
       "TrendEfficiency63d": 0.1623,
@@ -646,7 +646,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:168,\u0022wins\u0022:79,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:149,\u0022winRate\u0022:0.4616,\u0022averageWinR\u0022:0.4969,\u0022averageLossR\u0022:0.5259,\u0022expiryRate\u0022:0.8869},\u0022WEEK\u0022:{\u0022trials\u0022:161,\u0022wins\u0022:72,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:67,\u0022expiries\u0022:49,\u0022winRate\u0022:0.4418,\u0022averageWinR\u0022:1.1571,\u0022averageLossR\u0022:0.8477,\u0022expiryRate\u0022:0.3043},\u0022MONTH\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:122,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1968,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:109,\u0022wins\u0022:13,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:96,\u0022expiries\u0022:1,\u0022winRate\u0022:0.1451,\u0022averageWinR\u0022:1.5899,\u0022averageLossR\u0022:0.9191,\u0022expiryRate\u0022:0.0092}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:168,\u0022wins\u0022:79,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:149,\u0022winRate\u0022:0.4616,\u0022averageWinR\u0022:0.4969,\u0022averageLossR\u0022:0.5259,\u0022expiryRate\u0022:0.8869},\u0022WEEK\u0022:{\u0022trials\u0022:161,\u0022wins\u0022:72,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:67,\u0022expiries\u0022:49,\u0022winRate\u0022:0.4418,\u0022averageWinR\u0022:1.1571,\u0022averageLossR\u0022:0.8477,\u0022expiryRate\u0022:0.3043},\u0022MONTH\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:122,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1968,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:109,\u0022wins\u0022:12,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:97,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1369,\u0022averageWinR\u0022:1.6510,\u0022averageLossR\u0022:0.9098,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -687,7 +687,7 @@
       "EmpiricalWinRate": 0.4163,
       "EmpiricalWinRateDay": 0.4305,
       "EmpiricalWinRateMonth": 0.1968,
-      "EmpiricalWinRateYear": 0.1439,
+      "EmpiricalWinRateYear": 0.1357,
       "UpDownVolumeRatio20d": 0.21,
       "ChaikinMoneyFlow20d": -0.1865,
       "TrendEfficiency63d": 0.1129,
@@ -696,7 +696,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:181,\u0022wins\u0022:79,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:157,\u0022winRate\u0022:0.4305,\u0022averageWinR\u0022:0.4969,\u0022averageLossR\u0022:0.5632,\u0022expiryRate\u0022:0.8674},\u0022WEEK\u0022:{\u0022trials\u0022:174,\u0022wins\u0022:73,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:76,\u0022expiries\u0022:53,\u0022winRate\u0022:0.4163,\u0022averageWinR\u0022:1.1455,\u0022averageLossR\u0022:0.8464,\u0022expiryRate\u0022:0.3046},\u0022MONTH\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:122,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1968,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:13,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:97,\u0022expiries\u0022:1,\u0022winRate\u0022:0.1439,\u0022averageWinR\u0022:1.5899,\u0022averageLossR\u0022:0.9199,\u0022expiryRate\u0022:0.0091}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:181,\u0022wins\u0022:79,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:157,\u0022winRate\u0022:0.4305,\u0022averageWinR\u0022:0.4969,\u0022averageLossR\u0022:0.5632,\u0022expiryRate\u0022:0.8674},\u0022WEEK\u0022:{\u0022trials\u0022:174,\u0022wins\u0022:73,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:76,\u0022expiries\u0022:53,\u0022winRate\u0022:0.4163,\u0022averageWinR\u0022:1.1455,\u0022averageLossR\u0022:0.8464,\u0022expiryRate\u0022:0.3046},\u0022MONTH\u0022:{\u0022trials\u0022:149,\u0022wins\u0022:27,\u0022targetHits\u0022:27,\u0022stopOuts\u0022:122,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1968,\u0022averageWinR\u0022:1.5962,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:12,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:98,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1357,\u0022averageWinR\u0022:1.6510,\u0022averageLossR\u0022:0.9107,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -737,7 +737,7 @@
       "EmpiricalWinRate": 0.3971,
       "EmpiricalWinRateDay": 0.4261,
       "EmpiricalWinRateMonth": 0.2256,
-      "EmpiricalWinRateYear": 0.1439,
+      "EmpiricalWinRateYear": 0.1357,
       "UpDownVolumeRatio20d": 0,
       "ChaikinMoneyFlow20d": -0.2853,
       "TrendEfficiency63d": 0.0883,
@@ -746,7 +746,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:79,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:158,\u0022winRate\u0022:0.4261,\u0022averageWinR\u0022:0.4969,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8634},\u0022WEEK\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:73,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.3971,\u0022averageWinR\u0022:1.1455,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2896},\u0022MONTH\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:33,\u0022targetHits\u0022:33,\u0022stopOuts\u0022:122,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2256,\u0022averageWinR\u0022:1.6041,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:13,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:97,\u0022expiries\u0022:1,\u0022winRate\u0022:0.1439,\u0022averageWinR\u0022:1.5899,\u0022averageLossR\u0022:0.9199,\u0022expiryRate\u0022:0.0091}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:79,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:158,\u0022winRate\u0022:0.4261,\u0022averageWinR\u0022:0.4969,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8634},\u0022WEEK\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:73,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.3971,\u0022averageWinR\u0022:1.1455,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2896},\u0022MONTH\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:33,\u0022targetHits\u0022:33,\u0022stopOuts\u0022:122,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2256,\u0022averageWinR\u0022:1.6041,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:110,\u0022wins\u0022:12,\u0022targetHits\u0022:12,\u0022stopOuts\u0022:98,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1357,\u0022averageWinR\u0022:1.6510,\u0022averageLossR\u0022:0.9107,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -787,7 +787,7 @@
       "EmpiricalWinRate": 0.3971,
       "EmpiricalWinRateDay": 0.4261,
       "EmpiricalWinRateMonth": 0.2149,
-      "EmpiricalWinRateYear": 0.1904,
+      "EmpiricalWinRateYear": 0.1749,
       "UpDownVolumeRatio20d": 0.42,
       "ChaikinMoneyFlow20d": -0.0727,
       "TrendEfficiency63d": 0.0311,
@@ -796,7 +796,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:79,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:158,\u0022winRate\u0022:0.4261,\u0022averageWinR\u0022:0.4969,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8634},\u0022WEEK\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:73,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.3971,\u0022averageWinR\u0022:1.1455,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2896},\u0022MONTH\u0022:{\u0022trials\u0022:168,\u0022wins\u0022:34,\u0022targetHits\u0022:34,\u0022stopOuts\u0022:134,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2149,\u0022averageWinR\u0022:1.6052,\u0022averageLossR\u0022:0.9139,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:117,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:97,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1904,\u0022averageWinR\u0022:1.5738,\u0022averageLossR\u0022:0.9199,\u0022expiryRate\u0022:0.0171}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:79,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:158,\u0022winRate\u0022:0.4261,\u0022averageWinR\u0022:0.4969,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8634},\u0022WEEK\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:73,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.3971,\u0022averageWinR\u0022:1.1455,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2896},\u0022MONTH\u0022:{\u0022trials\u0022:168,\u0022wins\u0022:34,\u0022targetHits\u0022:34,\u0022stopOuts\u0022:134,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2149,\u0022averageWinR\u0022:1.6052,\u0022averageLossR\u0022:0.9139,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:117,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:99,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1749,\u0022averageWinR\u0022:1.6633,\u0022averageLossR\u0022:0.9017,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -837,7 +837,7 @@
       "EmpiricalWinRate": 0.3971,
       "EmpiricalWinRateDay": 0.4347,
       "EmpiricalWinRateMonth": 0.2004,
-      "EmpiricalWinRateYear": 0.1730,
+      "EmpiricalWinRateYear": 0.1589,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2426,
       "TrendEfficiency63d": 0.1060,
@@ -846,7 +846,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:186,\u0022wins\u0022:82,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:161,\u0022winRate\u0022:0.4347,\u0022averageWinR\u0022:0.4955,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8656},\u0022WEEK\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:73,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.3971,\u0022averageWinR\u0022:1.1455,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2896},\u0022MONTH\u0022:{\u0022trials\u0022:181,\u0022wins\u0022:34,\u0022targetHits\u0022:34,\u0022stopOuts\u0022:147,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2004,\u0022averageWinR\u0022:1.6052,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:130,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:110,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1730,\u0022averageWinR\u0022:1.5738,\u0022averageLossR\u0022:0.9025,\u0022expiryRate\u0022:0.0154}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:186,\u0022wins\u0022:82,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:161,\u0022winRate\u0022:0.4347,\u0022averageWinR\u0022:0.4955,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8656},\u0022WEEK\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:73,\u0022targetHits\u0022:45,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.3971,\u0022averageWinR\u0022:1.1455,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2896},\u0022MONTH\u0022:{\u0022trials\u0022:181,\u0022wins\u0022:34,\u0022targetHits\u0022:34,\u0022stopOuts\u0022:147,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2004,\u0022averageWinR\u0022:1.6052,\u0022averageLossR\u0022:0.9216,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:130,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:112,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1589,\u0022averageWinR\u0022:1.6633,\u0022averageLossR\u0022:0.8867,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -887,7 +887,7 @@
       "EmpiricalWinRate": 0.4209,
       "EmpiricalWinRateDay": 0.4670,
       "EmpiricalWinRateMonth": 0.1984,
-      "EmpiricalWinRateYear": 0.1595,
+      "EmpiricalWinRateYear": 0.1465,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2926,
       "TrendEfficiency63d": 0.0607,
@@ -896,7 +896,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:198,\u0022wins\u0022:94,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:173,\u0022winRate\u0022:0.4670,\u0022averageWinR\u0022:0.4943,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8737},\u0022WEEK\u0022:{\u0022trials\u0022:191,\u0022wins\u0022:81,\u0022targetHits\u0022:53,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.4209,\u0022averageWinR\u0022:1.1843,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2775},\u0022MONTH\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:34,\u0022targetHits\u0022:34,\u0022stopOuts\u0022:149,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1984,\u0022averageWinR\u0022:1.6052,\u0022averageLossR\u0022:0.9226,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:122,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1595,\u0022averageWinR\u0022:1.5738,\u0022averageLossR\u0022:0.9121,\u0022expiryRate\u0022:0.0141}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:198,\u0022wins\u0022:94,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:173,\u0022winRate\u0022:0.4670,\u0022averageWinR\u0022:0.4943,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8737},\u0022WEEK\u0022:{\u0022trials\u0022:191,\u0022wins\u0022:81,\u0022targetHits\u0022:53,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.4209,\u0022averageWinR\u0022:1.1843,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2775},\u0022MONTH\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:34,\u0022targetHits\u0022:34,\u0022stopOuts\u0022:149,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1984,\u0022averageWinR\u0022:1.6052,\u0022averageLossR\u0022:0.9226,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:124,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1465,\u0022averageWinR\u0022:1.6633,\u0022averageLossR\u0022:0.8977,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2187,7 +2187,7 @@
       "EmpiricalWinRate": 0.4461,
       "EmpiricalWinRateDay": 0.4892,
       "EmpiricalWinRateMonth": 0.2723,
-      "EmpiricalWinRateYear": 0.2980,
+      "EmpiricalWinRateYear": 0.2835,
       "UpDownVolumeRatio20d": 2.33,
       "ChaikinMoneyFlow20d": 0.0796,
       "TrendEfficiency63d": 0.0062,
@@ -2196,7 +2196,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:60,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:100,\u0022winRate\u0022:0.4892,\u0022averageWinR\u0022:0.4994,\u0022averageLossR\u0022:0.6311,\u0022expiryRate\u0022:0.8403},\u0022WEEK\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:54,\u0022targetHits\u0022:30,\u0022stopOuts\u0022:53,\u0022expiries\u0022:36,\u0022winRate\u0022:0.4461,\u0022averageWinR\u0022:1.1978,\u0022averageLossR\u0022:0.8931,\u0022expiryRate\u0022:0.3025},\u0022MONTH\u0022:{\u0022trials\u0022:108,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:80,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2723,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.9135,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:57,\u0022wins\u0022:16,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:41,\u0022expiries\u0022:1,\u0022winRate\u0022:0.2980,\u0022averageWinR\u0022:1.6582,\u0022averageLossR\u0022:0.8310,\u0022expiryRate\u0022:0.0175}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:60,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:100,\u0022winRate\u0022:0.4892,\u0022averageWinR\u0022:0.4994,\u0022averageLossR\u0022:0.6311,\u0022expiryRate\u0022:0.8403},\u0022WEEK\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:54,\u0022targetHits\u0022:30,\u0022stopOuts\u0022:53,\u0022expiries\u0022:36,\u0022winRate\u0022:0.4461,\u0022averageWinR\u0022:1.1978,\u0022averageLossR\u0022:0.8931,\u0022expiryRate\u0022:0.3025},\u0022MONTH\u0022:{\u0022trials\u0022:108,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:80,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2723,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.9135,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:57,\u0022wins\u0022:15,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:42,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2835,\u0022averageWinR\u0022:1.7098,\u0022averageLossR\u0022:0.8114,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2237,7 +2237,7 @@
       "EmpiricalWinRate": 0.4585,
       "EmpiricalWinRateDay": 0.5254,
       "EmpiricalWinRateMonth": 0.2495,
-      "EmpiricalWinRateYear": 0.2507,
+      "EmpiricalWinRateYear": 0.2385,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2756,
       "TrendEfficiency63d": 0.1029,
@@ -2246,7 +2246,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:129,\u0022wins\u0022:70,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:110,\u0022winRate\u0022:0.5254,\u0022averageWinR\u0022:0.4997,\u0022averageLossR\u0022:0.6311,\u0022expiryRate\u0022:0.8527},\u0022WEEK\u0022:{\u0022trials\u0022:122,\u0022wins\u0022:57,\u0022targetHits\u0022:33,\u0022stopOuts\u0022:53,\u0022expiries\u0022:36,\u0022winRate\u0022:0.4585,\u0022averageWinR\u0022:1.2162,\u0022averageLossR\u0022:0.8931,\u0022expiryRate\u0022:0.2951},\u0022MONTH\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:91,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2495,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.9240,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:70,\u0022wins\u0022:16,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:54,\u0022expiries\u0022:1,\u0022winRate\u0022:0.2507,\u0022averageWinR\u0022:1.6582,\u0022averageLossR\u0022:0.8717,\u0022expiryRate\u0022:0.0143}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:129,\u0022wins\u0022:70,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:110,\u0022winRate\u0022:0.5254,\u0022averageWinR\u0022:0.4997,\u0022averageLossR\u0022:0.6311,\u0022expiryRate\u0022:0.8527},\u0022WEEK\u0022:{\u0022trials\u0022:122,\u0022wins\u0022:57,\u0022targetHits\u0022:33,\u0022stopOuts\u0022:53,\u0022expiries\u0022:36,\u0022winRate\u0022:0.4585,\u0022averageWinR\u0022:1.2162,\u0022averageLossR\u0022:0.8931,\u0022expiryRate\u0022:0.2951},\u0022MONTH\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:91,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2495,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.9240,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:70,\u0022wins\u0022:15,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:55,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2385,\u0022averageWinR\u0022:1.7098,\u0022averageLossR\u0022:0.8560,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2287,7 +2287,7 @@
       "EmpiricalWinRate": 0.4928,
       "EmpiricalWinRateDay": 0.5070,
       "EmpiricalWinRateMonth": 0.2495,
-      "EmpiricalWinRateYear": 0.2211,
+      "EmpiricalWinRateYear": 0.2103,
       "UpDownVolumeRatio20d": 1.90,
       "ChaikinMoneyFlow20d": 0.0531,
       "TrendEfficiency63d": 0.1180,
@@ -2296,7 +2296,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:74,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:123,\u0022winRate\u0022:0.5070,\u0022averageWinR\u0022:0.4851,\u0022averageLossR\u0022:0.5803,\u0022expiryRate\u0022:0.8662},\u0022WEEK\u0022:{\u0022trials\u0022:135,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:53,\u0022expiries\u0022:47,\u0022winRate\u0022:0.4928,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8756,\u0022expiryRate\u0022:0.3481},\u0022MONTH\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:91,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2495,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.9240,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:16,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:65,\u0022expiries\u0022:1,\u0022winRate\u0022:0.2211,\u0022averageWinR\u0022:1.6582,\u0022averageLossR\u0022:0.8934,\u0022expiryRate\u0022:0.0123}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:74,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:19,\u0022expiries\u0022:123,\u0022winRate\u0022:0.5070,\u0022averageWinR\u0022:0.4851,\u0022averageLossR\u0022:0.5803,\u0022expiryRate\u0022:0.8662},\u0022WEEK\u0022:{\u0022trials\u0022:135,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:53,\u0022expiries\u0022:47,\u0022winRate\u0022:0.4928,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8756,\u0022expiryRate\u0022:0.3481},\u0022MONTH\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:91,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2495,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.9240,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:15,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:66,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2103,\u0022averageWinR\u0022:1.7098,\u0022averageLossR\u0022:0.8800,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2337,7 +2337,7 @@
       "EmpiricalWinRate": 0.4528,
       "EmpiricalWinRateDay": 0.4675,
       "EmpiricalWinRateMonth": 0.2495,
-      "EmpiricalWinRateYear": 0.2211,
+      "EmpiricalWinRateYear": 0.2103,
       "UpDownVolumeRatio20d": 0.15,
       "ChaikinMoneyFlow20d": -0.2052,
       "TrendEfficiency63d": 0.1513,
@@ -2346,7 +2346,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:74,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:131,\u0022winRate\u0022:0.4675,\u0022averageWinR\u0022:0.4851,\u0022averageLossR\u0022:0.6007,\u0022expiryRate\u0022:0.8452},\u0022WEEK\u0022:{\u0022trials\u0022:148,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:63,\u0022expiries\u0022:50,\u0022winRate\u0022:0.4528,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8800,\u0022expiryRate\u0022:0.3378},\u0022MONTH\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:91,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2495,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.9240,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:16,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:65,\u0022expiries\u0022:1,\u0022winRate\u0022:0.2211,\u0022averageWinR\u0022:1.6582,\u0022averageLossR\u0022:0.8934,\u0022expiryRate\u0022:0.0123}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:74,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:131,\u0022winRate\u0022:0.4675,\u0022averageWinR\u0022:0.4851,\u0022averageLossR\u0022:0.6007,\u0022expiryRate\u0022:0.8452},\u0022WEEK\u0022:{\u0022trials\u0022:148,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:63,\u0022expiries\u0022:50,\u0022winRate\u0022:0.4528,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8800,\u0022expiryRate\u0022:0.3378},\u0022MONTH\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:28,\u0022targetHits\u0022:28,\u0022stopOuts\u0022:91,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2495,\u0022averageWinR\u0022:1.6489,\u0022averageLossR\u0022:0.9240,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:15,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:66,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2103,\u0022averageWinR\u0022:1.7098,\u0022averageLossR\u0022:0.8800,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2387,7 +2387,7 @@
       "EmpiricalWinRate": 0.4338,
       "EmpiricalWinRateDay": 0.4675,
       "EmpiricalWinRateMonth": 0.2601,
-      "EmpiricalWinRateYear": 0.2211,
+      "EmpiricalWinRateYear": 0.2103,
       "UpDownVolumeRatio20d": 0,
       "ChaikinMoneyFlow20d": -0.2335,
       "TrendEfficiency63d": 0.0587,
@@ -2396,7 +2396,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:74,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:131,\u0022winRate\u0022:0.4675,\u0022averageWinR\u0022:0.4851,\u0022averageLossR\u0022:0.6007,\u0022expiryRate\u0022:0.8452},\u0022WEEK\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:70,\u0022expiries\u0022:50,\u0022winRate\u0022:0.4338,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8896,\u0022expiryRate\u0022:0.3226},\u0022MONTH\u0022:{\u0022trials\u0022:129,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:97,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2601,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9085,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:16,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:65,\u0022expiries\u0022:1,\u0022winRate\u0022:0.2211,\u0022averageWinR\u0022:1.6582,\u0022averageLossR\u0022:0.8934,\u0022expiryRate\u0022:0.0123}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:74,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:131,\u0022winRate\u0022:0.4675,\u0022averageWinR\u0022:0.4851,\u0022averageLossR\u0022:0.6007,\u0022expiryRate\u0022:0.8452},\u0022WEEK\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:70,\u0022expiries\u0022:50,\u0022winRate\u0022:0.4338,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8896,\u0022expiryRate\u0022:0.3226},\u0022MONTH\u0022:{\u0022trials\u0022:129,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:97,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2601,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9085,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:81,\u0022wins\u0022:15,\u0022targetHits\u0022:15,\u0022stopOuts\u0022:66,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2103,\u0022averageWinR\u0022:1.7098,\u0022averageLossR\u0022:0.8800,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2437,7 +2437,7 @@
       "EmpiricalWinRate": 0.4338,
       "EmpiricalWinRateDay": 0.4675,
       "EmpiricalWinRateMonth": 0.2382,
-      "EmpiricalWinRateYear": 0.2432,
+      "EmpiricalWinRateYear": 0.2234,
       "UpDownVolumeRatio20d": 1.48,
       "ChaikinMoneyFlow20d": 0.0367,
       "TrendEfficiency63d": 0.0317,
@@ -2446,7 +2446,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:74,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:131,\u0022winRate\u0022:0.4675,\u0022averageWinR\u0022:0.4851,\u0022averageLossR\u0022:0.6007,\u0022expiryRate\u0022:0.8452},\u0022WEEK\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:70,\u0022expiries\u0022:50,\u0022winRate\u0022:0.4338,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8896,\u0022expiryRate\u0022:0.3226},\u0022MONTH\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:110,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2382,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9193,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:89,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:69,\u0022expiries\u0022:2,\u0022winRate\u0022:0.2432,\u0022averageWinR\u0022:1.6311,\u0022averageLossR\u0022:0.8423,\u0022expiryRate\u0022:0.0225}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:74,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:131,\u0022winRate\u0022:0.4675,\u0022averageWinR\u0022:0.4851,\u0022averageLossR\u0022:0.6007,\u0022expiryRate\u0022:0.8452},\u0022WEEK\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:70,\u0022expiries\u0022:50,\u0022winRate\u0022:0.4338,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8896,\u0022expiryRate\u0022:0.3226},\u0022MONTH\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:110,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2382,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9193,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:89,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:71,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2234,\u0022averageWinR\u0022:1.7101,\u0022averageLossR\u0022:0.8188,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2487,7 +2487,7 @@
       "EmpiricalWinRate": 0.4338,
       "EmpiricalWinRateDay": 0.4890,
       "EmpiricalWinRateMonth": 0.2196,
-      "EmpiricalWinRateYear": 0.2154,
+      "EmpiricalWinRateYear": 0.1979,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2623,
       "TrendEfficiency63d": 0.0129,
@@ -2496,7 +2496,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:162,\u0022wins\u0022:81,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:138,\u0022winRate\u0022:0.4890,\u0022averageWinR\u0022:0.4978,\u0022averageLossR\u0022:0.6007,\u0022expiryRate\u0022:0.8519},\u0022WEEK\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:70,\u0022expiries\u0022:50,\u0022winRate\u0022:0.4338,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8896,\u0022expiryRate\u0022:0.3226},\u0022MONTH\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:123,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2196,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9278,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:102,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:82,\u0022expiries\u0022:2,\u0022winRate\u0022:0.2154,\u0022averageWinR\u0022:1.6311,\u0022averageLossR\u0022:0.8673,\u0022expiryRate\u0022:0.0196}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:162,\u0022wins\u0022:81,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:138,\u0022winRate\u0022:0.4890,\u0022averageWinR\u0022:0.4978,\u0022averageLossR\u0022:0.6007,\u0022expiryRate\u0022:0.8519},\u0022WEEK\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:68,\u0022targetHits\u0022:35,\u0022stopOuts\u0022:70,\u0022expiries\u0022:50,\u0022winRate\u0022:0.4338,\u0022averageWinR\u0022:1.1466,\u0022averageLossR\u0022:0.8896,\u0022expiryRate\u0022:0.3226},\u0022MONTH\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:123,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2196,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9278,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:102,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:84,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1979,\u0022averageWinR\u0022:1.7101,\u0022averageLossR\u0022:0.8469,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2537,7 +2537,7 @@
       "EmpiricalWinRate": 0.4747,
       "EmpiricalWinRateDay": 0.5138,
       "EmpiricalWinRateMonth": 0.2196,
-      "EmpiricalWinRateYear": 0.1934,
+      "EmpiricalWinRateYear": 0.1776,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2589,
       "TrendEfficiency63d": 0.2164,
@@ -2546,7 +2546,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:175,\u0022wins\u0022:92,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:151,\u0022winRate\u0022:0.5138,\u0022averageWinR\u0022:0.4914,\u0022averageLossR\u0022:0.5908,\u0022expiryRate\u0022:0.8629},\u0022WEEK\u0022:{\u0022trials\u0022:168,\u0022wins\u0022:81,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:70,\u0022expiries\u0022:51,\u0022winRate\u0022:0.4747,\u0022averageWinR\u0022:1.2012,\u0022averageLossR\u0022:0.8896,\u0022expiryRate\u0022:0.3036},\u0022MONTH\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:123,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2196,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9278,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:115,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:95,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1934,\u0022averageWinR\u0022:1.6311,\u0022averageLossR\u0022:0.8855,\u0022expiryRate\u0022:0.0174}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:175,\u0022wins\u0022:92,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:24,\u0022expiries\u0022:151,\u0022winRate\u0022:0.5138,\u0022averageWinR\u0022:0.4914,\u0022averageLossR\u0022:0.5908,\u0022expiryRate\u0022:0.8629},\u0022WEEK\u0022:{\u0022trials\u0022:168,\u0022wins\u0022:81,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:70,\u0022expiries\u0022:51,\u0022winRate\u0022:0.4747,\u0022averageWinR\u0022:1.2012,\u0022averageLossR\u0022:0.8896,\u0022expiryRate\u0022:0.3036},\u0022MONTH\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:123,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2196,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9278,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:115,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:97,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1776,\u0022averageWinR\u0022:1.7101,\u0022averageLossR\u0022:0.8674,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2587,7 +2587,7 @@
       "EmpiricalWinRate": 0.4582,
       "EmpiricalWinRateDay": 0.4804,
       "EmpiricalWinRateMonth": 0.2196,
-      "EmpiricalWinRateYear": 0.1875,
+      "EmpiricalWinRateYear": 0.1722,
       "UpDownVolumeRatio20d": 0.45,
       "ChaikinMoneyFlow20d": -0.0528,
       "TrendEfficiency63d": 0.3347,
@@ -2596,7 +2596,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:188,\u0022wins\u0022:92,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:163,\u0022winRate\u0022:0.4804,\u0022averageWinR\u0022:0.4914,\u0022averageLossR\u0022:0.5741,\u0022expiryRate\u0022:0.8670},\u0022WEEK\u0022:{\u0022trials\u0022:181,\u0022wins\u0022:84,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:74,\u0022expiries\u0022:60,\u0022winRate\u0022:0.4582,\u0022averageWinR\u0022:1.1717,\u0022averageLossR\u0022:0.8656,\u0022expiryRate\u0022:0.3315},\u0022MONTH\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:123,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2196,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9278,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:99,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1875,\u0022averageWinR\u0022:1.6311,\u0022averageLossR\u0022:0.8901,\u0022expiryRate\u0022:0.0168}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:188,\u0022wins\u0022:92,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:163,\u0022winRate\u0022:0.4804,\u0022averageWinR\u0022:0.4914,\u0022averageLossR\u0022:0.5741,\u0022expiryRate\u0022:0.8670},\u0022WEEK\u0022:{\u0022trials\u0022:181,\u0022wins\u0022:84,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:74,\u0022expiries\u0022:60,\u0022winRate\u0022:0.4582,\u0022averageWinR\u0022:1.1717,\u0022averageLossR\u0022:0.8656,\u0022expiryRate\u0022:0.3315},\u0022MONTH\u0022:{\u0022trials\u0022:155,\u0022wins\u0022:32,\u0022targetHits\u0022:32,\u0022stopOuts\u0022:123,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2196,\u0022averageWinR\u0022:1.6487,\u0022averageLossR\u0022:0.9278,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:101,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1722,\u0022averageWinR\u0022:1.7101,\u0022averageLossR\u0022:0.8727,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2637,7 +2637,7 @@
       "EmpiricalWinRate": 0.4314,
       "EmpiricalWinRateDay": 0.4687,
       "EmpiricalWinRateMonth": 0.2510,
-      "EmpiricalWinRateYear": 0.1875,
+      "EmpiricalWinRateYear": 0.1722,
       "UpDownVolumeRatio20d": 0,
       "ChaikinMoneyFlow20d": -0.2676,
       "TrendEfficiency63d": 0.1696,
@@ -2646,7 +2646,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:193,\u0022wins\u0022:92,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:28,\u0022expiries\u0022:165,\u0022winRate\u0022:0.4687,\u0022averageWinR\u0022:0.4914,\u0022averageLossR\u0022:0.5883,\u0022expiryRate\u0022:0.8549},\u0022WEEK\u0022:{\u0022trials\u0022:193,\u0022wins\u0022:84,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:86,\u0022expiries\u0022:60,\u0022winRate\u0022:0.4314,\u0022averageWinR\u0022:1.1717,\u0022averageLossR\u0022:0.8804,\u0022expiryRate\u0022:0.3109},\u0022MONTH\u0022:{\u0022trials\u0022:162,\u0022wins\u0022:39,\u0022targetHits\u0022:39,\u0022stopOuts\u0022:123,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2510,\u0022averageWinR\u0022:1.6454,\u0022averageLossR\u0022:0.9278,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:99,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1875,\u0022averageWinR\u0022:1.6311,\u0022averageLossR\u0022:0.8901,\u0022expiryRate\u0022:0.0168}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:193,\u0022wins\u0022:92,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:28,\u0022expiries\u0022:165,\u0022winRate\u0022:0.4687,\u0022averageWinR\u0022:0.4914,\u0022averageLossR\u0022:0.5883,\u0022expiryRate\u0022:0.8549},\u0022WEEK\u0022:{\u0022trials\u0022:193,\u0022wins\u0022:84,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:86,\u0022expiries\u0022:60,\u0022winRate\u0022:0.4314,\u0022averageWinR\u0022:1.1717,\u0022averageLossR\u0022:0.8804,\u0022expiryRate\u0022:0.3109},\u0022MONTH\u0022:{\u0022trials\u0022:162,\u0022wins\u0022:39,\u0022targetHits\u0022:39,\u0022stopOuts\u0022:123,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2510,\u0022averageWinR\u0022:1.6454,\u0022averageLossR\u0022:0.9278,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:119,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:101,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1722,\u0022averageWinR\u0022:1.7101,\u0022averageLossR\u0022:0.8727,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2687,7 +2687,7 @@
       "EmpiricalWinRate": 0.4314,
       "EmpiricalWinRateDay": 0.4687,
       "EmpiricalWinRateMonth": 0.2456,
-      "EmpiricalWinRateYear": 0.2057,
+      "EmpiricalWinRateYear": 0.1833,
       "UpDownVolumeRatio20d": 0.25,
       "ChaikinMoneyFlow20d": -0.1541,
       "TrendEfficiency63d": 0.0458,
@@ -2696,7 +2696,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:193,\u0022wins\u0022:92,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:28,\u0022expiries\u0022:165,\u0022winRate\u0022:0.4687,\u0022averageWinR\u0022:0.4914,\u0022averageLossR\u0022:0.5883,\u0022expiryRate\u0022:0.8549},\u0022WEEK\u0022:{\u0022trials\u0022:193,\u0022wins\u0022:84,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:86,\u0022expiries\u0022:60,\u0022winRate\u0022:0.4314,\u0022averageWinR\u0022:1.1717,\u0022averageLossR\u0022:0.8804,\u0022expiryRate\u0022:0.3109},\u0022MONTH\u0022:{\u0022trials\u0022:174,\u0022wins\u0022:41,\u0022targetHits\u0022:41,\u0022stopOuts\u0022:133,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2456,\u0022averageWinR\u0022:1.6440,\u0022averageLossR\u0022:0.9112,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:122,\u0022wins\u0022:23,\u0022targetHits\u0022:20,\u0022stopOuts\u0022:99,\u0022expiries\u0022:3,\u0022winRate\u0022:0.2057,\u0022averageWinR\u0022:1.6048,\u0022averageLossR\u0022:0.8901,\u0022expiryRate\u0022:0.0246}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:193,\u0022wins\u0022:92,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:28,\u0022expiries\u0022:165,\u0022winRate\u0022:0.4687,\u0022averageWinR\u0022:0.4914,\u0022averageLossR\u0022:0.5883,\u0022expiryRate\u0022:0.8549},\u0022WEEK\u0022:{\u0022trials\u0022:193,\u0022wins\u0022:84,\u0022targetHits\u0022:47,\u0022stopOuts\u0022:86,\u0022expiries\u0022:60,\u0022winRate\u0022:0.4314,\u0022averageWinR\u0022:1.1717,\u0022averageLossR\u0022:0.8804,\u0022expiryRate\u0022:0.3109},\u0022MONTH\u0022:{\u0022trials\u0022:174,\u0022wins\u0022:41,\u0022targetHits\u0022:41,\u0022stopOuts\u0022:133,\u0022expiries\u0022:0,\u0022winRate\u0022:0.2456,\u0022averageWinR\u0022:1.6440,\u0022averageLossR\u0022:0.9112,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:122,\u0022wins\u0022:20,\u0022targetHits\u0022:20,\u0022stopOuts\u0022:102,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1833,\u0022averageWinR\u0022:1.7102,\u0022averageLossR\u0022:0.8642,\u0022expiryRate\u0022:0}}"
     }
   },
   {
@@ -2737,7 +2737,7 @@
       "EmpiricalWinRate": 0.4209,
       "EmpiricalWinRateDay": 0.4670,
       "EmpiricalWinRateMonth": 0.1984,
-      "EmpiricalWinRateYear": 0.1595,
+      "EmpiricalWinRateYear": 0.1465,
       "UpDownVolumeRatio20d": 10,
       "ChaikinMoneyFlow20d": 0.2926,
       "TrendEfficiency63d": 0.0607,
@@ -2746,7 +2746,7 @@
       "TrailingDividendPerShare": null,
       "TrailingDividendYieldPct": null,
       "LastExDividendDate": null,
-      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:198,\u0022wins\u0022:94,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:173,\u0022winRate\u0022:0.4670,\u0022averageWinR\u0022:0.4943,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8737},\u0022WEEK\u0022:{\u0022trials\u0022:191,\u0022wins\u0022:81,\u0022targetHits\u0022:53,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.4209,\u0022averageWinR\u0022:1.1843,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2775},\u0022MONTH\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:34,\u0022targetHits\u0022:34,\u0022stopOuts\u0022:149,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1984,\u0022averageWinR\u0022:1.6052,\u0022averageLossR\u0022:0.9226,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:20,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:122,\u0022expiries\u0022:2,\u0022winRate\u0022:0.1595,\u0022averageWinR\u0022:1.5738,\u0022averageLossR\u0022:0.9121,\u0022expiryRate\u0022:0.0141}}"
+      "BarrierStatsJson": "{\u0022DAY\u0022:{\u0022trials\u0022:198,\u0022wins\u0022:94,\u0022targetHits\u0022:0,\u0022stopOuts\u0022:25,\u0022expiries\u0022:173,\u0022winRate\u0022:0.4670,\u0022averageWinR\u0022:0.4943,\u0022averageLossR\u0022:0.5684,\u0022expiryRate\u0022:0.8737},\u0022WEEK\u0022:{\u0022trials\u0022:191,\u0022wins\u0022:81,\u0022targetHits\u0022:53,\u0022stopOuts\u0022:85,\u0022expiries\u0022:53,\u0022winRate\u0022:0.4209,\u0022averageWinR\u0022:1.1843,\u0022averageLossR\u0022:0.8590,\u0022expiryRate\u0022:0.2775},\u0022MONTH\u0022:{\u0022trials\u0022:183,\u0022wins\u0022:34,\u0022targetHits\u0022:34,\u0022stopOuts\u0022:149,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1984,\u0022averageWinR\u0022:1.6052,\u0022averageLossR\u0022:0.9226,\u0022expiryRate\u0022:0},\u0022YEAR\u0022:{\u0022trials\u0022:142,\u0022wins\u0022:18,\u0022targetHits\u0022:18,\u0022stopOuts\u0022:124,\u0022expiries\u0022:0,\u0022winRate\u0022:0.1465,\u0022averageWinR\u0022:1.6633,\u0022averageLossR\u0022:0.8977,\u0022expiryRate\u0022:0}}"
     }
   },
   {

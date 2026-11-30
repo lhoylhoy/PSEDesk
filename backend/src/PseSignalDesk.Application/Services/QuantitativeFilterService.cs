@@ -389,7 +389,21 @@ public sealed class QuantitativeFilterService
     public IReadOnlyList<StockDailyMetric> SelectCandidates(
         IEnumerable<StockDailyMetric> metrics,
         SignalHorizon horizon,
-        int maxCandidates)
+        int maxCandidates) =>
+        SelectCandidates(metrics, horizon, maxCandidates, institutionalContext: null);
+
+    /// <summary>
+    /// Horizon-aware candidate selection. On top of the liquidity floor and structural trap
+    /// exclusion, optional <paramref name="institutionalContext"/> feeds peer valuation,
+    /// ROE/earnings quality, Form 13-1 insider activity and DQR foreign-flow streaks directly
+    /// into the candidate ranking so fundamental MONTH/YEAR compounders are not filtered out
+    /// on pure technicals.
+    /// </summary>
+    public IReadOnlyList<StockDailyMetric> SelectCandidates(
+        IEnumerable<StockDailyMetric> metrics,
+        SignalHorizon horizon,
+        int maxCandidates,
+        IReadOnlyDictionary<string, FundamentalEdgeContext>? institutionalContext)
     {
         var profile = HorizonProfile.For(horizon);
         var eligible = new List<(StockDailyMetric Metric, decimal Score)>();
@@ -408,7 +422,10 @@ public sealed class QuantitativeFilterService
                 continue;
             }
 
-            eligible.Add((metric, ComputeHorizonScore(metric, profile)));
+            FundamentalEdgeContext? ctx = null;
+            institutionalContext?.TryGetValue(metric.Ticker, out ctx);
+
+            eligible.Add((metric, ComputeRankScore(metric, profile, ctx)));
         }
 
         return eligible
@@ -421,20 +438,178 @@ public sealed class QuantitativeFilterService
     }
 
     /// <summary>
+    /// Bounded institutional adjustment ([-12, +14]) for candidate ranking:
+    /// MONTH/YEAR reward peer-relative valuation discounts, ROE/earnings growth and Form 13-1
+    /// insider buying; DAY/WEEK emphasize multi-session DQR foreign-flow accumulation streaks
+    /// and insider catalysts.
+    /// </summary>
+    public static decimal ComputeInstitutionalSleeve(
+        StockDailyMetric metric,
+        HorizonProfile profile,
+        FundamentalEdgeContext? context)
+    {
+        if (context is null)
+        {
+            return 0m;
+        }
+
+        var score = 0m;
+        var fundamentals = context.Fundamentals;
+        var peer = context.PeerValuation;
+        var insiders = context.Insiders;
+        var streak = context.ForeignFlowStreak;
+
+        if (profile.Horizon is SignalHorizon.MONTH or SignalHorizon.YEAR)
+        {
+            if (peer is not null)
+            {
+                if (string.Equals(peer.RelativeValuationTag, "DISCOUNT", StringComparison.OrdinalIgnoreCase))
+                {
+                    score += fundamentals?.RoePct is decimal roe && roe >= 10m ? 5m : 4m;
+                }
+                else if (string.Equals(peer.RelativeValuationTag, "PREMIUM", StringComparison.OrdinalIgnoreCase) &&
+                         ((peer.PeVsSectorMedianPct is decimal peD && peD >= 30m) ||
+                          (peer.PbVsSectorMedianPct is decimal pbD && pbD >= 30m)) &&
+                         fundamentals?.NetIncomeGrowthYoYPct is decimal niG && niG < 0m)
+                {
+                    score -= 4m;
+                }
+            }
+
+            if (fundamentals is not null)
+            {
+                if (fundamentals.RoePct is decimal roe)
+                {
+                    if (roe >= 15m)
+                    {
+                        score += 3m;
+                    }
+                    else if (roe < 0m)
+                    {
+                        score -= 4m;
+                    }
+                }
+
+                if (fundamentals.NetIncomeGrowthYoYPct is decimal niGrowth)
+                {
+                    if (niGrowth >= 10m)
+                    {
+                        score += 3m;
+                    }
+                    else if (niGrowth <= -15m)
+                    {
+                        score -= 4m;
+                    }
+                }
+
+                if (fundamentals.LiabilitiesToEquity is decimal lev &&
+                    lev > 3.0m &&
+                    !metric.Sector.Contains("Financial", StringComparison.OrdinalIgnoreCase))
+                {
+                    score -= 3m;
+                }
+            }
+
+            if (insiders is not null)
+            {
+                if (string.Equals(insiders.Signal, "NET_BUYING", StringComparison.OrdinalIgnoreCase))
+                {
+                    score += insiders.DistinctBuyers30d >= 2 ||
+                             insiders.NetBuyPhp30d >= 5_000_000m ||
+                             insiders.NetBuyPhp90d >= 10_000_000m
+                        ? 3m
+                        : 1.5m;
+                }
+                else if (string.Equals(insiders.Signal, "NET_SELLING", StringComparison.OrdinalIgnoreCase) &&
+                         (insiders.NetBuyPhp30d <= -5_000_000m || insiders.NetBuyPhp90d <= -10_000_000m))
+                {
+                    score -= 3m;
+                }
+            }
+
+            if (streak is not null)
+            {
+                if (streak.ConsecutiveDays >= 3 && streak.Cumulative5dPhp > 0m)
+                {
+                    score += 1.5m;
+                }
+                else if (streak.ConsecutiveDays <= -3 && streak.Cumulative5dPhp < 0m)
+                {
+                    score -= 1.5m;
+                }
+            }
+        }
+        else
+        {
+            if (streak is not null)
+            {
+                if (streak.ConsecutiveDays >= 3 && streak.Cumulative5dPhp > 0m)
+                {
+                    score += 4m;
+                }
+                else if (streak.ConsecutiveDays <= -3 && streak.Cumulative5dPhp < 0m)
+                {
+                    score -= 4m;
+                }
+            }
+
+            if (insiders is not null)
+            {
+                if (string.Equals(insiders.Signal, "NET_BUYING", StringComparison.OrdinalIgnoreCase))
+                {
+                    score += 2m;
+                }
+                else if (string.Equals(insiders.Signal, "NET_SELLING", StringComparison.OrdinalIgnoreCase))
+                {
+                    score -= 2m;
+                }
+            }
+        }
+
+        return Math.Clamp(score, -12m, 14m);
+    }
+
+    /// <summary>
+    /// The one composite ranking score: the horizon score plus the bounded institutional sleeve.
+    /// Every caller that ranks candidates (candidate selection, the per-company disclosure
+    /// fan-out, the filing-body fan-out and the <c>horizon_score</c> printed in the prompt) goes
+    /// through here, so the order the model sees and the score it reads can never disagree.
+    /// A null context reproduces <see cref="ComputeHorizonScore"/> exactly, which keeps every
+    /// historical replay and golden snapshot on its published numbers.
+    /// </summary>
+    public static decimal ComputeRankScore(
+        StockDailyMetric metric,
+        HorizonProfile profile,
+        FundamentalEdgeContext? institutionalContext)
+    {
+        var score = ComputeHorizonScore(metric, profile);
+        if (institutionalContext is not null)
+        {
+            score += ComputeInstitutionalSleeve(metric, profile, institutionalContext);
+        }
+
+        return Math.Clamp(score, 0m, 100m);
+    }
+
+    /// <summary>
     /// The names worth a per-company disclosure lookup: everything that clears the liquidity
     /// floor, ordered exactly like this horizon's candidate list but <b>before</b> the trap screen
     /// runs.
     /// <para>
     /// Ordering by the same score the candidate list uses is what makes the fan-out fair: the
     /// names at the top are the ones that could actually reach the book, so a name outside the
-    /// limit could not have displaced one inside it. Nothing here reads disclosures — that is the
-    /// point, since the lookup exists to replace an attribution that may be missing.
+    /// limit could not have displaced one inside it. That is why it takes the same optional
+    /// <paramref name="institutionalContext"/> as <see cref="SelectCandidates"/> — a name the
+    /// institutional sleeve promotes into the book must not be the one name whose own filings are
+    /// never re-read. Nothing here reads disclosures — that is the point, since the lookup exists
+    /// to replace an attribution that may be missing.
     /// </para>
     /// </summary>
     public IReadOnlyList<string> SelectDisclosureFanout(
         IEnumerable<StockDailyMetric> metrics,
         SignalHorizon horizon,
-        int limit)
+        int limit,
+        IReadOnlyDictionary<string, FundamentalEdgeContext>? institutionalContext = null)
     {
         if (limit <= 0)
         {
@@ -448,7 +623,12 @@ public sealed class QuantitativeFilterService
                 metric.AvgTurnover20dPhp,
                 metric.MedianTurnover20dPhp,
                 metric.ActiveTradingDays20d))
-            .OrderByDescending(metric => ComputeHorizonScore(metric, profile))
+            .OrderByDescending(metric =>
+            {
+                FundamentalEdgeContext? ctx = null;
+                institutionalContext?.TryGetValue(metric.Ticker, out ctx);
+                return ComputeRankScore(metric, profile, ctx);
+            })
             .ThenByDescending(metric => metric.AvgTurnover20dPhp)
             .ThenBy(metric => metric.Ticker, StringComparer.Ordinal)
             .Take(limit)

@@ -53,6 +53,23 @@ public sealed class OrderTicketCalculatorTests
     }
 
     [Fact]
+    public void Build_halves_the_risk_budget_when_the_candidate_duplicates_an_open_holding()
+    {
+        var context = Capital with
+        {
+            CorrelationRiskMultiplier = 0.50m,
+            CorrelationRiskWarning =
+                "SM moves with this name (63-session return correlation 0.96), so the per-trade risk is scaled to 0.50x."
+        };
+
+        var ticket = OrderTicketCalculator.Build(context, 100m, 95m, 110m, EdgeVerdict.TRADE, 25_000_000m);
+
+        Assert.Equal(5_000m, ticket.RiskBudgetPhp);
+        Assert.Equal(88, ticket.Lots);
+        Assert.Contains(ticket.Warnings, warning => warning.Contains("return correlation", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Build_prices_a_watch_only_study_with_zero_shares()
     {
         var ticket = OrderTicketCalculator.Build(Capital, 100m, 95m, 110m, EdgeVerdict.WATCH_ONLY, 25_000_000m);
@@ -625,5 +642,68 @@ public sealed class OrderTicketCalculatorTests
         Assert.Equal(decimal.Round(Capital.EquityPhp * 0.01m * 0.65m, 2, MidpointRounding.AwayFromZero), warned.RiskBudgetPhp);
         Assert.True(warned.Shares < full.Shares);
         Assert.Contains(warned.Warnings, warning => warning.Contains("WARNING", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Build_blocks_a_new_name_in_a_conglomerate_group_already_at_its_name_limit()
+    {
+        var ticket = OrderTicketCalculator.Build(
+            Capital with
+            {
+                CorporateGroup = "SM Group",
+                GroupPositionCount = 2,
+                MaxPositionsPerGroup = 2
+            },
+            100m,
+            95m,
+            110m,
+            EdgeVerdict.TRADE,
+            25_000_000m);
+
+        Assert.Equal(RiskGovernorState.Blocked, ticket.RiskGovernor);
+        Assert.Equal(0, ticket.Shares);
+        Assert.Contains(ticket.Warnings, warning => warning.Contains("SM Group", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Build_caps_an_order_to_remaining_conglomerate_group_room()
+    {
+        var ticket = OrderTicketCalculator.Build(
+            Capital with
+            {
+                CorporateGroup = "Ayala Group",
+                GroupExposurePct = 34m,
+                MaxGroupExposurePct = 35m
+            },
+            100m,
+            95m,
+            110m,
+            EdgeVerdict.TRADE,
+            25_000_000m);
+
+        Assert.Equal(RiskGovernorState.Normal, ticket.RiskGovernor);
+        Assert.Equal(90, ticket.Shares);
+        Assert.Contains(ticket.Warnings, warning => warning.Contains("Ayala Group cap", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Build_applies_macro_event_risk_throttle_to_risk_budget()
+    {
+        var normal = OrderTicketCalculator.Build(Capital, 100m, 95m, 110m, EdgeVerdict.TRADE, 25_000_000m);
+        var throttled = OrderTicketCalculator.Build(
+            Capital with
+            {
+                EventRiskMultiplier = 0.50m,
+                EventRiskWarning = "High-impact macro catalyst (BSP Rate Decision in 1d): WEEK per-trade risk scaled to 0.50x."
+            },
+            100m,
+            95m,
+            110m,
+            EdgeVerdict.TRADE,
+            25_000_000m);
+
+        Assert.Equal(decimal.Round(normal.RiskBudgetPhp * 0.50m, 2, MidpointRounding.AwayFromZero), throttled.RiskBudgetPhp);
+        Assert.True(throttled.Shares < normal.Shares);
+        Assert.Contains(throttled.Warnings, warning => warning.Contains("BSP Rate Decision", StringComparison.Ordinal));
     }
 }

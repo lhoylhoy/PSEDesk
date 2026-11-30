@@ -677,6 +677,118 @@ public sealed class SignalsController : ControllerBase
     }
 
     /// <summary>
+    /// Upcoming and recent Philippine / global macro and index-rebalance events.
+    /// </summary>
+    [HttpGet("macro-calendar")]
+    public async Task<ActionResult<IReadOnlyList<MacroCalendarEventDto>>> GetMacroCalendar(
+        [FromQuery] string? from = null,
+        [FromQuery] string? to = null,
+        CancellationToken cancellationToken = default)
+    {
+        DateOnly? fromDate = null;
+        if (!string.IsNullOrWhiteSpace(from))
+        {
+            if (!TryParseDate(from, out var parsedFrom))
+            {
+                return BadRequest(new ProblemDetails
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = "Invalid from date",
+                    Detail = "Pass from=YYYY-MM-DD."
+                });
+            }
+
+            fromDate = parsedFrom;
+        }
+
+        DateOnly? toDate = null;
+        if (!string.IsNullOrWhiteSpace(to))
+        {
+            if (!TryParseDate(to, out var parsedTo))
+            {
+                return BadRequest(new ProblemDetails
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = "Invalid to date",
+                    Detail = "Pass to=YYYY-MM-DD."
+                });
+            }
+
+            toDate = parsedTo;
+        }
+
+        var referenceDate = ManilaTimeZone.TodayPht();
+        var events = await _repository.GetMacroEventsAsync(fromDate, toDate, cancellationToken);
+        return Ok(FundamentalValuationCalculator.ToMacroEventDtos(events, referenceDate));
+    }
+
+    /// <summary>
+    /// Adds an operator-tracked macro or rebalance event to the calendar.
+    /// </summary>
+    [HttpPost("macro-calendar")]
+    public async Task<ActionResult<MacroCalendarEventDto>> AddMacroCalendarEvent(
+        [FromBody] CreateMacroCalendarEventRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var title = (request.Title ?? string.Empty).Trim();
+        if (title.Length == 0 || title.Length > 160)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid event title",
+                Detail = "Title is required and must be at most 160 characters."
+            });
+        }
+
+        var impact = (request.Impact ?? "HIGH").Trim().ToUpperInvariant();
+        if (impact is not ("HIGH" or "MEDIUM"))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid impact level",
+                Detail = "Impact must be HIGH or MEDIUM."
+            });
+        }
+
+        var saved = await _repository.AddMacroEventAsync(new MacroCalendarEvent
+        {
+            EventDate = request.EventDate,
+            Category = Enum.IsDefined(request.Category) ? request.Category : MacroEventCategory.OTHER,
+            Title = title,
+            Impact = impact,
+            Notes = (request.Notes ?? string.Empty).Trim(),
+            Source = "operator"
+        }, cancellationToken);
+
+        var dto = FundamentalValuationCalculator.ToMacroEventDtos(new[] { saved }, ManilaTimeZone.TodayPht())[0];
+        return CreatedAtAction(nameof(GetMacroCalendar), new { id = saved.Id }, dto);
+    }
+
+    /// <summary>
+    /// Deletes an operator-added macro event. Built-in schedule entries return 409 Conflict.
+    /// </summary>
+    [HttpDelete("macro-calendar/{id:int}")]
+    public async Task<IActionResult> DeleteMacroCalendarEvent(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        var outcome = await _repository.DeleteMacroEventAsync(id, cancellationToken);
+        return outcome switch
+        {
+            MacroEventDeleteResult.Deleted => NoContent(),
+            MacroEventDeleteResult.BuiltinProtected => Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Built-in macro event is protected",
+                Detail = "Built-in baseline macro events cannot be deleted from the API."
+            }),
+            _ => NotFound()
+        };
+    }
+
+    /// <summary>
     /// The one-busy-job answer for the endpoints that fan out to the exchange and the model.
     /// A bare 409 in a trading terminal reads like a bug, so the problem says what is running and
     /// what to do about it.
@@ -717,7 +829,79 @@ public sealed class SignalsController : ControllerBase
         // read feeds every pick, and each pick is sized for its own sector and pyramid state.
         var book = await _portfolio.GetBookSizingSnapshotAsync(cancellationToken, horizon);
         var warnings = run is null ? null : SignalPipelineService.BuildDataQualityWarnings(snapshot, metrics);
-        var runDto = run is null ? null : SignalRunMapper.ToDto(run, metricsByTicker, book, warnings);
+
+        IReadOnlyDictionary<string, StockFundamentalsDto>? fundamentalsByTicker = null;
+        IReadOnlyDictionary<string, InsiderActivitySummaryDto>? insidersByTicker = null;
+        IReadOnlyDictionary<string, ForeignFlowStreakDto>? foreignStreaksByTicker = null;
+        IReadOnlyDictionary<string, TickerResearchNoteSummaryDto>? researchNotesByTicker = null;
+        IReadOnlyList<MacroCalendarEventDto>? upcomingMacroEvents = null;
+
+        var referenceDate = run?.RunDate ?? snapshot?.TradeDate;
+        if (referenceDate is DateOnly refDate)
+        {
+            if (run is not null && run.Items.Count > 0)
+            {
+                var runTickers = run.Items.Select(i => i.Ticker).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+                try
+                {
+                    var storedFundamentals = await _repository.GetLatestFundamentalsAsync(runTickers, refDate, cancellationToken);
+                    if (storedFundamentals.Count > 0)
+                    {
+                        fundamentalsByTicker = storedFundamentals.ToDictionary(
+                            kvp => kvp.Key,
+                            kvp => FundamentalValuationCalculator.ToDto(kvp.Value),
+                            StringComparer.OrdinalIgnoreCase);
+                    }
+
+                    var storedInsiders = await _repository.GetInsiderTransactionsAsync(
+                        runTickers,
+                        refDate.AddDays(-90),
+                        refDate,
+                        cancellationToken);
+                    insidersByTicker = FundamentalValuationCalculator.SummarizeInsidersByTicker(storedInsiders, refDate);
+
+                    var trailingMetrics = await _repository.GetMetricsRangeAsync(refDate.AddDays(-35), cancellationToken);
+                    foreignStreaksByTicker = FundamentalValuationCalculator.ComputeForeignFlowStreaksByTicker(trailingMetrics, refDate);
+
+                    var storedNotes = await _repository.GetResearchNotesForTickersAsync(runTickers, refDate, cancellationToken);
+                    if (storedNotes.Count > 0)
+                    {
+                        researchNotesByTicker = FundamentalValuationCalculator.SummarizeResearchNotesByTicker(storedNotes, refDate);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Institutional context enrichment skipped for {Date}.", refDate);
+                }
+            }
+
+            try
+            {
+                var events = await _repository.GetMacroEventsAsync(refDate, refDate.AddDays(10), cancellationToken);
+                var dtos = FundamentalValuationCalculator.ToMacroEventDtos(events, refDate);
+                if (dtos.Count > 0)
+                {
+                    upcomingMacroEvents = dtos;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Upcoming macro events load skipped for {Date}.", refDate);
+            }
+        }
+
+        var runDto = run is null
+            ? null
+            : SignalRunMapper.ToDto(
+                run,
+                metricsByTicker,
+                book,
+                warnings,
+                fundamentalsByTicker,
+                insidersByTicker,
+                foreignStreaksByTicker,
+                researchNotesByTicker);
 
         // The trust pulse is the desk's own report card. A ledger read must never take the
         // whole terminal down, so any failure other than cancellation hides the pulse
@@ -736,7 +920,7 @@ public sealed class SignalsController : ControllerBase
 
         return new LatestSignalsResponse(
             runDto,
-            snapshot is null ? null : MarketDataMapper.ToRegimeDto(snapshot, run),
+            snapshot is null ? null : MarketDataMapper.ToRegimeDto(snapshot, run, upcomingMacroEvents),
             dates,
             runDto?.Drops ?? Array.Empty<SignalDropDto>(),
             trustPulse);

@@ -138,5 +138,23 @@ public sealed record HorizonProfile(
         _ => 1.0m
     };
 
+    /// <summary>
+    /// Maximum sessions a pending limit entry stays valid before expiring as <c>UNFILLED</c>.
+    /// Prevents a missed breakout from being counted as filled months later.
+    /// </summary>
+    public int MaxEntryWaitBars => Horizon switch
+    {
+        SignalHorizon.DAY => 1,
+        SignalHorizon.WEEK => 3,
+        SignalHorizon.MONTH => 5,
+        _ => 10
+    };
+
+    /// <summary>
+    /// Long-horizon books trail behind SMA50 at +1.5R rather than EMA20 so routine
+    /// pullbacks do not shake out multi-month or multi-year compounders.
+    /// </summary>
+    public bool UsesSma50Trail => Horizon is SignalHorizon.MONTH or SignalHorizon.YEAR;
+
     public DateTime CutoffUtc(DateTime nowUtc) => nowUtc.AddDays(-DisclosureLookbackDays);
 }

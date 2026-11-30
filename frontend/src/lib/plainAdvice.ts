@@ -2,16 +2,20 @@ import type {
   DriftStatus,
   EdgeVerdict,
   EntryTimingStatus,
+  ForeignFlowStreak,
+  InsiderActivitySummary,
+  MacroCalendarEvent,
   MarketCall,
   MarketRegime,
   PositionAdvice,
   SignalItem,
   SignalOutcomeStatus,
+  StockFundamentals,
   TechnicalMetrics,
   TrustPulse,
 } from '../types/signals';
 import type { PositionAction, PortfolioSettingsUpdate } from '../types/portfolio';
-import { formatDeltaPercent, formatPercent, formatPrice } from './formatters.ts';
+import { formatCompactPeso, formatDeltaPercent, formatPercent, formatPrice } from './formatters.ts';
 import { computeRiskSizing } from './riskSizing.ts';
 
 /**
@@ -453,6 +457,12 @@ const positionActionCopy: Record<string, PlainPositionAction> = {
   TRAIL_STOP_EMA20: {
     label: 'Trail the stop',
     description: 'The model’s trail follows the rising 20-day average and protects the open gain.',
+    tone: 'text-amber-400',
+    urgent: false,
+  },
+  TRAIL_STOP_SMA50: {
+    label: 'Trail the stop (50D)',
+    description: 'The model’s trail follows the rising 50-day average and protects the open gain.',
     tone: 'text-amber-400',
     urgent: false,
   },
@@ -1229,5 +1239,106 @@ export function describeHistoryBanner(selectedDate: string | null, simple: boole
   }
 
   return `${selectedDate ?? 'This session'} is a stored session · re-running it regenerates that day, it does not fetch a new one.`;
+}
+
+/** One-line plain summary of PSE Edge corporate fundamentals and valuation multiples. */
+export function describeValuationSummary(fundamentals: StockFundamentals | null | undefined): string {
+  if (!fundamentals) {
+    return 'No PSE Edge financial report snapshot is stored for this name yet.';
+  }
+
+  const parts: string[] = [];
+  if (fundamentals.peRatio != null) {
+    parts.push(`P/E ${fundamentals.peRatio.toFixed(1)}×`);
+  }
+  if (fundamentals.pbRatio != null) {
+    parts.push(`P/B ${fundamentals.pbRatio.toFixed(2)}×`);
+  }
+  if (fundamentals.roePct != null) {
+    parts.push(`ROE ${fundamentals.roePct.toFixed(1)}%`);
+  }
+  if (fundamentals.netIncomeGrowthYoYPct != null) {
+    const sign = fundamentals.netIncomeGrowthYoYPct >= 0 ? '+' : '';
+    parts.push(`Earnings YoY ${sign}${fundamentals.netIncomeGrowthYoYPct.toFixed(1)}%`);
+  }
+
+  if (parts.length === 0) {
+    return 'Corporate profile loaded from PSE Edge, but earnings multiples are unreported.';
+  }
+
+  const period = fundamentals.quarterlyPeriodEnd ?? fundamentals.annualPeriodEnd;
+  const currencyNote = fundamentals.reportingCurrency === 'USD' ? ' (USD converted)' : '';
+  return `${parts.join(' · ')}${period ? ` · period ended ${period}` : ''}${currencyNote}.`;
+}
+
+/** Plain summary of Form 13-1 director/officer common-share activity over 30D/90D. */
+export function describeInsiderSignal(insiders: InsiderActivitySummary | null | undefined): {
+  label: string;
+  tone: string;
+  detail: string;
+} {
+  if (!insiders || (insiders.signal === 'NONE' && insiders.recentTransactions.length === 0)) {
+    return {
+      label: 'No Form 13-1 trades',
+      tone: 'text-fg-subtle',
+      detail: 'No director or principal officer common-share transactions in the last 90 days.',
+    };
+  }
+
+  const net30 = formatCompactPeso(insiders.netBuyPhp30d);
+  const net90 = formatCompactPeso(insiders.netBuyPhp90d);
+
+  switch (insiders.signal) {
+    case 'NET_BUYING':
+      return {
+        label: 'Net insider buying',
+        tone: 'text-mint-400',
+        detail: `30D net ${net30} (${insiders.buyCount30d} buy / ${insiders.sellCount30d} sell) · 90D net ${net90}.`,
+      };
+    case 'NET_SELLING':
+      return {
+        label: 'Net insider selling',
+        tone: 'text-rose-400',
+        detail: `30D net ${net30} (${insiders.buyCount30d} buy / ${insiders.sellCount30d} sell) · 90D net ${net90}.`,
+      };
+    default:
+      return {
+        label: 'Mixed insider activity',
+        tone: 'text-amber-300',
+        detail: `30D net ${net30} (${insiders.buyCount30d} buy / ${insiders.sellCount30d} sell) · 90D net ${net90}.`,
+      };
+  }
+}
+
+/** Plain summary of trailing 5D/20D DQR foreign accumulation or outflow streaks. */
+export function describeForeignStreak(streak: ForeignFlowStreak | null | undefined): string {
+  if (!streak) {
+    return 'No official PSE DQR foreign-flow prints stored in the last 20 sessions.';
+  }
+
+  const streakLabel =
+    streak.consecutiveDays > 0
+      ? `${streak.consecutiveDays}-day net buy streak`
+      : streak.consecutiveDays < 0
+        ? `${Math.abs(streak.consecutiveDays)}-day net sell streak`
+        : 'No active streak';
+
+  const turnoverNote =
+    streak.flowPctOfTurnover20d != null
+      ? ` (${streak.flowPctOfTurnover20d >= 0 ? '+' : ''}${streak.flowPctOfTurnover20d.toFixed(2)}% of 20D turnover)`
+      : '';
+
+  return `${streakLabel} · 5D ${formatCompactPeso(streak.cumulative5dPhp)} · 20D ${formatCompactPeso(streak.cumulative20dPhp)}${turnoverNote}.`;
+}
+
+/** Compact countdown label for an upcoming BSP, FOMC, CPI or rebalance event. */
+export function describeMacroEventCountdown(event: MacroCalendarEvent): string {
+  if (event.daysUntil <= 0) {
+    return `${event.title} · today (${event.eventDate})`;
+  }
+  if (event.daysUntil === 1) {
+    return `${event.title} · tomorrow (${event.eventDate})`;
+  }
+  return `${event.title} · in ${event.daysUntil}d (${event.eventDate})`;
 }
 

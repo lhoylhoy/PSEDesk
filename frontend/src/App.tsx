@@ -77,6 +77,9 @@ const KeyboardShortcutsDialog = lazy(async () => ({
 const SignalTable = lazy(async () => ({
   default: (await import('./components/SignalTable')).SignalTable,
 }));
+const CompsScreenerDialog = lazy(async () => ({
+  default: (await import('./components/CompsScreenerDialog')).CompsScreenerDialog,
+}));
 
 export default function App() {
   const [horizon, setHorizon] = useState<Horizon>('WEEK');
@@ -101,6 +104,8 @@ export default function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [scorecardOpen, setScorecardOpen] = useState(false);
   const [researchOpen, setResearchOpen] = useState(false);
+  const [researchInitialQuery, setResearchInitialQuery] = useState<string | null>(null);
+  const [screenerOpen, setScreenerOpen] = useState(false);
   const [portfolioOpen, setPortfolioOpen] = useState(false);
   const [tradeDraft, setTradeDraft] = useState<TradeDraft | null>(null);
   const [portfolio, setPortfolio] = useState<PortfolioSummary | null>(null);
@@ -441,6 +446,7 @@ export default function App() {
     guideOpen ||
     scorecardOpen ||
     researchOpen ||
+    screenerOpen ||
     portfolioOpen ||
     shortcutsOpen ||
     !legalAccepted;
@@ -479,7 +485,11 @@ export default function App() {
           }
           return;
         case 'research':
+          setResearchInitialQuery(null);
           setResearchOpen(true);
+          return;
+        case 'screener':
+          setScreenerOpen(true);
           return;
         case 'trades':
           setTradeDraft(null);
@@ -576,7 +586,11 @@ export default function App() {
           onRunNow={handleRunNow}
           onOpenKnowledge={() => setKnowledgeOpen(true)}
           onOpenScorecard={() => setScorecardOpen(true)}
-          onOpenResearch={() => setResearchOpen(true)}
+          onOpenResearch={() => {
+            setResearchInitialQuery(null);
+            setResearchOpen(true);
+          }}
+          onOpenScreener={() => setScreenerOpen(true)}
           onOpenPortfolio={() => {
             setTradeDraft(null);
             setPortfolioOpen(true);
@@ -942,11 +956,33 @@ export default function App() {
           <Suspense fallback={null}>
             <ResearchDialog
               open
-              onOpenChange={setResearchOpen}
+              onOpenChange={(open) => {
+                setResearchOpen(open);
+                if (!open) {
+                  setResearchInitialQuery(null);
+                }
+              }}
               horizon={horizon}
               viewMode={viewMode}
+              initialQuery={researchInitialQuery}
               onTakeTrade={(draft) => {
                 openTradeDraft(draft);
+              }}
+            />
+          </Suspense>
+        ) : null}
+
+        {screenerOpen ? (
+          <Suspense fallback={null}>
+            <CompsScreenerDialog
+              open
+              onOpenChange={setScreenerOpen}
+              horizon={horizon}
+              viewMode={viewMode}
+              onResearchTicker={(ticker) => {
+                setScreenerOpen(false);
+                setResearchInitialQuery(ticker);
+                setResearchOpen(true);
               }}
             />
           </Suspense>

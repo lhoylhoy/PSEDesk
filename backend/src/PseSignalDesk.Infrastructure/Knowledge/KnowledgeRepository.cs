@@ -37,7 +37,8 @@ public sealed class KnowledgeRepository : IKnowledgeRepository
                 d.Chunks.Count,
                 d.Chunks.Count(c => c.EmbeddingBlob != null),
                 d.ContentHash,
-                d.UpdatedAtUtc))
+                d.UpdatedAtUtc,
+                d.TickersCsv.Split(',', StringSplitOptions.RemoveEmptyEntries)))
             .ToListAsync(cancellationToken);
 
     public Task<KnowledgeDocument?> FindBySlugAsync(
@@ -79,6 +80,7 @@ public sealed class KnowledgeRepository : IKnowledgeRepository
         existing.SourcePath = document.SourcePath;
         existing.HorizonsCsv = document.HorizonsCsv;
         existing.CategoriesCsv = document.CategoriesCsv;
+        existing.TickersCsv = document.TickersCsv;
         existing.IsMandatory = document.IsMandatory;
         existing.ContentHash = document.ContentHash;
         existing.ChunkCount = document.ChunkCount;

@@ -155,7 +155,9 @@ public sealed class BacktestService
             var indexPrefix = new List<OhlcvBar>(indexBars.Count);
             var indexCloses = new List<decimal>(indexBars.Count);
             var indexCursor = 0;
-            var ema20 = BuildCausalEma20(bars);
+            var trailSeries = profile.UsesSma50Trail
+                ? BuildCausalSma50(bars)
+                : BuildCausalEma20(bars);
 
             for (var index = 0; index < bars.Count; index++)
             {
@@ -211,7 +213,7 @@ public sealed class BacktestService
                 // window has closed. Candidates in the final ForwardWindowBars sessions stay
                 // tradable in the replay (with OutcomeDate = null) and are simply excluded from
                 // WalkForwardEdge.Refit until resolved.
-                var label = LabelOutcome(bars, index, ema20, candidate, profile, bars[index].Date);
+                var label = LabelOutcome(bars, index, trailSeries, candidate, profile, bars[index].Date);
 
                 if (!byDate.TryGetValue(bars[index].Date, out var list))
                 {
@@ -394,6 +396,35 @@ public sealed class BacktestService
     }
 
     /// <summary>
+    /// Causal SMA50 per bar, computed from the trailing 50 closes ending at each bar.
+    /// </summary>
+    private static decimal?[] BuildCausalSma50(IReadOnlyList<OhlcvBar> bars)
+    {
+        var period = QuantitativeFilterService.SmaShortPeriod;
+        var sma = new decimal?[bars.Count];
+        if (bars.Count < period)
+        {
+            return sma;
+        }
+
+        var running = 0m;
+        for (var index = 0; index < period; index++)
+        {
+            running += bars[index].Close;
+        }
+
+        sma[period - 1] = running / period;
+
+        for (var index = period; index < bars.Count; index++)
+        {
+            running += bars[index].Close - bars[index - period].Close;
+            sma[index] = running / period;
+        }
+
+        return sma;
+    }
+
+    /// <summary>
     /// Causal EMA20 per bar, built incrementally from the initial 20-session SMA seed so the
     /// value on a date uses that date's close and nothing after it.
     /// </summary>
@@ -516,7 +547,9 @@ public sealed class BacktestService
             StringComparer.OrdinalIgnoreCase);
 
         var lastClose = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        var ema20ByTickerDate = BuildEma20Series(batch.Stocks);
+        var trailByTickerDate = profile.UsesSma50Trail
+            ? BuildSma50Series(batch.Stocks)
+            : BuildEma20Series(batch.Stocks);
         var dates = batch.Stocks
             .SelectMany(stock => stock.Bars)
             .Select(bar => bar.Date)
@@ -627,7 +660,7 @@ public sealed class BacktestService
 
                 if (exitPrice is not decimal exit)
                 {
-                    RatchetStop(position, session, ema20ByTickerDate, date);
+                    RatchetStop(position, session, trailByTickerDate, date, profile.UsesSma50Trail);
                     continue;
                 }
 
@@ -942,6 +975,28 @@ public sealed class BacktestService
             MidpointRounding.AwayFromZero);
     }
 
+    private static Dictionary<(string Ticker, DateOnly Date), decimal> BuildSma50Series(
+        IReadOnlyList<StockMarketData> stocks)
+    {
+        var series = new Dictionary<(string, DateOnly), decimal>();
+
+        foreach (var stock in stocks)
+        {
+            var bars = stock.Bars.OrderBy(bar => bar.Date).ToList();
+            var sma50 = BuildCausalSma50(bars);
+
+            for (var index = 0; index < bars.Count; index++)
+            {
+                if (sma50[index] is decimal value && value > 0m)
+                {
+                    series[(stock.Ticker, bars[index].Date)] = value;
+                }
+            }
+        }
+
+        return series;
+    }
+
     /// <summary>
     /// Causal EMA20 per ticker per session: each value is seeded from that ticker's own
     /// history up to and including that bar, so the trail can never peek forward.
@@ -986,8 +1041,9 @@ public sealed class BacktestService
     private static void RatchetStop(
         SimulatedPosition open,
         OhlcvBar session,
-        IReadOnlyDictionary<(string Ticker, DateOnly Date), decimal> ema20ByTickerDate,
-        DateOnly date)
+        IReadOnlyDictionary<(string Ticker, DateOnly Date), decimal> trailByTickerDate,
+        DateOnly date,
+        bool useSma50Trail = false)
     {
         if (open.NetRiskPhp <= 0m)
         {
@@ -1010,16 +1066,16 @@ public sealed class BacktestService
             return;
         }
 
-        if (!ema20ByTickerDate.TryGetValue((open.Ticker, date), out var ema20))
+        if (!trailByTickerDate.TryGetValue((open.Ticker, date), out var anchor))
         {
             return;
         }
 
-        var trailedStop = PseBoardLotService.RoundToValidTick(ema20);
+        var trailedStop = PseBoardLotService.RoundToValidTick(anchor);
         if (trailedStop > open.CurrentStopLoss && trailedStop < open.TargetPrice)
         {
             open.CurrentStopLoss = trailedStop;
-            open.StopMode = StopModes.TrailEma20;
+            open.StopMode = useSma50Trail ? StopModes.TrailSma50 : StopModes.TrailEma20;
         }
     }
 
@@ -1443,6 +1499,7 @@ public sealed class BacktestService
         public const string Initial = "INITIAL";
         public const string Breakeven = "BREAKEVEN";
         public const string TrailEma20 = "TRAIL_EMA20";
+        public const string TrailSma50 = "TRAIL_SMA50";
     }
 
     /// <summary>One open simulation position: the account state a real blotter would carry.</summary>

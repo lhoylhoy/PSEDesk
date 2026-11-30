@@ -42,6 +42,10 @@ export const queryKeys = {
   },
   portfolioSummary: 'portfolio:summary',
   knowledgeList: 'knowledge:list',
+  screener: (date: string | null, horizon: Horizon) =>
+    `research:screener:${horizon}:${date ?? 'latest'}`,
+  researchNotes: (ticker?: string) =>
+    `research:notes:${(ticker ?? 'ALL').trim().toUpperCase()}`,
 } as const;
 
 /** How long each family of server reads may be served from memory before revalidating. */
@@ -54,6 +58,7 @@ export const queryStaleTime = {
   backtest: 60_000,
   researchCatalog: 300_000,
   researchItem: 45_000,
+  screener: 30_000,
   portfolio: 15_000,
   knowledge: 60_000,
 } as const;

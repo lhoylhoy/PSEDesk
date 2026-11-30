@@ -271,6 +271,7 @@ public sealed class SqliteKnowledgeService : IKnowledgeRetrievalService
         var horizon = query.Horizon.ToString();
         var sectorTokens = KnowledgeText.Tokenize(query.Sector);
         var trapTokens = KnowledgeText.Tokenize(string.Join(' ', query.TrapFlags ?? Array.Empty<Domain.Enums.PseTrapFlag>()));
+        var queryTickers = NormalizeTickers(query.Tickers);
 
         for (var i = 0; i < chunks.Count; i++)
         {
@@ -293,6 +294,12 @@ public sealed class SqliteKnowledgeService : IKnowledgeRetrievalService
                     chunk.Content.Contains(token, StringComparison.OrdinalIgnoreCase));
 
                 fused[i] += Math.Min(matches, 3) * 0.008d;
+            }
+
+            if (queryTickers.Count > 0 && !string.IsNullOrWhiteSpace(chunk.TickersCsv))
+            {
+                var matchesTicker = queryTickers.Any(ticker => ContainsTag(chunk.TickersCsv, ticker));
+                fused[i] += matchesTicker ? 0.018d : -0.010d;
             }
 
             if (chunk.Document?.IsMandatory == true)
@@ -562,6 +569,8 @@ public sealed class SqliteKnowledgeService : IKnowledgeRetrievalService
         var slug = $"upload-{KnowledgeText.NormalizeSlug(fileName)}-{hash[..8]}";
         var horizons = NormalizeTags(request.Horizons, new[] { "DAY", "WEEK", "MONTH", "YEAR" });
         var categories = NormalizeTags(request.Categories, new[] { "GENERAL" });
+        var tickers = NormalizeTickers(request.Tickers);
+        var tickersCsv = string.Join(',', tickers);
         var title = string.IsNullOrWhiteSpace(request.Title)
             ? Path.GetFileNameWithoutExtension(fileName)
             : request.Title.Trim();
@@ -584,6 +593,7 @@ public sealed class SqliteKnowledgeService : IKnowledgeRetrievalService
             SourcePath = fileName,
             HorizonsCsv = string.Join(',', horizons),
             CategoriesCsv = string.Join(',', categories),
+            TickersCsv = tickersCsv,
             IsMandatory = false,
             ContentHash = hash,
             ChunkCount = chunks.Count,
@@ -596,7 +606,8 @@ public sealed class SqliteKnowledgeService : IKnowledgeRetrievalService
                 Reference = chunk.Reference,
                 Content = chunk.Content,
                 HorizonsCsv = string.Join(',', horizons),
-                CategoriesCsv = string.Join(',', categories)
+                CategoriesCsv = string.Join(',', categories),
+                TickersCsv = tickersCsv
             }).ToList()
         };
 
@@ -606,11 +617,12 @@ public sealed class SqliteKnowledgeService : IKnowledgeRetrievalService
         var saved = await _repository.FindBySlugAsync(slug, cancellationToken);
 
         _logger.LogInformation(
-            "Indexed upload {File} as {Slug}: {Chunks} chunk(s), {Embedded} embedded.",
+            "Indexed upload {File} as {Slug}: {Chunks} chunk(s), {Embedded} embedded (tickers: {Tickers}).",
             fileName,
             slug,
             chunks.Count,
-            embedded);
+            embedded,
+            tickersCsv.Length == 0 ? "all" : tickersCsv);
 
         return new KnowledgeDocumentDto(
             saved?.Id ?? 0,
@@ -624,7 +636,8 @@ public sealed class SqliteKnowledgeService : IKnowledgeRetrievalService
             chunks.Count,
             embedded,
             hash,
-            now);
+            now,
+            tickers);
     }
 
     private static KnowledgeDocument BuildDocument(
@@ -765,6 +778,21 @@ public sealed class SqliteKnowledgeService : IKnowledgeRetrievalService
             .ToList();
 
         return tags.Count == 0 ? fallback : tags;
+    }
+
+    private static IReadOnlyList<string> NormalizeTickers(IReadOnlyList<string>? values)
+    {
+        if (values is null || values.Count == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        return values
+            .Select(value => (value ?? string.Empty).Trim().ToUpperInvariant())
+            .Select(value => value.EndsWith(".PS", StringComparison.Ordinal) ? value[..^3] : value)
+            .Where(value => value.Length is > 0 and <= 16)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     private string DescribeEmbeddingModel() =>

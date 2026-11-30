@@ -50,7 +50,21 @@ public sealed record OrderTicketContext(
     /// <summary>Win-rate shortfall versus the promoted record, in points.</summary>
     decimal LiveDriftWinRateGapPct = 0m,
     /// <summary>Expectancy shortfall versus the promoted record, in R.</summary>
-    decimal LiveDriftExpectancyGapR = 0m);
+    decimal LiveDriftExpectancyGapR = 0m,
+    /// <summary>PSE conglomerate group (e.g. "SM Group", "Ayala Group") for look-through caps.</summary>
+    string? CorporateGroup = null,
+    decimal? GroupExposurePct = null,
+    decimal MaxGroupExposurePct = PseCorporateGroupCatalog.DefaultMaxGroupExposurePct,
+    int GroupPositionCount = 0,
+    int MaxPositionsPerGroup = PseCorporateGroupCatalog.DefaultMaxPositionsPerGroup,
+    decimal EventRiskMultiplier = 1m,
+    string? EventRiskWarning = null,
+    /// <summary>
+    /// Correlation haircut for a candidate that duplicates an open holding: 0.50x at
+    /// ρ ≥ 0.85, 0.75x at 0.70 ≤ ρ &lt; 0.85, 1.00x when there is nothing to prove.
+    /// </summary>
+    decimal CorrelationRiskMultiplier = 1m,
+    string? CorrelationRiskWarning = null);
 
 /// <summary>
 /// Server-owned order sizing. Given the account context and a signal's levels, it returns
@@ -213,8 +227,20 @@ public static class OrderTicketCalculator
             }
         }
 
+        var eventRiskMultiplier = Math.Clamp(context.EventRiskMultiplier, 0.25m, 1m);
+        if (eventRiskMultiplier < 1m && !string.IsNullOrWhiteSpace(context.EventRiskWarning))
+        {
+            warnings.Add(context.EventRiskWarning);
+        }
+
+        var correlationMultiplier = Math.Clamp(context.CorrelationRiskMultiplier, 0.25m, 1m);
+        if (correlationMultiplier < 1m && !string.IsNullOrWhiteSpace(context.CorrelationRiskWarning))
+        {
+            warnings.Add(context.CorrelationRiskWarning);
+        }
+
         var riskFraction = Math.Clamp(context.MaxRiskPerTradePct, 0m, 100m) / 100m;
-        riskFraction *= verdictMultiplier * edgeMultiplier * volatilityMultiplier * drawdownMultiplier * pyramidMultiplier;
+        riskFraction *= verdictMultiplier * edgeMultiplier * volatilityMultiplier * drawdownMultiplier * pyramidMultiplier * eventRiskMultiplier * correlationMultiplier;
 
         // Live drift is applied outside the governor clamp. Every multiplier above is clamped to
         // [0.50, 1.50] so a weak edge is scaled rather than deleted; the drift throttle must be
@@ -354,15 +380,63 @@ public static class OrderTicketCalculator
             }
         }
 
+        var groupShares = long.MaxValue;
+
+        if (!string.IsNullOrWhiteSpace(context.CorporateGroup))
+        {
+            if (context.ExistingEntryPrice is null &&
+                context.MaxPositionsPerGroup > 0 &&
+                context.GroupPositionCount >= context.MaxPositionsPerGroup)
+            {
+                warnings.Add(
+                    $"Conglomerate rule: {context.MaxPositionsPerGroup} {context.CorporateGroup} positions are already open, " +
+                    "so no new name is sized in this corporate group.");
+
+                return EmptyTicket(
+                    boardLot,
+                    breakEven,
+                    budgetPhp,
+                    false,
+                    warnings,
+                    effectiveRiskPct,
+                    RiskGovernorState.Blocked,
+                    drawdownPct,
+                    edgeMultiplier,
+                    volatilityMultiplier,
+                    drawdownMultiplier);
+            }
+
+            if (context.GroupExposurePct is decimal groupExposure && context.MaxGroupExposurePct > 0m)
+            {
+                var groupRoomPct = Math.Max(0m, context.MaxGroupExposurePct - Math.Max(0m, groupExposure));
+                var groupRoomPhp = context.EquityPhp * groupRoomPct / 100m;
+                groupShares = buyCostPerShare > 0m ? (long)Math.Floor(groupRoomPhp / buyCostPerShare) : 0L;
+
+                if (groupRoomPct <= 0m)
+                {
+                    warnings.Add(
+                        $"The {Format(context.MaxGroupExposurePct)}% conglomerate cap is already fully used by " +
+                        $"{context.CorporateGroup}, so no new exposure can be added.");
+                }
+                else if (groupShares < riskShares)
+                {
+                    warnings.Add(
+                        $"The {Format(context.MaxGroupExposurePct)}% {context.CorporateGroup} cap leaves PHP {Format(groupRoomPhp)} " +
+                        "of room and caps the order.");
+                }
+            }
+        }
+
         var bindingShares = Math.Min(
             riskShares,
-            Math.Min(notionalShares, Math.Min(cashShares, Math.Min(liquidityShares, sectorShares))));
+            Math.Min(notionalShares, Math.Min(cashShares, Math.Min(liquidityShares, Math.Min(sectorShares, groupShares)))));
         var liquidityCapped = hasLiquidityCap &&
                               liquidityShares < riskShares &&
                               liquidityShares < notionalShares &&
                               liquidityShares < cashShares;
 
-        if (sectorShares < boardLot && sectorShares < riskShares)
+        if ((sectorShares < boardLot && sectorShares < riskShares) ||
+            (groupShares < boardLot && groupShares < riskShares))
         {
             return EmptyTicket(
                 boardLot,

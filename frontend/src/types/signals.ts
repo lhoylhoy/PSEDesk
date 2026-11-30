@@ -243,6 +243,77 @@ export interface TrustPulse {
   isCalibrated: boolean;
 }
 
+export interface StockFundamentals {
+  asOfDate: string;
+  marketCapPhp: number | null;
+  outstandingShares: number | null;
+  freeFloatPct: number | null;
+  foreignOwnershipLimitPct: number | null;
+  reportingCurrency: string;
+  annualPeriodEnd: string | null;
+  quarterlyPeriodEnd: string | null;
+  ttmEpsPhp: number | null;
+  bookValuePerSharePhp: number | null;
+  peRatio: number | null;
+  pbRatio: number | null;
+  roePct: number | null;
+  netMarginPct: number | null;
+  liabilitiesToEquity: number | null;
+  revenueGrowthYoYPct: number | null;
+  netIncomeGrowthYoYPct: number | null;
+}
+
+export interface InsiderTransactionItem {
+  announcedDate: string;
+  transactionDate: string | null;
+  insiderName: string;
+  insiderRole: string;
+  direction: 'ACQUIRED' | 'DISPOSED' | string;
+  shares: number;
+  pricePerSharePhp: number | null;
+  totalValuePhp: number | null;
+  ownershipForm: string;
+}
+
+export interface InsiderActivitySummary {
+  netBuyPhp30d: number;
+  netBuyPhp90d: number;
+  buyCount30d: number;
+  sellCount30d: number;
+  distinctBuyers30d: number;
+  distinctSellers30d: number;
+  signal: 'NET_BUYING' | 'NET_SELLING' | 'MIXED' | 'NONE' | string;
+  recentTransactions: InsiderTransactionItem[];
+}
+
+export interface ForeignFlowStreak {
+  todayPhp: number | null;
+  cumulative5dPhp: number;
+  cumulative20dPhp: number;
+  consecutiveDays: number;
+  sessionsReported20d: number;
+  flowPctOfTurnover20d: number | null;
+}
+
+export interface MacroCalendarEvent {
+  id: number;
+  eventDate: string;
+  category: string;
+  title: string;
+  impact: 'HIGH' | 'MEDIUM' | string;
+  daysUntil: number;
+  notes: string;
+  source: string;
+}
+
+export interface CreateMacroCalendarEventRequest {
+  eventDate: string;
+  category: string;
+  title: string;
+  impact: 'HIGH' | 'MEDIUM';
+  notes?: string;
+}
+
 export interface SignalItem {
   rank: number;
   ticker: string;
@@ -295,6 +366,14 @@ export interface SignalItem {
   quantPreScore?: number;
   /** Position in the quant table the model was shown, null before provenance tracking. */
   quantRank?: number | null;
+  /** Corporate fundamentals and share structure parsed from PSE Edge. */
+  fundamentals?: StockFundamentals | null;
+  /** Point-in-time Form 13-1 insider shareholdings summary. */
+  insiders?: InsiderActivitySummary | null;
+  /** Trailing 5D/20D DQR foreign-flow accumulation/distribution streak. */
+  foreignFlowStreak?: ForeignFlowStreak | null;
+  /** Point-in-time Ticker Research Vault summary (channel checks, KPIs, management calls). */
+  researchNotes?: TickerResearchNoteSummary | null;
 }
 
 export interface SignalDrop {
@@ -388,6 +467,20 @@ export interface RegimeSnapshot {
   foreignFlowSource: string | null;
   /** The traffic light derived from this session plus today's run. */
   directionForecast?: MarketDirectionForecast | null;
+  // Expanded Tier 5 global liquidity & Tier 3 PH sector commodity proxies.
+  dxyClose?: number | null;
+  dxyChange20dPct?: number | null;
+  vixClose?: number | null;
+  vixChange20dPct?: number | null;
+  us3MYieldPct?: number | null;
+  us10Y3MSpreadBps?: number | null;
+  embCloseUsd?: number | null;
+  embChange20dPct?: number | null;
+  goldUsd?: number | null;
+  goldChange20dPct?: number | null;
+  copperUsd?: number | null;
+  copperChange20dPct?: number | null;
+  upcomingMacroEvents?: MacroCalendarEvent[] | null;
 }
 
 /** Result of applying an uploaded official PSE Daily Quotation Report onto a stored session. */
@@ -462,6 +555,8 @@ export interface KnowledgeDocument {
   embeddedChunkCount: number;
   contentHash: string;
   updatedAtUtc: string;
+  /** Optional PSE tickers when scoped to specific names (e.g. ICT, BDO). */
+  tickers?: string[];
 }
 
 /** Telemetry returned by a knowledge-base (re)index pass. */
@@ -480,6 +575,7 @@ export interface KnowledgeUploadInput {
   title?: string;
   horizons: string[];
   categories: string[];
+  tickers?: string[];
   /**
    * The uploader's attestation that they hold the rights to index the document, that it holds no
    * personal or material non-public information, and that its retrieved passages go to the
@@ -607,6 +703,128 @@ export interface TickerResearch {
   wavePlan?: WaveTradePlan | null;
   /** The "reader already holds it" answer; null unless an average cost was supplied. */
   positionAdvice?: PositionAdvice | null;
+  fundamentals?: StockFundamentals | null;
+  insiders?: InsiderActivitySummary | null;
+  foreignFlowStreak?: ForeignFlowStreak | null;
+  researchNotes?: TickerResearchNoteSummary | null;
+}
+
+export type ResearchNoteCategory =
+  | 'CHANNEL_CHECK'
+  | 'EARNINGS_QA'
+  | 'MANAGEMENT_CALL'
+  | 'OPERATIONAL_KPI'
+  | 'THESIS_MEMO';
+
+export type ResearchNoteConviction = 'BULLISH' | 'NEUTRAL' | 'BEARISH';
+
+export interface TickerResearchNote {
+  id: number;
+  ticker: string;
+  asOfDate: string;
+  category: ResearchNoteCategory | string;
+  conviction: ResearchNoteConviction | string;
+  title: string;
+  body: string;
+  kpiSummary: string | null;
+  sourceAttribution: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface TickerResearchNoteSummary {
+  totalNotes: number;
+  bullishCount: number;
+  bearishCount: number;
+  neutralCount: number;
+  recentNotes: TickerResearchNote[];
+}
+
+export interface CreateTickerResearchNoteInput {
+  ticker: string;
+  asOfDate: string;
+  category: ResearchNoteCategory;
+  conviction: ResearchNoteConviction;
+  title: string;
+  body: string;
+  kpiSummary?: string | null;
+  sourceAttribution?: string | null;
+  confirmNoMnpi: boolean;
+}
+
+export interface UpdateTickerResearchNoteInput {
+  asOfDate: string;
+  category: ResearchNoteCategory;
+  conviction: ResearchNoteConviction;
+  title: string;
+  body: string;
+  kpiSummary?: string | null;
+  sourceAttribution?: string | null;
+}
+
+export interface SectorMedianComps {
+  sector: string;
+  stockCount: number;
+  sectorQuadrant: string | null;
+  medianPeRatio: number | null;
+  medianPbRatio: number | null;
+  medianRoePct: number | null;
+  medianDividendYieldPct: number | null;
+  medianRs63dPct: number | null;
+  medianAvgTurnover20dPhp: number | null;
+}
+
+export interface ScreenerStockRow {
+  ticker: string;
+  companyName: string;
+  sector: string;
+  sectorQuadrant: string | null;
+  closePrice: number;
+  changePct: number;
+  avgTurnover20dPhp: number;
+  passesLiquidityFloor: boolean;
+  latestRank: number | null;
+  peRatio: number | null;
+  pbRatio: number | null;
+  peVsSectorMedianPct: number | null;
+  pbVsSectorMedianPct: number | null;
+  relativeValuationTag: 'DISCOUNT' | 'INLINE' | 'PREMIUM' | 'UNREPORTED' | string;
+  roePct: number | null;
+  netMarginPct: number | null;
+  revenueGrowthYoYPct: number | null;
+  netIncomeGrowthYoYPct: number | null;
+  liabilitiesToEquity: number | null;
+  marketCapPhp: number | null;
+  freeFloatPct: number | null;
+  trailingDividendYieldPct: number | null;
+  reportingCurrency: string | null;
+  relativeStrength63d: number | null;
+  weinsteinStage: string | null;
+  rsi14: number;
+  volatilityContractionRatio: number | null;
+  chaikinMoneyFlow20d: number | null;
+  upDownVolumeRatio20d: number | null;
+  beta252d: number | null;
+  maxDrawdown252dPct: number | null;
+  insiderNetValue30dPhp: number | null;
+  insiderNetValue90dPhp: number | null;
+  insiderSignal: string;
+  foreignNet5dPhp: number | null;
+  foreignNet20dPhp: number | null;
+  foreignConsecutiveDays: number | null;
+  researchNoteCount: number;
+  latestNoteConviction: string | null;
+  trapFlags: string[];
+}
+
+export interface ScreenerUniverseResponse {
+  asOfDate: string | null;
+  horizon: Horizon | string;
+  foreignFlowSource: string | null;
+  availableDates: string[];
+  sectors: string[];
+  sectorMedians: SectorMedianComps[];
+  rows: ScreenerStockRow[];
 }
 
 /** The exit instruction for a position the reader already owns. */
@@ -615,7 +833,8 @@ export type PositionAdviceAction =
   | 'STOP_BREACHED'
   | 'TARGET_REACHED'
   | 'MOVE_STOP_TO_BREAKEVEN'
-  | 'TRAIL_STOP_EMA20';
+  | 'TRAIL_STOP_EMA20'
+  | 'TRAIL_STOP_SMA50';
 
 /** Server-computed answer to "what do I do with the shares I already hold?". */
 export interface PositionAdvice {
@@ -760,6 +979,20 @@ export interface LossPostMortem {
   stopLoss: number;
   realizedNetR: number;
   barsHeld: number;
+  thesis?: string | null;
+  bearCase?: string | null;
+}
+
+/** One resolved winner, kept as a positive-feedback anchor for the prompt. */
+export interface WinPostMortem {
+  ticker: string;
+  runDate: string;
+  entryPrice: number;
+  exitPrice: number;
+  realizedNetR: number;
+  barsHeld: number;
+  outcomeStatus: string;
+  thesis?: string | null;
 }
 
 /** The desk's memory of its own results, computed from the stored ledger only. */
@@ -774,6 +1007,7 @@ export interface DeskMemorySummary {
   worstSectors: SectorMemory[];
   topFactors: LearnedFactorWeight[];
   recentStopOuts: LossPostMortem[];
+  recentWinners?: WinPostMortem[];
 }
 
 export interface PromptEvalCohortSummary {

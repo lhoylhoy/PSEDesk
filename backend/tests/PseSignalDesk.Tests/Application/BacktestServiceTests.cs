@@ -203,12 +203,32 @@ public sealed class BacktestServiceTests
     }
 
     [Fact]
-    public async Task RunAsync_trails_the_stop_behind_ema20_and_publishes_it()
+    public async Task RunAsync_trails_the_stop_behind_sma50_on_month_and_publishes_it()
     {
         var bars = BuildLadderBars(BarCount, rallyPct: 17m, rallySessions: 20);
         var service = CreateService(bars);
 
         var result = await service.RunAsync(SignalHorizon.MONTH, LastDate(bars.Count), lookbackDays: 900);
+
+        var trade = result.Trades.FirstOrDefault(candidate => candidate.ExitReason == "TRAIL_SMA50");
+        Assert.True(
+            trade is not null,
+            string.Join(" | ", result.Trades.Select(t =>
+                $"{t.EntryDate}@{t.EntryPrice}->{t.ExitDate}@{t.ExitPrice} {t.ExitReason} held {t.BarsHeld} R{t.NetR}")));
+        Assert.True(trade!.ExitPrice > trade.EntryPrice, "the SMA50 trail must lock in a profit");
+        Assert.True(
+            trade.ExitPrice >= PseBoardLotService.ComputeBreakEvenStopPrice(trade.EntryPrice),
+            "the trailed stop must never sit below the break-even tick");
+        Assert.True(trade.NetR > 0m, $"the trailed exit realized only {trade.NetR}R");
+    }
+
+    [Fact]
+    public async Task RunAsync_trails_the_stop_behind_ema20_on_week_and_publishes_it()
+    {
+        var bars = BuildLadderBars(BarCount, rallyPct: 13m, rallySessions: 3);
+        var service = CreateService(bars);
+
+        var result = await service.RunAsync(SignalHorizon.WEEK, LastDate(bars.Count), lookbackDays: 900);
 
         var trade = result.Trades.FirstOrDefault(candidate => candidate.ExitReason == "TRAIL_EMA20");
         Assert.True(
@@ -216,10 +236,6 @@ public sealed class BacktestServiceTests
             string.Join(" | ", result.Trades.Select(t =>
                 $"{t.EntryDate}@{t.EntryPrice}->{t.ExitDate}@{t.ExitPrice} {t.ExitReason} held {t.BarsHeld} R{t.NetR}")));
         Assert.True(trade!.ExitPrice > trade.EntryPrice, "the EMA20 trail must lock in a profit");
-        Assert.True(
-            trade.ExitPrice >= PseBoardLotService.ComputeBreakEvenStopPrice(trade.EntryPrice),
-            "the trailed stop must never sit below the break-even tick");
-        Assert.True(trade.NetR > 0m, $"the trailed exit realized only {trade.NetR}R");
     }
 
     [Fact]

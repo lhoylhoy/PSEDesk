@@ -25,7 +25,9 @@ import { formatProbability, formatR } from '../lib/riskSizing';
 import type { ViewMode } from '../lib/viewMode';
 import { MathRows, Meter, OrderBox, WavePlanSteps } from './AdviceCardList';
 import { DriftBadge } from './DriftBadge';
+import { InstitutionalSnapshotPanels } from './InstitutionalSnapshotPanels';
 import { RiskSizerBar } from './RiskSizerBar';
+import { TickerResearchVaultPanel } from './TickerResearchVaultPanel';
 import { VerdictBadge, verdictDescription } from './VerdictBadge';
 import { Button } from './ui/Button';
 import {
@@ -411,7 +413,17 @@ export function TickerDetailDialog({
               </p>
             </div>
 
-            <OptionalDisclosure enabled={simple} title="Technical indicators, rank history & filings">
+            <OptionalDisclosure enabled={simple} title="Fundamentals, insiders, technicals & filings">
+            <InstitutionalSnapshotPanels
+              fundamentals={item.fundamentals}
+              insiders={item.insiders}
+              foreignFlowStreak={item.foreignFlowStreak}
+              sector={item.sector}
+            />
+            <TickerResearchVaultPanel
+              ticker={item.ticker}
+              initialSummary={item.researchNotes}
+            />
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
               <section className="rounded-xl border border-line/70 bg-ink-850/60 p-3">
                 <h3 className="type-eyebrow text-fg-subtle">

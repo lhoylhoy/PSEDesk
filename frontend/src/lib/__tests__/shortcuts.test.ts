@@ -18,6 +18,7 @@ const ALL_ACTIONS: ShortcutActionId[] = [
   'horizon-year',
   'run',
   'research',
+  'screener',
   'trades',
   'scorecard',
   'view-simple',

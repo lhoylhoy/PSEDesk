@@ -182,6 +182,44 @@ public sealed class SqliteKnowledgeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task IngestAsync_and_RetrieveAsync_scope_ticker_tagged_uploads_to_matching_tickers()
+    {
+        var ictDoc = await _service.IngestAsync(
+            new KnowledgeUploadRequest(
+                "ict_ports_memo.md",
+                "ICT Port Utilization Memo",
+                new[] { "WEEK", "MONTH" },
+                new[] { "CHANNEL_CHECK" },
+                TextContent: "## Container growth\n\nManila international port TEU volume utilization expansion outlook across terminals.",
+                Tickers: new[] { "ict.ps", "ICT" }));
+
+        var smDoc = await _service.IngestAsync(
+            new KnowledgeUploadRequest(
+                "sm_mall_memo.md",
+                "SM Mall Footfall Memo",
+                new[] { "WEEK", "MONTH" },
+                new[] { "CHANNEL_CHECK" },
+                TextContent: "## Mall traffic growth\n\nTenant utilization expansion outlook and same-store footfall sales checks.",
+                Tickers: new[] { "SM" }));
+
+        Assert.Equal(new[] { "ICT" }, ictDoc.Tickers);
+        Assert.Equal(new[] { "SM" }, smDoc.Tickers);
+
+        var listed = await _service.ListAsync();
+        Assert.Equal(new[] { "ICT" }, listed.Single(d => d.Slug == ictDoc.Slug).Tickers);
+
+        var retrievedForIct = await _service.RetrieveAsync(
+            new KnowledgeQuery(
+                "utilization expansion outlook",
+                SignalHorizon.WEEK,
+                MaxSnippets: 2,
+                Tickers: new[] { "ICT" }));
+
+        Assert.NotEmpty(retrievedForIct);
+        Assert.Equal(ictDoc.Slug, retrievedForIct[0].DocumentSlug);
+    }
+
+    [Fact]
     public async Task IngestAsync_rejects_an_upload_without_usable_text()
     {
         await Assert.ThrowsAsync<ArgumentException>(() =>

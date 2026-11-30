@@ -14,7 +14,20 @@ public sealed record LossPostMortemDto(
     decimal EntryPrice,
     decimal StopLoss,
     decimal RealizedNetR,
-    int BarsHeld);
+    int BarsHeld,
+    string? Thesis = null,
+    string? BearCase = null);
+
+/// <summary>One resolved winner, kept as an episodic positive-feedback anchor for the prompt.</summary>
+public sealed record WinPostMortemDto(
+    string Ticker,
+    DateOnly RunDate,
+    decimal EntryPrice,
+    decimal ExitPrice,
+    decimal RealizedNetR,
+    int BarsHeld,
+    string OutcomeStatus,
+    string? Thesis = null);
 
 /// <summary>
 /// The desk's memory of its own results, fed back into the model prompt. It is computed from
@@ -31,7 +44,8 @@ public sealed record DeskMemorySummary(
     IReadOnlyList<SectorMemoryDto> BestSectors,
     IReadOnlyList<SectorMemoryDto> WorstSectors,
     IReadOnlyList<LearnedFactorWeightDto> TopFactors,
-    IReadOnlyList<LossPostMortemDto> RecentStopOuts)
+    IReadOnlyList<LossPostMortemDto> RecentStopOuts,
+    IReadOnlyList<WinPostMortemDto>? RecentWinners = null)
 {
     public static DeskMemorySummary Empty(string horizon) => new(
         horizon,
@@ -43,5 +57,6 @@ public sealed record DeskMemorySummary(
         Array.Empty<SectorMemoryDto>(),
         Array.Empty<SectorMemoryDto>(),
         Array.Empty<LearnedFactorWeightDto>(),
-        Array.Empty<LossPostMortemDto>());
+        Array.Empty<LossPostMortemDto>(),
+        Array.Empty<WinPostMortemDto>());
 }

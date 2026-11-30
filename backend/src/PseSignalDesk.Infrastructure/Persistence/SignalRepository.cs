@@ -231,6 +231,18 @@ public sealed class SignalRepository : ISignalRepository
             snapshot.IndexVsSma50Pct = batch.IndexVsSma50Pct ?? snapshot.IndexVsSma50Pct;
             snapshot.IndexVsSma200Pct = batch.IndexVsSma200Pct ?? snapshot.IndexVsSma200Pct;
             snapshot.IndexSma50VsSma200Pct = batch.IndexSma50VsSma200Pct ?? snapshot.IndexSma50VsSma200Pct;
+            snapshot.DxyClose = batch.DxyClose ?? snapshot.DxyClose;
+            snapshot.DxyChange20dPct = batch.DxyChange20dPct ?? snapshot.DxyChange20dPct;
+            snapshot.VixClose = batch.VixClose ?? snapshot.VixClose;
+            snapshot.VixChange20dPct = batch.VixChange20dPct ?? snapshot.VixChange20dPct;
+            snapshot.Us3MYieldPct = batch.Us3MYieldPct ?? snapshot.Us3MYieldPct;
+            snapshot.Us10Y3MSpreadBps = batch.Us10Y3MSpreadBps ?? snapshot.Us10Y3MSpreadBps;
+            snapshot.EmbCloseUsd = batch.EmbCloseUsd ?? snapshot.EmbCloseUsd;
+            snapshot.EmbChange20dPct = batch.EmbChange20dPct ?? snapshot.EmbChange20dPct;
+            snapshot.GoldUsd = batch.GoldUsd ?? snapshot.GoldUsd;
+            snapshot.GoldChange20dPct = batch.GoldChange20dPct ?? snapshot.GoldChange20dPct;
+            snapshot.CopperUsd = batch.CopperUsd ?? snapshot.CopperUsd;
+            snapshot.CopperChange20dPct = batch.CopperChange20dPct ?? snapshot.CopperChange20dPct;
         }
 
         var existingMetrics = await _db.StockDailyMetrics
@@ -366,5 +378,390 @@ public sealed class SignalRepository : ISignalRepository
 
         await _db.SaveChangesAsync(cancellationToken);
         _db.ChangeTracker.Clear();
+    }
+
+    public async Task<IReadOnlyDictionary<string, StockFundamentalSnapshot>> GetLatestFundamentalsAsync(
+        IReadOnlyList<string> tickers,
+        DateOnly asOfDate,
+        CancellationToken cancellationToken = default)
+    {
+        var symbols = tickers
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (symbols.Count == 0)
+        {
+            return new Dictionary<string, StockFundamentalSnapshot>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var rows = await _db.StockFundamentalSnapshots
+            .AsNoTracking()
+            .Where(f => symbols.Contains(f.Ticker) && f.AsOfDate <= asOfDate)
+            .OrderByDescending(f => f.AsOfDate)
+            .ThenByDescending(f => f.FetchedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .GroupBy(f => f.Ticker, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    public async Task SaveFundamentalsAsync(
+        IReadOnlyList<StockFundamentalSnapshot> snapshots,
+        CancellationToken cancellationToken = default)
+    {
+        if (snapshots.Count == 0)
+        {
+            return;
+        }
+
+        var tickers = snapshots.Select(s => s.Ticker.Trim().ToUpperInvariant()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var dates = snapshots.Select(s => s.AsOfDate).Distinct().ToList();
+
+        var existing = await _db.StockFundamentalSnapshots
+            .Where(s => tickers.Contains(s.Ticker) && dates.Contains(s.AsOfDate))
+            .ToListAsync(cancellationToken);
+
+        var map = existing.ToDictionary(
+            s => (s.Ticker.ToUpperInvariant(), s.AsOfDate));
+
+        foreach (var snap in snapshots)
+        {
+            var ticker = snap.Ticker.Trim().ToUpperInvariant();
+            if (map.TryGetValue((ticker, snap.AsOfDate), out var current))
+            {
+                current.FetchedAtUtc = snap.FetchedAtUtc;
+                current.MarketCapPhp = snap.MarketCapPhp;
+                current.OutstandingShares = snap.OutstandingShares;
+                current.FreeFloatPct = snap.FreeFloatPct;
+                current.ForeignOwnershipLimitPct = snap.ForeignOwnershipLimitPct;
+                current.ReportingCurrency = snap.ReportingCurrency;
+                current.ReportingUnitScale = snap.ReportingUnitScale;
+                current.AnnualPeriodEnd = snap.AnnualPeriodEnd;
+                current.QuarterlyPeriodEnd = snap.QuarterlyPeriodEnd;
+                current.AnnualRevenue = snap.AnnualRevenue;
+                current.PriorAnnualRevenue = snap.PriorAnnualRevenue;
+                current.AnnualNetIncomeParent = snap.AnnualNetIncomeParent;
+                current.PriorAnnualNetIncomeParent = snap.PriorAnnualNetIncomeParent;
+                current.AnnualEpsBasic = snap.AnnualEpsBasic;
+                current.AnnualEpsDiluted = snap.AnnualEpsDiluted;
+                current.QuarterlyRevenue3m = snap.QuarterlyRevenue3m;
+                current.PriorQuarterlyRevenue3m = snap.PriorQuarterlyRevenue3m;
+                current.YtdRevenue = snap.YtdRevenue;
+                current.PriorYtdRevenue = snap.PriorYtdRevenue;
+                current.QuarterlyNetIncomeParent3m = snap.QuarterlyNetIncomeParent3m;
+                current.PriorQuarterlyNetIncomeParent3m = snap.PriorQuarterlyNetIncomeParent3m;
+                current.YtdNetIncomeParent = snap.YtdNetIncomeParent;
+                current.PriorYtdNetIncomeParent = snap.PriorYtdNetIncomeParent;
+                current.YtdEpsBasic = snap.YtdEpsBasic;
+                current.PriorYtdEpsBasic = snap.PriorYtdEpsBasic;
+                current.YtdEpsDiluted = snap.YtdEpsDiluted;
+                current.PriorYtdEpsDiluted = snap.PriorYtdEpsDiluted;
+                current.TotalAssets = snap.TotalAssets;
+                current.TotalLiabilities = snap.TotalLiabilities;
+                current.StockholdersEquityParent = snap.StockholdersEquityParent;
+                current.BookValuePerShare = snap.BookValuePerShare;
+                current.TtmEpsPhp = snap.TtmEpsPhp;
+                current.BookValuePerSharePhp = snap.BookValuePerSharePhp;
+                current.PeRatio = snap.PeRatio;
+                current.PbRatio = snap.PbRatio;
+                current.RoePct = snap.RoePct;
+                current.NetMarginPct = snap.NetMarginPct;
+                current.LiabilitiesToEquity = snap.LiabilitiesToEquity;
+                current.RevenueGrowthYoYPct = snap.RevenueGrowthYoYPct;
+                current.NetIncomeGrowthYoYPct = snap.NetIncomeGrowthYoYPct;
+            }
+            else
+            {
+                snap.Id = 0;
+                snap.Ticker = ticker;
+                _db.StockFundamentalSnapshots.Add(snap);
+            }
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        _db.ChangeTracker.Clear();
+    }
+
+    public async Task<IReadOnlySet<string>> GetKnownInsiderEdgeNosAsync(
+        string ticker,
+        CancellationToken cancellationToken = default)
+    {
+        var symbol = (ticker ?? string.Empty).Trim().ToUpperInvariant();
+        if (symbol.Length == 0)
+        {
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var edgeNos = await _db.InsiderTransactions
+            .AsNoTracking()
+            .Where(t => t.Ticker == symbol)
+            .Select(t => t.EdgeNo)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        return new HashSet<string>(edgeNos, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public async Task<IReadOnlyList<InsiderTransaction>> GetInsiderTransactionsAsync(
+        IReadOnlyList<string> tickers,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken = default)
+    {
+        var symbols = tickers
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (symbols.Count == 0)
+        {
+            return Array.Empty<InsiderTransaction>();
+        }
+
+        return await _db.InsiderTransactions
+            .AsNoTracking()
+            .Where(t => symbols.Contains(t.Ticker) &&
+                        t.AnnouncedDate >= fromDate &&
+                        t.AnnouncedDate <= toDate)
+            .OrderByDescending(t => t.AnnouncedDate)
+            .ThenBy(t => t.RowOrdinal)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task SaveInsiderTransactionsAsync(
+        IReadOnlyList<InsiderTransaction> transactions,
+        CancellationToken cancellationToken = default)
+    {
+        if (transactions.Count == 0)
+        {
+            return;
+        }
+
+        var edgeNos = transactions.Select(t => t.EdgeNo).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var existingKeys = await _db.InsiderTransactions
+            .AsNoTracking()
+            .Where(t => edgeNos.Contains(t.EdgeNo))
+            .Select(t => new { t.EdgeNo, t.RowOrdinal })
+            .ToListAsync(cancellationToken);
+
+        var known = existingKeys
+            .Select(k => (k.EdgeNo.ToUpperInvariant(), k.RowOrdinal))
+            .ToHashSet();
+
+        foreach (var tx in transactions)
+        {
+            var key = (tx.EdgeNo.Trim().ToUpperInvariant(), tx.RowOrdinal);
+            if (!known.Add(key))
+            {
+                continue;
+            }
+
+            tx.Id = 0;
+            tx.Ticker = tx.Ticker.Trim().ToUpperInvariant();
+            _db.InsiderTransactions.Add(tx);
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        _db.ChangeTracker.Clear();
+    }
+
+    public async Task<IReadOnlyList<MacroCalendarEvent>> GetMacroEventsAsync(
+        DateOnly? fromDate = null,
+        DateOnly? toDate = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _db.MacroCalendarEvents.AsNoTracking().AsQueryable();
+
+        if (fromDate is DateOnly start)
+        {
+            query = query.Where(e => e.EventDate >= start);
+        }
+
+        if (toDate is DateOnly end)
+        {
+            query = query.Where(e => e.EventDate <= end);
+        }
+
+        return await query
+            .OrderBy(e => e.EventDate)
+            .ThenBy(e => e.Category)
+            .ThenBy(e => e.Title)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<MacroCalendarEvent> AddMacroEventAsync(
+        MacroCalendarEvent calendarEvent,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(calendarEvent);
+
+        var existing = await _db.MacroCalendarEvents
+            .FirstOrDefaultAsync(
+                e => e.EventDate == calendarEvent.EventDate &&
+                     e.Category == calendarEvent.Category &&
+                     e.Title == calendarEvent.Title,
+                cancellationToken);
+
+        if (existing is not null)
+        {
+            existing.Impact = calendarEvent.Impact;
+            existing.Notes = calendarEvent.Notes;
+            await _db.SaveChangesAsync(cancellationToken);
+            _db.ChangeTracker.Clear();
+            return existing;
+        }
+
+        calendarEvent.Id = 0;
+        _db.MacroCalendarEvents.Add(calendarEvent);
+        await _db.SaveChangesAsync(cancellationToken);
+        _db.ChangeTracker.Clear();
+        return calendarEvent;
+    }
+
+    public async Task<MacroEventDeleteResult> DeleteMacroEventAsync(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        var entity = await _db.MacroCalendarEvents.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+        if (entity is null)
+        {
+            return MacroEventDeleteResult.NotFound;
+        }
+
+        if (string.Equals(entity.Source, "builtin", StringComparison.OrdinalIgnoreCase))
+        {
+            return MacroEventDeleteResult.BuiltinProtected;
+        }
+
+        _db.MacroCalendarEvents.Remove(entity);
+        await _db.SaveChangesAsync(cancellationToken);
+        _db.ChangeTracker.Clear();
+        return MacroEventDeleteResult.Deleted;
+    }
+
+    public async Task<IReadOnlyList<TickerResearchNote>> GetResearchNotesAsync(
+        string? ticker = null,
+        DateOnly? asOfDate = null,
+        int? limit = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = _db.TickerResearchNotes.AsNoTracking().AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(ticker))
+        {
+            var normalized = ticker.Trim().ToUpperInvariant();
+            query = query.Where(n => n.Ticker == normalized);
+        }
+
+        if (asOfDate is DateOnly cutoff)
+        {
+            query = query.Where(n => n.AsOfDate <= cutoff);
+        }
+
+        query = query
+            .OrderByDescending(n => n.AsOfDate)
+            .ThenByDescending(n => n.Id);
+
+        if (limit is int take && take > 0)
+        {
+            query = query.Take(take);
+        }
+
+        return await query.ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<TickerResearchNote>> GetResearchNotesForTickersAsync(
+        IReadOnlyList<string> tickers,
+        DateOnly asOfDate,
+        CancellationToken cancellationToken = default)
+    {
+        var symbols = tickers
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (symbols.Count == 0)
+        {
+            return Array.Empty<TickerResearchNote>();
+        }
+
+        return await _db.TickerResearchNotes
+            .AsNoTracking()
+            .Where(n => symbols.Contains(n.Ticker) && n.AsOfDate <= asOfDate)
+            .OrderByDescending(n => n.AsOfDate)
+            .ThenByDescending(n => n.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<TickerResearchNote?> GetResearchNoteByIdAsync(
+        int id,
+        CancellationToken cancellationToken = default) =>
+        _db.TickerResearchNotes
+            .AsNoTracking()
+            .FirstOrDefaultAsync(n => n.Id == id, cancellationToken);
+
+    public async Task<TickerResearchNote> AddResearchNoteAsync(
+        TickerResearchNote note,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+
+        note.Id = 0;
+        note.Ticker = note.Ticker.Trim().ToUpperInvariant();
+        _db.TickerResearchNotes.Add(note);
+        await _db.SaveChangesAsync(cancellationToken);
+        _db.ChangeTracker.Clear();
+        return note;
+    }
+
+    public async Task<TickerResearchNote?> UpdateResearchNoteAsync(
+        TickerResearchNote note,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(note);
+
+        var existing = await _db.TickerResearchNotes
+            .FirstOrDefaultAsync(n => n.Id == note.Id, cancellationToken);
+
+        if (existing is null)
+        {
+            return null;
+        }
+
+        existing.AsOfDate = note.AsOfDate;
+        existing.Category = note.Category;
+        existing.Conviction = note.Conviction;
+        existing.Title = note.Title;
+        existing.Body = note.Body;
+        existing.KpiSummary = note.KpiSummary;
+        existing.SourceAttribution = note.SourceAttribution;
+        existing.UpdatedAtUtc = note.UpdatedAtUtc;
+
+        await _db.SaveChangesAsync(cancellationToken);
+        _db.ChangeTracker.Clear();
+        return existing;
+    }
+
+    public async Task<bool> DeleteResearchNoteAsync(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        var existing = await _db.TickerResearchNotes
+            .FirstOrDefaultAsync(n => n.Id == id, cancellationToken);
+
+        if (existing is null)
+        {
+            return false;
+        }
+
+        _db.TickerResearchNotes.Remove(existing);
+        await _db.SaveChangesAsync(cancellationToken);
+        _db.ChangeTracker.Clear();
+        return true;
     }
 }

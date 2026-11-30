@@ -84,4 +84,41 @@ public interface IMarketDataProvider
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<StockDisclosure>>>(
             new Dictionary<string, IReadOnlyList<StockDisclosure>>(StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Best-effort fetch of corporate fundamentals and share structure (<c>stockData.do</c> +
+    /// <c>financial_reports_view.do</c>) from PSE Edge for the screened candidates.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, Domain.Entities.StockFundamentalSnapshot>> FetchCompanyFundamentalsAsync(
+        IReadOnlyList<string> tickers,
+        DateOnly sessionDate,
+        decimal usdPhp,
+        IReadOnlyDictionary<string, decimal> closePricesByTicker,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<string, Domain.Entities.StockFundamentalSnapshot>>(
+            new Dictionary<string, Domain.Entities.StockFundamentalSnapshot>(StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Best-effort fetch of Form 13-1 insider shareholdings transactions for <paramref name="ticker"/>,
+    /// skipping any <c>EdgeNo</c> already present in <paramref name="knownEdgeNos"/>.
+    /// </summary>
+    Task<IReadOnlyList<Domain.Entities.InsiderTransaction>> FetchInsiderTransactionsAsync(
+        string ticker,
+        IReadOnlyList<StockDisclosure> disclosures,
+        DateOnly sessionDate,
+        IReadOnlySet<string> knownEdgeNos,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Domain.Entities.InsiderTransaction>>(
+            Array.Empty<Domain.Entities.InsiderTransaction>());
+
+    /// <summary>
+    /// Best-effort fetch of compact plain-text excerpts from material PSE Edge filing bodies
+    /// (<c>openDiscViewer.do</c> -&gt; <c>downloadHtml.do</c>) for top-screened candidates.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<DisclosureExcerptDto>>> FetchDisclosureExcerptsAsync(
+        IReadOnlyDictionary<string, IReadOnlyList<StockDisclosure>> disclosuresByTicker,
+        DateOnly sessionDate,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<DisclosureExcerptDto>>>(
+            new Dictionary<string, IReadOnlyList<DisclosureExcerptDto>>(StringComparer.OrdinalIgnoreCase));
 }

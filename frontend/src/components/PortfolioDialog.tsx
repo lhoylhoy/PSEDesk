@@ -79,6 +79,7 @@ const actionTone: Record<string, string> = {
   TARGET_REACHED: 'border-mint-400/40 bg-mint-400/10 text-mint-400',
   MOVE_STOP_TO_BREAKEVEN: 'border-amber-400/40 bg-amber-400/10 text-amber-400',
   TRAIL_STOP_EMA20: 'border-amber-400/40 bg-amber-400/10 text-amber-400',
+  TRAIL_STOP_SMA50: 'border-amber-400/40 bg-amber-400/10 text-amber-400',
   TIME_STOP_DUE: 'border-sky-400/40 bg-sky-400/10 text-sky-400',
 };
 
@@ -88,6 +89,7 @@ const actionLabel: Record<string, string> = {
   TARGET_REACHED: 'Target reached',
   MOVE_STOP_TO_BREAKEVEN: 'Raise stop',
   TRAIL_STOP_EMA20: 'Trail stop',
+  TRAIL_STOP_SMA50: 'Trail 50D',
   TIME_STOP_DUE: 'Time stop due',
 };
 

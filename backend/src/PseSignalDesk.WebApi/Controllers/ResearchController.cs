@@ -1,26 +1,36 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using PseSignalDesk.Application.Interfaces;
 using PseSignalDesk.Application.Models;
 using PseSignalDesk.Application.Services;
+using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.WebApi.Services;
 
 namespace PseSignalDesk.WebApi.Controllers;
 
 /// <summary>
-/// On-demand research for a single PSE ticker, including names the daily catalog does not
-/// track. The response is deterministic: levels, probability, verdict and size all come
-/// from the server's own engine.
+/// On-demand research for a single PSE ticker, point-in-time Ticker Research Vault notes
+/// (Tier 3/4 channel checks and operational KPIs), and the Tier 2 Valuation &amp; Factor
+/// Comps Screener universe.
 /// </summary>
 [ApiController]
 [Route("api/research")]
 public sealed class ResearchController : ControllerBase
 {
     private readonly TickerResearchService _research;
+    private readonly ISignalRepository _repository;
+    private readonly ScreenerService _screener;
 
-    public ResearchController(TickerResearchService research)
+    public ResearchController(
+        TickerResearchService research,
+        ISignalRepository repository,
+        ScreenerService screener)
     {
         _research = research;
+        _repository = repository;
+        _screener = screener;
     }
 
     /// <summary>
@@ -32,6 +42,233 @@ public sealed class ResearchController : ControllerBase
     [ResponseCache(Duration = 3600, Location = ResponseCacheLocation.Client)]
     public ActionResult<IReadOnlyList<CatalogStockDto>> GetCatalog() =>
         Ok(_research.GetCatalog());
+
+    /// <summary>
+    /// Tier 2 interactive Valuation &amp; Factor Comps Screener universe for a stored session.
+    /// </summary>
+    [HttpGet("screener")]
+    public async Task<ActionResult<ScreenerUniverseResponseDto>> GetScreener(
+        [FromQuery] string? date = null,
+        [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
+        CancellationToken cancellationToken = default)
+    {
+        DateOnly? parsedDate = null;
+        if (!string.IsNullOrWhiteSpace(date))
+        {
+            if (!DateOnly.TryParseExact(date.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var explicitDate))
+            {
+                return BadRequest(new ProblemDetails
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = "Invalid date",
+                    Detail = "Pass date=YYYY-MM-DD, for example date=2026-11-28."
+                });
+            }
+
+            parsedDate = explicitDate;
+        }
+
+        if (!Enum.IsDefined(horizon))
+        {
+            horizon = SignalHorizon.WEEK;
+        }
+
+        var response = await _screener.GetUniverseAsync(parsedDate, horizon, cancellationToken);
+        return Ok(response);
+    }
+
+    /// <summary>
+    /// Lists point-in-time Ticker Research Vault entries (optionally scoped to one ticker and cutoff date).
+    /// </summary>
+    [HttpGet("notes")]
+    public async Task<ActionResult<IReadOnlyList<TickerResearchNoteDto>>> ListNotes(
+        [FromQuery] string? ticker = null,
+        [FromQuery] string? asOfDate = null,
+        [FromQuery] int? limit = null,
+        CancellationToken cancellationToken = default)
+    {
+        DateOnly? cutoff = null;
+        if (!string.IsNullOrWhiteSpace(asOfDate))
+        {
+            if (!DateOnly.TryParseExact(asOfDate.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedCutoff))
+            {
+                return BadRequest(new ProblemDetails
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = "Invalid cutoff date",
+                    Detail = "Pass asOfDate=YYYY-MM-DD, for example asOfDate=2026-11-28."
+                });
+            }
+
+            cutoff = parsedCutoff;
+        }
+
+        var normalizedTicker = NormalizeTicker(ticker);
+        var notes = await _repository.GetResearchNotesAsync(normalizedTicker, cutoff, limit, cancellationToken);
+        return Ok(notes.Select(FundamentalValuationCalculator.ToNoteDto).ToList());
+    }
+
+    /// <summary>
+    /// Stores a new point-in-time Ticker Research Vault entry. Requires explicit confirmation
+    /// that the note contains no material non-public information.
+    /// </summary>
+    [HttpPost("notes")]
+    public async Task<ActionResult<TickerResearchNoteDto>> CreateNote(
+        [FromBody] CreateTickerResearchNoteRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid request",
+                Detail = "Provide a JSON payload representing the research note."
+            });
+        }
+
+        if (!request.ConfirmNoMnpi)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Non-MNPI confirmation required",
+                Detail = "Confirm that the research note contains no material non-public or personal " +
+                         "confidential information before saving (confirmNoMnpi=true)."
+            });
+        }
+
+        var ticker = NormalizeTicker(request.Ticker);
+        if (string.IsNullOrEmpty(ticker) || ticker.Length > 16)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid ticker",
+                Detail = "Provide a valid PSE ticker symbol up to 16 characters (for example ICT or BDO)."
+            });
+        }
+
+        if (ValidateNoteFields(
+                request.Category,
+                request.Conviction,
+                request.Title,
+                request.Body,
+                request.KpiSummary,
+                request.SourceAttribution) is ProblemDetails validationError)
+        {
+            return BadRequest(validationError);
+        }
+
+        var now = DateTime.UtcNow;
+        var entity = new TickerResearchNote
+        {
+            Ticker = ticker,
+            AsOfDate = request.AsOfDate,
+            Category = request.Category,
+            Conviction = request.Conviction,
+            Title = request.Title.Trim(),
+            Body = request.Body.Trim(),
+            KpiSummary = NullIfBlank(request.KpiSummary),
+            SourceAttribution = NullIfBlank(request.SourceAttribution),
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now
+        };
+
+        var saved = await _repository.AddResearchNoteAsync(entity, cancellationToken);
+        var dto = FundamentalValuationCalculator.ToNoteDto(saved);
+        return Created($"/api/research/notes/{dto.Id}", dto);
+    }
+
+    /// <summary>
+    /// Updates an existing Ticker Research Vault entry.
+    /// </summary>
+    [HttpPut("notes/{id:int}")]
+    public async Task<ActionResult<TickerResearchNoteDto>> UpdateNote(
+        int id,
+        [FromBody] UpdateTickerResearchNoteRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid request",
+                Detail = "Provide a JSON payload representing the updated note."
+            });
+        }
+
+        if (ValidateNoteFields(
+                request.Category,
+                request.Conviction,
+                request.Title,
+                request.Body,
+                request.KpiSummary,
+                request.SourceAttribution) is ProblemDetails validationError)
+        {
+            return BadRequest(validationError);
+        }
+
+        var existing = await _repository.GetResearchNoteByIdAsync(id, cancellationToken);
+        if (existing is null)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Unknown research note",
+                Detail = $"No research vault note exists with id {id}."
+            });
+        }
+
+        var updated = new TickerResearchNote
+        {
+            Id = existing.Id,
+            Ticker = existing.Ticker,
+            AsOfDate = request.AsOfDate,
+            Category = request.Category,
+            Conviction = request.Conviction,
+            Title = request.Title.Trim(),
+            Body = request.Body.Trim(),
+            KpiSummary = NullIfBlank(request.KpiSummary),
+            SourceAttribution = NullIfBlank(request.SourceAttribution),
+            CreatedAtUtc = existing.CreatedAtUtc,
+            UpdatedAtUtc = DateTime.UtcNow
+        };
+
+        var saved = await _repository.UpdateResearchNoteAsync(updated, cancellationToken);
+        if (saved is null)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Unknown research note",
+                Detail = $"No research vault note exists with id {id}."
+            });
+        }
+
+        return Ok(FundamentalValuationCalculator.ToNoteDto(saved));
+    }
+
+    /// <summary>
+    /// Deletes a Ticker Research Vault entry by id.
+    /// </summary>
+    [HttpDelete("notes/{id:int}")]
+    public async Task<IActionResult> DeleteNote(int id, CancellationToken cancellationToken = default)
+    {
+        var deleted = await _repository.DeleteResearchNoteAsync(id, cancellationToken);
+        if (!deleted)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Unknown research note",
+                Detail = $"No research vault note exists with id {id}."
+            });
+        }
+
+        return NoContent();
+    }
 
     [HttpGet("{symbol}")]
     [EnableRateLimiting(DeskRateLimitPolicies.Upstream)]
@@ -93,5 +330,92 @@ public sealed class ResearchController : ControllerBase
                 title: "Research data unavailable",
                 detail: ex.Message);
         }
+    }
+
+    private static string? NormalizeTicker(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim().ToUpperInvariant();
+        return trimmed.EndsWith(".PS", StringComparison.Ordinal) ? trimmed[..^3] : trimmed;
+    }
+
+    private static string? NullIfBlank(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static ProblemDetails? ValidateNoteFields(
+        ResearchNoteCategory category,
+        ResearchNoteConviction conviction,
+        string? title,
+        string? body,
+        string? kpiSummary,
+        string? sourceAttribution)
+    {
+        if (!Enum.IsDefined(category))
+        {
+            return new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid category",
+                Detail = "Category must be CHANNEL_CHECK, EARNINGS_QA, MANAGEMENT_CALL, OPERATIONAL_KPI or THESIS_MEMO."
+            };
+        }
+
+        if (!Enum.IsDefined(conviction))
+        {
+            return new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid conviction",
+                Detail = "Conviction must be BULLISH, NEUTRAL or BEARISH."
+            };
+        }
+
+        var trimmedTitle = (title ?? string.Empty).Trim();
+        if (trimmedTitle.Length is 0 or > 160)
+        {
+            return new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid title",
+                Detail = "Provide a note title between 1 and 160 characters."
+            };
+        }
+
+        var trimmedBody = (body ?? string.Empty).Trim();
+        if (trimmedBody.Length is 0 or > 4000)
+        {
+            return new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid note body",
+                Detail = "Provide research note text between 1 and 4,000 characters."
+            };
+        }
+
+        if (kpiSummary is { Length: > 240 })
+        {
+            return new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "KPI summary too long",
+                Detail = "Keep KPI summary within 240 characters."
+            };
+        }
+
+        if (sourceAttribution is { Length: > 160 })
+        {
+            return new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Source attribution too long",
+                Detail = "Keep source attribution within 160 characters."
+            };
+        }
+
+        return null;
     }
 }

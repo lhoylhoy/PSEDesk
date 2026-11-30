@@ -1,12 +1,14 @@
 import type {
   BacktestResult,
   CatalogStock,
+  CreateMacroCalendarEventRequest,
   DeskMemorySummary,
   Horizon,
   KnowledgeDocument,
   KnowledgeIngestionResult,
   KnowledgeUploadInput,
   LatestSignalsResponse,
+  MacroCalendarEvent,
   OrderTicket,
   ProblemDetails,
   PromptEvalResult,
@@ -15,7 +17,11 @@ import type {
   SignalScorecard,
   TickerHistory,
   TickerResearch,
+  TickerResearchNote,
   TrainedModelSummary,
+  CreateTickerResearchNoteInput,
+  UpdateTickerResearchNoteInput,
+  ScreenerUniverseResponse,
 } from '../types/signals';
 import type {
   ClosedTrade,
@@ -233,6 +239,22 @@ export const signalsApi = {
       { method: 'POST' },
     );
   },
+
+  macroCalendar(from?: string, to?: string, signal?: AbortSignal): Promise<MacroCalendarEvent[]> {
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    const qs = params.toString();
+    return request<MacroCalendarEvent[]>(`/api/signals/macro-calendar${qs ? `?${qs}` : ''}`, { signal });
+  },
+
+  addMacroEvent(input: CreateMacroCalendarEventRequest): Promise<MacroCalendarEvent> {
+    return request<MacroCalendarEvent>('/api/signals/macro-calendar', { method: 'POST', json: input });
+  },
+
+  deleteMacroEvent(id: number): Promise<void> {
+    return request<void>(`/api/signals/macro-calendar/${id}`, { method: 'DELETE' });
+  },
 };
 
 export const researchApi = {
@@ -265,6 +287,50 @@ export const researchApi = {
       `/api/research/${encodeURIComponent(query.trim())}?${params.toString()}`,
       { signal },
     );
+  },
+
+  /** Tier 2 interactive Valuation & Factor Comps Screener universe. */
+  screener(
+    horizon: Horizon,
+    date?: string | null,
+    signal?: AbortSignal,
+  ): Promise<ScreenerUniverseResponse> {
+    const params = new URLSearchParams({ horizon });
+    if (date) {
+      params.set('date', date);
+    }
+
+    return request<ScreenerUniverseResponse>(`/api/research/screener?${params.toString()}`, { signal });
+  },
+
+  /** Point-in-time Ticker Research Vault notes. */
+  listNotes(
+    ticker?: string,
+    asOfDate?: string,
+    signal?: AbortSignal,
+  ): Promise<TickerResearchNote[]> {
+    const params = new URLSearchParams();
+    if (ticker && ticker.trim().length > 0) {
+      params.set('ticker', ticker.trim());
+    }
+    if (asOfDate && asOfDate.trim().length > 0) {
+      params.set('asOfDate', asOfDate.trim());
+    }
+
+    const qs = params.toString();
+    return request<TickerResearchNote[]>(`/api/research/notes${qs ? `?${qs}` : ''}`, { signal });
+  },
+
+  createNote(input: CreateTickerResearchNoteInput): Promise<TickerResearchNote> {
+    return request<TickerResearchNote>('/api/research/notes', { method: 'POST', json: input });
+  },
+
+  updateNote(id: number, input: UpdateTickerResearchNoteInput): Promise<TickerResearchNote> {
+    return request<TickerResearchNote>(`/api/research/notes/${id}`, { method: 'PUT', json: input });
+  },
+
+  deleteNote(id: number): Promise<void> {
+    return request<void>(`/api/research/notes/${id}`, { method: 'DELETE' });
   },
 };
 
@@ -363,6 +429,10 @@ export const knowledgeApi = {
 
     if (input.categories.length > 0) {
       form.append('categories', input.categories.join(','));
+    }
+
+    if (input.tickers && input.tickers.length > 0) {
+      form.append('tickers', input.tickers.join(','));
     }
 
     return request<KnowledgeDocument>('/api/knowledge/upload', { method: 'POST', body: form });

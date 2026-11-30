@@ -110,7 +110,18 @@ public sealed class SignalPipelineService
             // column, so the screened names are re-read through their own company listing. This
             // is what puts a rights offering or a tender offer in front of the trap screen
             // instead of leaving it dependent on a headline that names its issuer.
-            metrics = await EnrichCompanyDisclosuresAsync(runDate, horizon, metrics, cancellationToken);
+            //
+            // The fan-out is ordered by the same rank score the candidate list will use, so the
+            // institutional sleeve cannot promote a name past the fan-out limit and leave its own
+            // filings unread. This context only orders that fetch; the authoritative one for
+            // ranking and pricing is loaded after today's metrics are persisted.
+            var fanoutOrderingContext = await LoadPreScreenInstitutionalContextAsync(runDate, metrics, cancellationToken);
+            metrics = await EnrichCompanyDisclosuresAsync(
+                runDate,
+                horizon,
+                metrics,
+                fanoutOrderingContext,
+                cancellationToken);
 
             // A one-day Edge page rolls over. Merge what is stored for the tickers into today's
             // filings before persisting, so an active rights offering or tender offer keeps
@@ -198,7 +209,12 @@ public sealed class SignalPipelineService
             _logger.LogWarning(ex, "Forward-outcome grading failed before the {Horizon} run; the ledger stays open.", horizon);
         }
 
-        var candidates = _quantFilter.SelectCandidates(horizonMetrics, horizon, QuantitativeFilterService.MaxCandidates);
+        var preScreenContext = await LoadPreScreenInstitutionalContextAsync(runDate, horizonMetrics, cancellationToken);
+        var candidates = _quantFilter.SelectCandidates(
+            horizonMetrics,
+            horizon,
+            QuantitativeFilterService.MaxCandidates,
+            preScreenContext.Count > 0 ? preScreenContext : null);
         if (candidates.Count == 0)
         {
             throw new MarketDataUnavailableException(
@@ -211,6 +227,9 @@ public sealed class SignalPipelineService
         var dataQualityWarnings = BuildDataQualityWarnings(snapshot, horizonMetrics);
         var learnedModel = await LoadLearnedEdgeModelAsync(horizon, cancellationToken);
         var calibrationOffsetPct = await LoadCalibrationOffsetPctAsync(horizon, cancellationToken);
+
+        var (fundamentalsByTicker, insidersByTicker, foreignStreaksByTicker, upcomingMacroEvents, researchNotesByTicker, peerValuationByTicker, disclosureExcerptsByTicker) =
+            await LoadInstitutionalContextAsync(runDate, horizon, candidates, horizonMetrics, snapshot.UsdPhp, cancellationToken);
 
         if (barrierStatsByTicker is null)
         {
@@ -230,6 +249,23 @@ public sealed class SignalPipelineService
             }
         }
 
+        BookSizingSnapshot? book = null;
+        if (_portfolio is not null)
+        {
+            try
+            {
+                book = await _portfolio.GetBookSizingSnapshotAsync(cancellationToken, horizon);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Order-ticket context unavailable for this run; prompt and picks omit live book state.");
+            }
+        }
+
         var request = BuildRequest(
             snapshot,
             horizon,
@@ -243,7 +279,15 @@ public sealed class SignalPipelineService
             dataQualityWarnings,
             learnedModel,
             calibrationOffsetPct,
-            barrierStatsByTicker);
+            barrierStatsByTicker,
+            fundamentalsByTicker,
+            insidersByTicker,
+            foreignStreaksByTicker,
+            upcomingMacroEvents,
+            researchNotesByTicker,
+            peerValuationByTicker,
+            disclosureExcerptsByTicker,
+            book?.ToPromptContext());
         var result = await _signalEngine.GenerateSignalAsync(request, cancellationToken);
 
         var run = BuildRun(
@@ -262,7 +306,11 @@ public sealed class SignalPipelineService
             learnedModel,
             calibrationOffsetPct,
             barrierStatsByTicker,
-            snapshot.PseiRealizedVol20dPct);
+            snapshot.PseiRealizedVol20dPct,
+            fundamentalsByTicker,
+            insidersByTicker,
+            foreignStreaksByTicker,
+            peerValuationByTicker);
 
         // Provenance travels with the book: which model, which prompt, which sampling settings
         // and what it cost. Without it a ranking can never be compared with another one.
@@ -279,27 +327,15 @@ public sealed class SignalPipelineService
 
         var metricsByTicker = horizonMetrics.ToDictionary(m => m.Ticker, StringComparer.OrdinalIgnoreCase);
 
-        // The run response carries order tickets sized against the desk's own book. A book
-        // failure (empty account, storage hiccup) must never break a completed signal run, so
-        // the tickets are best-effort and simply absent when the context cannot be built.
-        BookSizingSnapshot? book = null;
-        if (_portfolio is not null)
-        {
-            try
-            {
-                book = await _portfolio.GetBookSizingSnapshotAsync(cancellationToken, horizon);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Order-ticket context unavailable for this run; the picks carry no ticket.");
-            }
-        }
-
-        return SignalRunMapper.ToDto(run, metricsByTicker, book, dataQualityWarnings);
+        return SignalRunMapper.ToDto(
+            run,
+            metricsByTicker,
+            book,
+            dataQualityWarnings,
+            fundamentalsByTicker,
+            insidersByTicker,
+            foreignStreaksByTicker,
+            researchNotesByTicker);
     }
 
     public static IReadOnlyList<string> BuildDataQualityWarnings(
@@ -358,7 +394,8 @@ public sealed class SignalPipelineService
             $"{profile.Mission} Candidates: {tickers}.",
             horizon,
             candidates.Count > 0 ? candidates[0].Sector : null,
-            trapFlags);
+            trapFlags,
+            Tickers: candidates.Take(12).Select(c => c.Ticker).ToList());
 
         try
         {
@@ -398,7 +435,15 @@ public sealed class SignalPipelineService
         IReadOnlyList<string>? dataQualityWarnings = null,
         LearnedEdgeModel? learnedEdge = null,
         decimal calibrationOffsetPct = 0m,
-        IReadOnlyDictionary<string, BarrierStatistics>? barrierStatsByTicker = null)
+        IReadOnlyDictionary<string, BarrierStatistics>? barrierStatsByTicker = null,
+        IReadOnlyDictionary<string, StockFundamentalsDto>? fundamentalsByTicker = null,
+        IReadOnlyDictionary<string, InsiderActivitySummaryDto>? insidersByTicker = null,
+        IReadOnlyDictionary<string, ForeignFlowStreakDto>? foreignStreaksByTicker = null,
+        IReadOnlyList<MacroCalendarEventDto>? upcomingMacroEvents = null,
+        IReadOnlyDictionary<string, TickerResearchNoteSummaryDto>? researchNotesByTicker = null,
+        IReadOnlyDictionary<string, PeerValuationContextDto>? peerValuationByTicker = null,
+        IReadOnlyDictionary<string, IReadOnlyList<DisclosureExcerptDto>>? disclosureExcerptsByTicker = null,
+        PromptBookContextDto? bookContext = null)
     {
         var profile = HorizonProfile.For(horizon);
         var yesterday = previousRun is null
@@ -421,7 +466,38 @@ public sealed class SignalPipelineService
         var candidateInputs = candidates.Select(candidate =>
         {
             var quadrant = SectorRotationService.QuadrantFor(sectorRotation, candidate.Sector);
-            var input = MarketDataMapper.ToCandidate(candidate, quadrant, profile);
+            StockFundamentalsDto? candidateFundamentals = null;
+            fundamentalsByTicker?.TryGetValue(candidate.Ticker, out candidateFundamentals);
+            InsiderActivitySummaryDto? candidateInsiders = null;
+            insidersByTicker?.TryGetValue(candidate.Ticker, out candidateInsiders);
+            ForeignFlowStreakDto? candidateStreak = null;
+            foreignStreaksByTicker?.TryGetValue(candidate.Ticker, out candidateStreak);
+            TickerResearchNoteSummaryDto? candidateNotes = null;
+            researchNotesByTicker?.TryGetValue(candidate.Ticker, out candidateNotes);
+            PeerValuationContextDto? candidatePeerVal = null;
+            peerValuationByTicker?.TryGetValue(candidate.Ticker, out candidatePeerVal);
+            IReadOnlyList<DisclosureExcerptDto>? candidateExcerpts = null;
+            disclosureExcerptsByTicker?.TryGetValue(candidate.Ticker, out candidateExcerpts);
+
+            // One context drives both the score printed in the prompt and the edge request below,
+            // so the model cannot read a rank that disagrees with the order it was given.
+            var institutionalContext = BuildFundamentalEdgeContext(
+                candidateFundamentals,
+                candidatePeerVal,
+                candidateInsiders,
+                candidateStreak);
+
+            var input = MarketDataMapper.ToCandidate(
+                candidate,
+                quadrant,
+                profile,
+                candidateFundamentals,
+                candidateInsiders,
+                candidateStreak,
+                candidateNotes,
+                candidatePeerVal,
+                candidateExcerpts,
+                institutionalContext);
 
             if (input.ReferenceEntryPrice is decimal refEntry &&
                 input.ReferenceStopLoss is decimal refStop &&
@@ -478,7 +554,8 @@ public sealed class SignalPipelineService
                         breadth.AboveSma50Pct,
                         snapshot.PseiRealizedVol20dPct,
                         sectorScore),
-                    BarrierStats: bStats));
+                    BarrierStats: bStats,
+                    InstitutionalContext: institutionalContext));
 
                 input = input with
                 {
@@ -513,8 +590,361 @@ public sealed class SignalPipelineService
             ForeignFlowSource: snapshot.ForeignFlowSource,
             DeskMemory: deskMemory,
             LearnedModel: learnedModelSummary,
-            DataQualityWarnings: dataQualityWarnings);
+            DataQualityWarnings: dataQualityWarnings,
+            DxyClose: snapshot.DxyClose,
+            DxyChange20dPct: snapshot.DxyChange20dPct,
+            VixClose: snapshot.VixClose,
+            VixChange20dPct: snapshot.VixChange20dPct,
+            Us3MYieldPct: snapshot.Us3MYieldPct,
+            Us10Y3MSpreadBps: snapshot.Us10Y3MSpreadBps,
+            EmbCloseUsd: snapshot.EmbCloseUsd,
+            EmbChange20dPct: snapshot.EmbChange20dPct,
+            GoldUsd: snapshot.GoldUsd,
+            GoldChange20dPct: snapshot.GoldChange20dPct,
+            CopperUsd: snapshot.CopperUsd,
+            CopperChange20dPct: snapshot.CopperChange20dPct,
+            UpcomingMacroEvents: upcomingMacroEvents,
+            BookContext: bookContext);
     }
+
+    /// <summary>
+    /// Best-effort Tier 1 &amp; Tier 5 enrichment: PSE Edge fundamentals, Form 13-1 insider
+    /// filings (skipping already-stored EdgeNos), trailing 20D foreign-flow streaks and
+    /// upcoming 10-day macro calendar catalysts. Never fails a run.
+    /// </summary>
+    private async Task<(
+        IReadOnlyDictionary<string, StockFundamentalsDto> Fundamentals,
+        IReadOnlyDictionary<string, InsiderActivitySummaryDto> Insiders,
+        IReadOnlyDictionary<string, ForeignFlowStreakDto> ForeignStreaks,
+        IReadOnlyList<MacroCalendarEventDto> UpcomingMacroEvents,
+        IReadOnlyDictionary<string, TickerResearchNoteSummaryDto> ResearchNotes,
+        IReadOnlyDictionary<string, PeerValuationContextDto> PeerValuation,
+        IReadOnlyDictionary<string, IReadOnlyList<DisclosureExcerptDto>> DisclosureExcerpts)> LoadInstitutionalContextAsync(
+        DateOnly runDate,
+        SignalHorizon horizon,
+        IReadOnlyList<StockDailyMetric> candidates,
+        IReadOnlyList<StockDailyMetric> universeMetrics,
+        decimal usdPhp,
+        CancellationToken cancellationToken)
+    {
+        var fundamentals = new Dictionary<string, StockFundamentalsDto>(StringComparer.OrdinalIgnoreCase);
+        var insiders = new Dictionary<string, InsiderActivitySummaryDto>(StringComparer.OrdinalIgnoreCase);
+        var streaks = new Dictionary<string, ForeignFlowStreakDto>(StringComparer.OrdinalIgnoreCase);
+        var researchNotes = new Dictionary<string, TickerResearchNoteSummaryDto>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyDictionary<string, PeerValuationContextDto> peerValuation =
+            new Dictionary<string, PeerValuationContextDto>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyDictionary<string, IReadOnlyList<DisclosureExcerptDto>> disclosureExcerpts =
+            new Dictionary<string, IReadOnlyList<DisclosureExcerptDto>>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<MacroCalendarEventDto> macroEvents = Array.Empty<MacroCalendarEventDto>();
+
+        var tickers = candidates.Select(c => c.Ticker).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var universeTickers = universeMetrics
+            .Select(m => m.Ticker)
+            .Concat(tickers)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var closeByTicker = candidates.ToDictionary(c => c.Ticker, c => c.ClosePrice, StringComparer.OrdinalIgnoreCase);
+
+        if (tickers.Count > 0)
+        {
+            try
+            {
+                var fetchedFundamentals = await _marketDataProvider.FetchCompanyFundamentalsAsync(
+                    tickers,
+                    runDate,
+                    usdPhp,
+                    closeByTicker,
+                    cancellationToken);
+
+                if (fetchedFundamentals.Count > 0)
+                {
+                    await _repository.SaveFundamentalsAsync(fetchedFundamentals.Values.ToList(), cancellationToken);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Live fundamentals enrichment failed for {Date}; falling back to stored snapshots.", runDate);
+            }
+
+            try
+            {
+                var storedUniverseFundamentals = await _repository.GetLatestFundamentalsAsync(universeTickers, runDate, cancellationToken);
+                var universeDtos = storedUniverseFundamentals.ToDictionary(
+                    kvp => kvp.Key,
+                    kvp => FundamentalValuationCalculator.ToDto(kvp.Value),
+                    StringComparer.OrdinalIgnoreCase);
+
+                foreach (var ticker in tickers)
+                {
+                    if (universeDtos.TryGetValue(ticker, out var dto))
+                    {
+                        fundamentals[ticker] = dto;
+                    }
+                }
+
+                peerValuation = FundamentalValuationCalculator.ComputePeerValuationByTicker(universeMetrics, universeDtos);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not load stored fundamentals for {Date}.", runDate);
+            }
+
+            try
+            {
+                var newInsiderRows = new List<InsiderTransaction>();
+                foreach (var candidate in candidates)
+                {
+                    var disclosures = MarketDataMapper.DeserializeDisclosures(candidate.RecentDisclosuresJson);
+                    var hasForm13_1 = disclosures.Any(d =>
+                        !string.IsNullOrWhiteSpace(d.EdgeNo) &&
+                        PseDisclosureClassifier.Classify(d.Headline).Category == DisclosureCategory.FORM_13_1);
+                    if (!hasForm13_1)
+                    {
+                        continue;
+                    }
+
+                    var knownEdgeNos = await _repository.GetKnownInsiderEdgeNosAsync(candidate.Ticker, cancellationToken);
+                    var fetchedRows = await _marketDataProvider.FetchInsiderTransactionsAsync(
+                        candidate.Ticker,
+                        disclosures,
+                        runDate,
+                        knownEdgeNos,
+                        cancellationToken);
+
+                    if (fetchedRows.Count > 0)
+                    {
+                        newInsiderRows.AddRange(fetchedRows);
+                    }
+                }
+
+                if (newInsiderRows.Count > 0)
+                {
+                    await _repository.SaveInsiderTransactionsAsync(newInsiderRows, cancellationToken);
+                }
+
+                var storedInsiders = await _repository.GetInsiderTransactionsAsync(
+                    tickers,
+                    runDate.AddDays(-90),
+                    runDate,
+                    cancellationToken);
+
+                foreach (var (ticker, summary) in FundamentalValuationCalculator.SummarizeInsidersByTicker(storedInsiders, runDate))
+                {
+                    insiders[ticker] = summary;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Insider Form 13-1 enrichment failed for {Date}; continuing without insider summary.", runDate);
+            }
+
+            try
+            {
+                var trailingMetrics = await _repository.GetMetricsRangeAsync(runDate.AddDays(-35), cancellationToken);
+                foreach (var (ticker, streak) in FundamentalValuationCalculator.ComputeForeignFlowStreaksByTicker(trailingMetrics, runDate))
+                {
+                    streaks[ticker] = streak;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Foreign flow streak load failed for {Date}.", runDate);
+            }
+
+            // Filing bodies are read for the ten names this horizon ranks highest. The ranking
+            // happens here — after the insider and foreign-flow lookups the sleeve depends on —
+            // and uses the same composite score the candidate list used, so the excerpts belong to
+            // the names the prompt actually sees near the top.
+            try
+            {
+                var profile = HorizonProfile.For(horizon);
+                var topDisclosuresByTicker = candidates
+                    .OrderByDescending(c => QuantitativeFilterService.ComputeRankScore(
+                        c,
+                        profile,
+                        BuildFundamentalEdgeContext(
+                            fundamentals.GetValueOrDefault(c.Ticker),
+                            peerValuation.GetValueOrDefault(c.Ticker),
+                            insiders.GetValueOrDefault(c.Ticker),
+                            streaks.GetValueOrDefault(c.Ticker))))
+                    .Take(10)
+                    .ToDictionary(
+                        c => c.Ticker,
+                        c => (IReadOnlyList<StockDisclosure>)MarketDataMapper.DeserializeDisclosures(c.RecentDisclosuresJson),
+                        StringComparer.OrdinalIgnoreCase);
+
+                disclosureExcerpts = await _marketDataProvider.FetchDisclosureExcerptsAsync(
+                    topDisclosuresByTicker,
+                    runDate,
+                    cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Material filing body extraction skipped for {Date}.", runDate);
+            }
+
+            try
+            {
+                var vaultNotes = await _repository.GetResearchNotesForTickersAsync(tickers, runDate, cancellationToken);
+                foreach (var (ticker, summary) in FundamentalValuationCalculator.SummarizeResearchNotesByTicker(vaultNotes, runDate))
+                {
+                    researchNotes[ticker] = summary;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Ticker research vault load failed for {Date}.", runDate);
+            }
+        }
+
+        try
+        {
+            var upcoming = await _repository.GetMacroEventsAsync(runDate, runDate.AddDays(10), cancellationToken);
+            macroEvents = FundamentalValuationCalculator.ToMacroEventDtos(upcoming, runDate);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Macro calendar load failed for {Date}.", runDate);
+        }
+
+        return (fundamentals, insiders, streaks, macroEvents, researchNotes, peerValuation, disclosureExcerpts);
+    }
+
+    private async Task<IReadOnlyDictionary<string, FundamentalEdgeContext>> LoadPreScreenInstitutionalContextAsync(
+        DateOnly runDate,
+        IReadOnlyList<StockDailyMetric> universeMetrics,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<string, FundamentalEdgeContext>(StringComparer.OrdinalIgnoreCase);
+        var liquidTickers = universeMetrics
+            .Where(m => QuantitativeFilterService.MeetsLiquidityFloor(
+                m.AvgTurnover20dPhp,
+                m.MedianTurnover20dPhp,
+                m.ActiveTradingDays20d))
+            .Select(m => m.Ticker)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (liquidTickers.Count == 0)
+        {
+            return result;
+        }
+
+        var fundamentalsByTicker = new Dictionary<string, StockFundamentalsDto>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyDictionary<string, PeerValuationContextDto> peerByTicker =
+            new Dictionary<string, PeerValuationContextDto>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyDictionary<string, InsiderActivitySummaryDto> insidersByTicker =
+            new Dictionary<string, InsiderActivitySummaryDto>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyDictionary<string, ForeignFlowStreakDto> streaksByTicker =
+            new Dictionary<string, ForeignFlowStreakDto>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            var stored = await _repository.GetLatestFundamentalsAsync(liquidTickers, runDate, cancellationToken);
+            foreach (var (ticker, snap) in stored)
+            {
+                fundamentalsByTicker[ticker] = FundamentalValuationCalculator.ToDto(snap);
+            }
+
+            if (fundamentalsByTicker.Count > 0)
+            {
+                peerByTicker = FundamentalValuationCalculator.ComputePeerValuationByTicker(universeMetrics, fundamentalsByTicker);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Pre-screen stored fundamentals load skipped for {Date}.", runDate);
+        }
+
+        try
+        {
+            var storedInsiders = await _repository.GetInsiderTransactionsAsync(
+                liquidTickers,
+                runDate.AddDays(-90),
+                runDate,
+                cancellationToken);
+            insidersByTicker = FundamentalValuationCalculator.SummarizeInsidersByTicker(storedInsiders, runDate);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Pre-screen stored insider load skipped for {Date}.", runDate);
+        }
+
+        try
+        {
+            var trailingMetrics = await _repository.GetMetricsRangeAsync(runDate.AddDays(-35), cancellationToken);
+            streaksByTicker = FundamentalValuationCalculator.ComputeForeignFlowStreaksByTicker(trailingMetrics, runDate);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Pre-screen foreign flow streak load skipped for {Date}.", runDate);
+        }
+
+        foreach (var ticker in liquidTickers)
+        {
+            var ctx = BuildFundamentalEdgeContext(
+                fundamentalsByTicker.GetValueOrDefault(ticker),
+                peerByTicker.GetValueOrDefault(ticker),
+                insidersByTicker.GetValueOrDefault(ticker),
+                streaksByTicker.GetValueOrDefault(ticker));
+
+            if (ctx is not null)
+            {
+                result[ticker] = ctx;
+            }
+        }
+
+        return result;
+    }
+
+    private static FundamentalEdgeContext? BuildFundamentalEdgeContext(
+        StockFundamentalsDto? fundamentals,
+        PeerValuationContextDto? peerValuation,
+        InsiderActivitySummaryDto? insiders,
+        ForeignFlowStreakDto? foreignStreak) =>
+        fundamentals is null && peerValuation is null && insiders is null && foreignStreak is null
+            ? null
+            : new FundamentalEdgeContext(fundamentals, peerValuation, insiders, foreignStreak);
 
     /// <summary>
     /// Re-reads each screened name's disclosures from the exchange's per-company listing and folds
@@ -532,6 +962,7 @@ public sealed class SignalPipelineService
         DateOnly runDate,
         SignalHorizon horizon,
         IReadOnlyList<StockDailyMetric> metrics,
+        IReadOnlyDictionary<string, FundamentalEdgeContext>? institutionalContext,
         CancellationToken cancellationToken)
     {
         try
@@ -539,7 +970,8 @@ public sealed class SignalPipelineService
             var tickers = _quantFilter.SelectDisclosureFanout(
                 metrics,
                 horizon,
-                QuantitativeFilterService.MaxCandidates);
+                QuantitativeFilterService.MaxCandidates,
+                institutionalContext);
 
             if (tickers.Count == 0)
             {
@@ -760,7 +1192,11 @@ public sealed class SignalPipelineService
         LearnedEdgeModel? learnedModel,
         decimal calibrationOffsetPct,
         IReadOnlyDictionary<string, BarrierStatistics>? barrierStatsByTicker = null,
-        decimal? pseiRealizedVol20dPct = null)
+        decimal? pseiRealizedVol20dPct = null,
+        IReadOnlyDictionary<string, StockFundamentalsDto>? fundamentalsByTicker = null,
+        IReadOnlyDictionary<string, InsiderActivitySummaryDto>? insidersByTicker = null,
+        IReadOnlyDictionary<string, ForeignFlowStreakDto>? foreignStreaksByTicker = null,
+        IReadOnlyDictionary<string, PeerValuationContextDto>? peerValuationByTicker = null)
     {
         var profile = HorizonProfile.For(horizon);
         var metricByTicker = metrics.ToDictionary(m => m.Ticker, StringComparer.OrdinalIgnoreCase);
@@ -916,6 +1352,12 @@ public sealed class SignalPipelineService
                 barrierStats = MarketDataMapper.DeserializeBarrierStats(metric.BarrierStatsJson, horizon);
             }
 
+            var institutionalContext = BuildFundamentalEdgeContext(
+                fundamentalsByTicker?.GetValueOrDefault(item.Ticker),
+                peerValuationByTicker?.GetValueOrDefault(item.Ticker),
+                insidersByTicker?.GetValueOrDefault(item.Ticker),
+                foreignStreaksByTicker?.GetValueOrDefault(item.Ticker));
+
             var assessment = _edge.EvaluateSetup(new SetupEdgeRequest(
                 item.EntryPrice,
                 item.StopLoss,
@@ -947,7 +1389,8 @@ public sealed class SignalPipelineService
                     breadth.AboveSma50Pct,
                     pseiRealizedVol20dPct,
                     sectorScore),
-                BarrierStats: barrierStats));
+                BarrierStats: barrierStats,
+                InstitutionalContext: institutionalContext));
 
             item.NetRiskRewardRatio = assessment.NetRiskReward;
             item.WinProbability = assessment.WinProbability;

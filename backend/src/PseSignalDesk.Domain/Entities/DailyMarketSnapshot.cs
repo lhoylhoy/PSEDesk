@@ -145,4 +145,29 @@ public class DailyMarketSnapshot
     /// <c>(sma50 - sma200) / sma200 * 100</c>.
     /// </summary>
     public decimal? IndexSma50VsSma200Pct { get; set; }
+
+    // Expanded Tier 5 global liquidity and Tier 3 PH sector commodity proxies (best-effort; null = unreported).
+    public decimal? DxyClose { get; set; }
+
+    public decimal? DxyChange20dPct { get; set; }
+
+    public decimal? VixClose { get; set; }
+
+    public decimal? VixChange20dPct { get; set; }
+
+    public decimal? Us3MYieldPct { get; set; }
+
+    public decimal? Us10Y3MSpreadBps { get; set; }
+
+    public decimal? EmbCloseUsd { get; set; }
+
+    public decimal? EmbChange20dPct { get; set; }
+
+    public decimal? GoldUsd { get; set; }
+
+    public decimal? GoldChange20dPct { get; set; }
+
+    public decimal? CopperUsd { get; set; }
+
+    public decimal? CopperChange20dPct { get; set; }
 }

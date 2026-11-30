@@ -21,6 +21,7 @@ const chunkLoaders = {
   guide: () => import('../components/BeginnerGuideDialog'),
   signalTable: () => import('../components/SignalTable'),
   shortcuts: () => import('../components/KeyboardShortcutsDialog'),
+  screener: () => import('../components/CompsScreenerDialog'),
 } as const;
 
 type ChunkName = keyof typeof chunkLoaders;
@@ -97,6 +98,16 @@ export function preloadKnowledgeBaseDialog(): void {
     key: queryKeys.knowledgeList,
     staleTimeMs: queryStaleTime.knowledge,
     fetcher: (signal) => knowledgeApi.list(signal),
+  });
+}
+
+/** Screener sheet: chunk plus the current session's cross-sectional comps universe. */
+export function preloadScreenerDialog(horizon: Horizon): void {
+  warmChunk('screener');
+  void prefetchQuery({
+    key: queryKeys.screener(null, horizon),
+    staleTimeMs: queryStaleTime.screener,
+    fetcher: (signal) => researchApi.screener(horizon, null, signal),
   });
 }
 

@@ -35,6 +35,24 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.Property<decimal?>("BrentUsd")
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal?>("CopperChange20dPct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("CopperUsd")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("DxyChange20dPct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("DxyClose")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("EmbChange20dPct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("EmbCloseUsd")
+                        .HasColumnType("TEXT");
+
                     b.Property<decimal?>("EpheChange20dPct")
                         .HasColumnType("TEXT");
 
@@ -45,6 +63,12 @@ namespace PseSignalDesk.Infrastructure.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("ForeignFlowSource")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("GoldChange20dPct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("GoldUsd")
                         .HasColumnType("TEXT");
 
                     b.Property<decimal?>("IndexSma50VsSma200Pct")
@@ -91,10 +115,16 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.Property<DateOnly>("TradeDate")
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal?>("Us10Y3MSpreadBps")
+                        .HasColumnType("TEXT");
+
                     b.Property<decimal?>("Us10YChange20dBps")
                         .HasColumnType("TEXT");
 
                     b.Property<decimal?>("Us10YClosePct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("Us3MYieldPct")
                         .HasColumnType("TEXT");
 
                     b.Property<decimal>("UsdPhp")
@@ -106,12 +136,88 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.Property<decimal?>("UsdPhpSma50")
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal?>("VixChange20dPct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("VixClose")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("TradeDate")
                         .IsUnique();
 
                     b.ToTable("DailyMarketSnapshots", (string)null);
+                });
+
+            modelBuilder.Entity("PseSignalDesk.Domain.Entities.InsiderTransaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("AnnouncedDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EdgeNo")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InsiderName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InsiderRole")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OwnershipForm")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PricePerSharePhp")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RowOrdinal")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SecurityType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Shares")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Ticker")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("TotalValuePhp")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("TransactionDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EdgeNo", "RowOrdinal")
+                        .IsUnique();
+
+                    b.HasIndex("Ticker", "AnnouncedDate");
+
+                    b.ToTable("InsiderTransactions", (string)null);
                 });
 
             modelBuilder.Entity("PseSignalDesk.Domain.Entities.KnowledgeChunk", b =>
@@ -155,6 +261,13 @@ namespace PseSignalDesk.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("TickersCsv")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("");
 
                     b.HasKey("Id");
 
@@ -211,6 +324,13 @@ namespace PseSignalDesk.Infrastructure.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("TickersCsv")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -227,6 +347,50 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.HasIndex("Source");
 
                     b.ToTable("KnowledgeDocuments", (string)null);
+                });
+
+            modelBuilder.Entity("PseSignalDesk.Domain.Entities.MacroCalendarEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("EventDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Impact")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventDate");
+
+                    b.HasIndex("EventDate", "Category", "Title")
+                        .IsUnique();
+
+                    b.ToTable("MacroCalendarEvents", (string)null);
                 });
 
             modelBuilder.Entity("PseSignalDesk.Domain.Entities.PortfolioAccount", b =>
@@ -799,6 +963,210 @@ namespace PseSignalDesk.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("StockDailyMetrics", (string)null);
+                });
+
+            modelBuilder.Entity("PseSignalDesk.Domain.Entities.StockFundamentalSnapshot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("AnnualEpsBasic")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("AnnualEpsDiluted")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("AnnualNetIncomeParent")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("AnnualPeriodEnd")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("AnnualRevenue")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("AsOfDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("BookValuePerShare")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("BookValuePerSharePhp")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("FetchedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("ForeignOwnershipLimitPct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("FreeFloatPct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("LiabilitiesToEquity")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("MarketCapPhp")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("NetIncomeGrowthYoYPct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("NetMarginPct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("OutstandingShares")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("PbRatio")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PeRatio")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PriorAnnualNetIncomeParent")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PriorAnnualRevenue")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PriorQuarterlyNetIncomeParent3m")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PriorQuarterlyRevenue3m")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PriorYtdEpsBasic")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PriorYtdEpsDiluted")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PriorYtdNetIncomeParent")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PriorYtdRevenue")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("QuarterlyNetIncomeParent3m")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("QuarterlyPeriodEnd")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("QuarterlyRevenue3m")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReportingCurrency")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("ReportingUnitScale")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("RevenueGrowthYoYPct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("RoePct")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("StockholdersEquityParent")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Ticker")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("TotalAssets")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("TotalLiabilities")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("TtmEpsPhp")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("YtdEpsBasic")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("YtdEpsDiluted")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("YtdNetIncomeParent")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("YtdRevenue")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AsOfDate");
+
+                    b.HasIndex("Ticker", "AsOfDate")
+                        .IsUnique();
+
+                    b.ToTable("StockFundamentalSnapshots", (string)null);
+                });
+
+            modelBuilder.Entity("PseSignalDesk.Domain.Entities.TickerResearchNote", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("AsOfDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Conviction")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("KpiSummary")
+                        .HasMaxLength(240)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceAttribution")
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Ticker")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AsOfDate");
+
+                    b.HasIndex("Ticker", "AsOfDate");
+
+                    b.ToTable("TickerResearchNotes", (string)null);
                 });
 
             modelBuilder.Entity("PseSignalDesk.Domain.Entities.TrainedHorizonModel", b =>

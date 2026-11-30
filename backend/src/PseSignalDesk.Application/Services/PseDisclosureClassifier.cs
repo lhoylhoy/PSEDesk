@@ -104,6 +104,19 @@ public static class PseDisclosureClassifier
                 "Index review: passive flows can distort the print near the effective date.");
         }
 
+        if (ContainsAny(
+                text,
+                "change in shareholdings",
+                "shareholdings of directors",
+                "principal officers",
+                "13-1"))
+        {
+            return new DisclosureClassification(
+                DisclosureCategory.FORM_13_1,
+                PseTrapFlag.NONE,
+                "Director/officer shareholdings change (PSE Form 13-1).");
+        }
+
         if (ContainsAny(text, "23-b", "23b", "beneficial ownership", "statement of ownership"))
         {
             return new DisclosureClassification(

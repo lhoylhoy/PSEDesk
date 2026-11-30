@@ -64,9 +64,14 @@ public sealed class SignalOutcomeService
                 .Where(metric => metric.TradeDate > run.RunDate)
                 .ToList();
 
-            var window = HorizonProfile.For(run.Horizon).ForwardWindowBars;
+            var profile = HorizonProfile.For(run.Horizon);
 
-            if (ResolveItem(item, forward, window))
+            if (ResolveItem(
+                    item,
+                    forward,
+                    profile.ForwardWindowBars,
+                    maxEntryWaitBars: profile.MaxEntryWaitBars,
+                    useSma50Trail: profile.UsesSma50Trail))
             {
                 resolved.Add(item);
             }
@@ -91,7 +96,9 @@ public sealed class SignalOutcomeService
     public static bool ResolveItem(
         SignalItem item,
         IReadOnlyList<StockDailyMetric> forwardSessions,
-        int forwardWindowBars)
+        int forwardWindowBars,
+        int? maxEntryWaitBars = null,
+        bool useSma50Trail = false)
     {
         if (item.TargetPrice <= item.EntryPrice ||
             item.StopLoss >= item.EntryPrice ||
@@ -112,10 +119,11 @@ public sealed class SignalOutcomeService
             .Take(forwardWindowBars)
             .ToList();
 
-        // No fill, no position: the pick is only live from the session whose range reached the
-        // entry price.
+        // No fill, no position: the limit entry is only valid during the entry-wait window.
+        var entryWaitLimit = Math.Clamp(maxEntryWaitBars ?? forwardWindowBars, 1, forwardWindowBars);
+        var entryScanLimit = Math.Min(window.Count, entryWaitLimit);
         var entryIndex = -1;
-        for (var index = 0; index < window.Count; index++)
+        for (var index = 0; index < entryScanLimit; index++)
         {
             var sessionLow = window[index].LowPrice ?? window[index].ClosePrice;
 
@@ -128,21 +136,22 @@ public sealed class SignalOutcomeService
 
         if (entryIndex < 0)
         {
-            // The order is still working while the horizon window is open.
-            if (window.Count < forwardWindowBars)
+            // The order is still working while the entry-wait window is open.
+            if (window.Count < entryWaitLimit)
             {
                 return false;
             }
 
-            // The horizon elapsed without a print at the entry price: nothing was bought, so
-            // there is no realized R to book. Counting it as a loss would poison the ledger.
+            // The entry-wait window elapsed without a print at the entry price: nothing was bought,
+            // so there is no realized R to book. Counting a crash-back months later as a fill
+            // would poison the ledger.
             ApplyResolution(
                 item,
                 SignalOutcomeStatus.UNFILLED,
-                window[^1].TradeDate,
+                window[entryWaitLimit - 1].TradeDate,
                 exitPrice: null,
                 realizedNetR: null,
-                barsHeld: window.Count);
+                barsHeld: entryWaitLimit);
 
             return true;
         }
@@ -211,16 +220,18 @@ public sealed class SignalOutcomeService
             }
 
             // Managed exit ladder parity with the trainer, backtester and blotter: at +1R ratchet
-            // the stop to the fee-paid break-even tick, and at +1.5R trail behind EMA20.
+            // the stop to the fee-paid break-even tick, and at +1.5R trail behind EMA20 (DAY/WEEK)
+            // or SMA50 (MONTH/YEAR).
             var unrealizedR = NetRealizedR(item.EntryPrice, session.ClosePrice, netRiskPerShare, session.TradeDate);
             if (unrealizedR >= 1.0m && currentStop < breakEvenStop && breakEvenStop < item.TargetPrice)
             {
                 currentStop = breakEvenStop;
             }
 
-            if (unrealizedR >= 1.5m && session.Ema20 > 0m)
+            var trailAnchor = useSma50Trail ? session.Sma50 : session.Ema20;
+            if (unrealizedR >= 1.5m && trailAnchor > 0m)
             {
-                var trailed = PseBoardLotService.RoundToValidTick(session.Ema20);
+                var trailed = PseBoardLotService.RoundToValidTick(trailAnchor);
                 if (trailed > currentStop && trailed < item.TargetPrice)
                 {
                     currentStop = trailed;
@@ -750,7 +761,26 @@ public sealed class SignalOutcomeService
                 entry.Item.EntryPrice,
                 entry.Item.StopLoss,
                 entry.Item.RealizedNetR!.Value,
-                entry.Item.BarsHeld ?? 0))
+                entry.Item.BarsHeld ?? 0,
+                string.IsNullOrWhiteSpace(entry.Item.Thesis) ? null : entry.Item.Thesis.Trim(),
+                string.IsNullOrWhiteSpace(entry.Item.BearCase) ? null : entry.Item.BearCase.Trim()))
+            .ToList();
+
+        var recentWinners = resolved
+            .Where(entry => entry.Item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN &&
+                            entry.Item.RealizedNetR is decimal netR &&
+                            netR > 0m)
+            .OrderByDescending(entry => entry.Item.OutcomeDate ?? entry.Run.RunDate)
+            .Take(3)
+            .Select(entry => new WinPostMortemDto(
+                entry.Item.Ticker,
+                entry.Run.RunDate,
+                entry.Item.EntryPrice,
+                entry.Item.OutcomeExitPrice ?? entry.Item.TargetPrice,
+                entry.Item.RealizedNetR!.Value,
+                entry.Item.BarsHeld ?? 0,
+                entry.Item.OutcomeStatus.ToString(),
+                string.IsNullOrWhiteSpace(entry.Item.Thesis) ? null : entry.Item.Thesis.Trim()))
             .ToList();
 
         return new DeskMemorySummary(
@@ -763,7 +793,8 @@ public sealed class SignalOutcomeService
             sectors.OrderByDescending(sector => sector.AverageRealizedNetR).Take(3).ToList(),
             sectors.OrderBy(sector => sector.AverageRealizedNetR).Take(3).ToList(),
             TrainedModelPresenter.ToWeightDtos(model).Take(5).ToList(),
-            stopOuts);
+            stopOuts,
+            recentWinners);
     }
 
     private async Task<IReadOnlyList<SectorMemoryDto>> LoadSectorMemoryAsync(

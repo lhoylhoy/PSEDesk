@@ -39,6 +39,12 @@ public class KnowledgeDocument
     public string CategoriesCsv { get; set; } = string.Empty;
 
     /// <summary>
+    /// Optional comma-separated PSE tickers when an uploaded note targets specific names
+    /// (e.g. <c>ICT,BDO</c>). Empty means desk-wide / general.
+    /// </summary>
+    public string TickersCsv { get; set; } = string.Empty;
+
+    /// <summary>
     /// True for guardrail documents (the PSE structural-trap rules) that are injected
     /// into every prompt regardless of the retrieval score.
     /// </summary>
@@ -92,6 +98,8 @@ public class KnowledgeChunk
     public string HorizonsCsv { get; set; } = string.Empty;
 
     public string CategoriesCsv { get; set; } = string.Empty;
+
+    public string TickersCsv { get; set; } = string.Empty;
 
     /// <summary>
     /// Little-endian IEEE-754 <c>float32</c> vector, i.e. the exact binary layout used by

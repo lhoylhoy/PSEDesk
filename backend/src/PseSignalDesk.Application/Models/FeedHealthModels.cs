@@ -18,6 +18,17 @@ public enum FeedSource
     /// </summary>
     PseEdgeDividends,
 
+    /// <summary>
+    /// PSE Edge per-company financial reports and share structure (<c>stockData.do</c> +
+    /// <c>financial_reports_view.do</c>). Best-effort fundamental enrichment.
+    /// </summary>
+    PseEdgeFundamentals,
+
+    /// <summary>
+    /// PSE Edge Form 13-1 insider shareholdings viewer (<c>openDiscViewer.do</c>). Best-effort.
+    /// </summary>
+    PseEdgeInsiders,
+
     /// <summary>Yahoo Finance v8 charts. Today only the FX series is expected to answer.</summary>
     YahooCharts,
 

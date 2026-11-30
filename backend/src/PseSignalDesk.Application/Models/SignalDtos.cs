@@ -131,7 +131,12 @@ public sealed record SignalItemDto(
     // ordinal in the quant table the model was shown. Appended with defaults so older clients
     // still deserialize; zero/null means the run predates quant provenance.
     int QuantPreScore = 0,
-    int? QuantRank = null);
+    int? QuantRank = null,
+    // Tier 1 & Tier 5 institutional enrichments. Null when unreported or predating the pass.
+    StockFundamentalsDto? Fundamentals = null,
+    InsiderActivitySummaryDto? Insiders = null,
+    ForeignFlowStreakDto? ForeignFlowStreak = null,
+    TickerResearchNoteSummaryDto? ResearchNotes = null);
 
 public sealed record SignalDropDto(
     string Ticker,
@@ -259,7 +264,21 @@ public sealed record MarketRegimeDto(
     string? ForeignFlowSource = null,
     // The plain-language traffic light derived from this snapshot plus today's run.
     // Null on responses produced before the direction service existed.
-    MarketDirectionForecastDto? DirectionForecast = null);
+    MarketDirectionForecastDto? DirectionForecast = null,
+    // Expanded Tier 5 global liquidity, commodity proxies & upcoming macro event calendar.
+    decimal? DxyClose = null,
+    decimal? DxyChange20dPct = null,
+    decimal? VixClose = null,
+    decimal? VixChange20dPct = null,
+    decimal? Us3MYieldPct = null,
+    decimal? Us10Y3MSpreadBps = null,
+    decimal? EmbCloseUsd = null,
+    decimal? EmbChange20dPct = null,
+    decimal? GoldUsd = null,
+    decimal? GoldChange20dPct = null,
+    decimal? CopperUsd = null,
+    decimal? CopperChange20dPct = null,
+    IReadOnlyList<MacroCalendarEventDto>? UpcomingMacroEvents = null);
 
 public sealed record DateOptionDto(
     DateOnly Date,

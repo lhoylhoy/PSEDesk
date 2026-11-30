@@ -26,6 +26,9 @@ public sealed class BookSizingSnapshot
     private readonly IReadOnlyList<PortfolioTrade> _openTrades;
     private readonly IReadOnlyDictionary<string, StockDailyMetric> _metricsByTicker;
     private readonly LiveDriftSnapshot? _liveDrift;
+    private readonly SignalHorizon? _horizon;
+    private readonly IReadOnlyList<MacroCalendarEventDto>? _upcomingMacroEvents;
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<decimal>>? _closesByTicker;
 
     internal BookSizingSnapshot(
         PortfolioAccount account,
@@ -35,7 +38,10 @@ public sealed class BookSizingSnapshot
         decimal? regimeVolPct,
         IReadOnlyList<PortfolioTrade> openTrades,
         IReadOnlyDictionary<string, StockDailyMetric> metricsByTicker,
-        LiveDriftSnapshot? liveDrift = null)
+        LiveDriftSnapshot? liveDrift = null,
+        SignalHorizon? horizon = null,
+        IReadOnlyList<MacroCalendarEventDto>? upcomingMacroEvents = null,
+        IReadOnlyDictionary<string, IReadOnlyList<decimal>>? closesByTicker = null)
     {
         _account = account;
         _equityPhp = equityPhp;
@@ -45,6 +51,43 @@ public sealed class BookSizingSnapshot
         _openTrades = openTrades;
         _metricsByTicker = metricsByTicker;
         _liveDrift = liveDrift;
+        _horizon = horizon;
+        _upcomingMacroEvents = upcomingMacroEvents;
+        _closesByTicker = closesByTicker;
+    }
+
+    public static (decimal Multiplier, string? Warning) ResolveEventRiskThrottle(
+        SignalHorizon? horizon,
+        IReadOnlyList<MacroCalendarEventDto>? upcomingEvents)
+    {
+        if (horizon is null ||
+            horizon == SignalHorizon.YEAR ||
+            upcomingEvents is null ||
+            upcomingEvents.Count == 0)
+        {
+            return (1m, null);
+        }
+
+        var catalyst = upcomingEvents
+            .Where(e => string.Equals(e.Impact, "HIGH", StringComparison.OrdinalIgnoreCase) &&
+                        e.DaysUntil >= 0 &&
+                        e.DaysUntil <= 2)
+            .OrderBy(e => e.DaysUntil)
+            .ThenBy(e => e.EventDate)
+            .FirstOrDefault();
+
+        if (catalyst is null)
+        {
+            return (1m, null);
+        }
+
+        var multiplier = horizon == SignalHorizon.MONTH ? 0.80m : 0.50m;
+        var timing = catalyst.DaysUntil == 0 ? "today" : $"in {catalyst.DaysUntil}d";
+        var warning =
+            $"High-impact macro catalyst ({catalyst.Title} {timing}): " +
+            $"{horizon} per-trade risk scaled to {multiplier:0.00}x.";
+
+        return (multiplier, warning);
     }
 
     /// <summary>
@@ -88,6 +131,36 @@ public sealed class BookSizingSnapshot
                 2,
                 MidpointRounding.AwayFromZero);
         }
+
+        var corporateGroup = PseCorporateGroupCatalog.GroupFor(normalized);
+        decimal? groupExposurePct = null;
+        var groupPositionCount = 0;
+
+        if (!string.IsNullOrWhiteSpace(corporateGroup))
+        {
+            var groupTrades = _openTrades
+                .Where(trade => string.Equals(
+                    PseCorporateGroupCatalog.GroupFor(trade.Ticker),
+                    corporateGroup,
+                    StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            groupPositionCount = groupTrades.Count;
+            groupExposurePct = decimal.Round(
+                groupTrades.Sum(trade => trade.BuyCostPhp) / _equityPhp * 100m,
+                2,
+                MidpointRounding.AwayFromZero);
+        }
+
+        var (eventRiskMultiplier, eventRiskWarning) = ResolveEventRiskThrottle(_horizon, _upcomingMacroEvents);
+
+        // A candidate that moves with something already in the book is the same bet twice, so
+        // it is funded smaller. An unknown ticker (the run-wide fallback context) and a pyramid
+        // add both come back at 1.00x: the ladder already sizes a same-ticker add.
+        var (correlationMultiplier, correlationWarning) = PortfolioCorrelationService.ComputeHaircut(
+            normalized,
+            _openTrades.Select(trade => trade.Ticker).ToList(),
+            _closesByTicker);
 
         var existingTrade = _openTrades
             .FirstOrDefault(trade => string.Equals(trade.Ticker, normalized, StringComparison.OrdinalIgnoreCase));
@@ -141,7 +214,114 @@ public sealed class BookSizingSnapshot
             LiveDrift: _liveDrift?.Status ?? LiveDriftStatus.STABLE,
             LiveDriftGradedPicks: _liveDrift?.GradedPicks ?? 0,
             LiveDriftWinRateGapPct: _liveDrift?.WinRateGapPct ?? 0m,
-            LiveDriftExpectancyGapR: _liveDrift?.ExpectancyGapR ?? 0m);
+            LiveDriftExpectancyGapR: _liveDrift?.ExpectancyGapR ?? 0m,
+            CorporateGroup: corporateGroup,
+            GroupExposurePct: groupExposurePct,
+            MaxGroupExposurePct: PseCorporateGroupCatalog.DefaultMaxGroupExposurePct,
+            GroupPositionCount: groupPositionCount,
+            MaxPositionsPerGroup: PseCorporateGroupCatalog.DefaultMaxPositionsPerGroup,
+            EventRiskMultiplier: eventRiskMultiplier,
+            EventRiskWarning: eventRiskWarning,
+            CorrelationRiskMultiplier: correlationMultiplier,
+            CorrelationRiskWarning: correlationWarning);
+    }
+
+    /// <summary>
+    /// Compact portfolio exposure, open heat, and drawdown posture snapshot for the ranking LLM
+    /// so sector saturation and open risk are respected before picks are ranked.
+    /// </summary>
+    public PromptBookContextDto ToPromptContext()
+    {
+        var equity = _equityPhp > 0m ? _equityPhp : Math.Max(1m, _account.StartingCapitalPhp);
+        var cashPct = decimal.Round(Math.Clamp(_account.CashBalancePhp / equity * 100m, 0m, 100m), 1, MidpointRounding.AwayFromZero);
+        var heatPct = decimal.Round(Math.Max(0m, _openRiskPhp / equity * 100m), 2, MidpointRounding.AwayFromZero);
+
+        var drawdownPosture = _drawdownPct >= _account.HardDrawdownThresholdPct
+            ? "HARD_HALT"
+            : _drawdownPct >= _account.SoftDrawdownThresholdPct
+                ? "SOFT_THROTTLE"
+                : "NORMAL";
+
+        var openPositions = new List<PromptOpenPositionDto>(_openTrades.Count);
+        var sectorGroups = new Dictionary<string, (decimal CostPhp, int Count)>(StringComparer.OrdinalIgnoreCase);
+        var conglomerateGroups = new Dictionary<string, (decimal CostPhp, int Count)>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var trade in _openTrades)
+        {
+            _metricsByTicker.TryGetValue(Normalize(trade.Ticker), out var metric);
+            var sector = string.IsNullOrWhiteSpace(metric?.Sector) ? trade.Sector : metric!.Sector;
+            var markPrice = metric?.ClosePrice is decimal close && close > 0m ? close : trade.EntryPrice;
+            var markProceeds = PseBoardLotService.ComputeSellNetProceedsPhp(trade.Shares, markPrice);
+            var weightPct = decimal.Round(trade.BuyCostPhp / equity * 100m, 1, MidpointRounding.AwayFromZero);
+            var unrealizedR = trade.InitialNetRiskPhp > 0m
+                ? decimal.Round((markProceeds - trade.BuyCostPhp) / trade.InitialNetRiskPhp, 2, MidpointRounding.AwayFromZero)
+                : 0m;
+
+            openPositions.Add(new PromptOpenPositionDto(
+                trade.Ticker,
+                sector,
+                weightPct,
+                unrealizedR,
+                trade.PyramidCount));
+
+            if (!string.IsNullOrWhiteSpace(sector))
+            {
+                var current = sectorGroups.GetValueOrDefault(sector);
+                sectorGroups[sector] = (current.CostPhp + trade.BuyCostPhp, current.Count + 1);
+            }
+
+            if (PseCorporateGroupCatalog.GroupFor(trade.Ticker) is string corporateGroup)
+            {
+                var currentGroup = conglomerateGroups.GetValueOrDefault(corporateGroup);
+                conglomerateGroups[corporateGroup] = (currentGroup.CostPhp + trade.BuyCostPhp, currentGroup.Count + 1);
+            }
+        }
+
+        var sectorExposures = sectorGroups
+            .Select(kvp => new PromptSectorExposureDto(
+                kvp.Key,
+                decimal.Round(kvp.Value.CostPhp / equity * 100m, 1, MidpointRounding.AwayFromZero),
+                _account.MaxSectorExposurePct,
+                kvp.Value.Count,
+                _account.MaxPositionsPerSector))
+            .OrderByDescending(s => s.ExposurePct)
+            .ThenBy(s => s.Sector, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var groupExposures = conglomerateGroups
+            .Select(kvp => new PromptGroupExposureDto(
+                kvp.Key,
+                decimal.Round(kvp.Value.CostPhp / equity * 100m, 1, MidpointRounding.AwayFromZero),
+                PseCorporateGroupCatalog.DefaultMaxGroupExposurePct,
+                kvp.Value.Count,
+                PseCorporateGroupCatalog.DefaultMaxPositionsPerGroup))
+            .OrderByDescending(g => g.ExposurePct)
+            .ThenBy(g => g.Group, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var (eventRiskMultiplier, eventRiskWarning) = ResolveEventRiskThrottle(_horizon, _upcomingMacroEvents);
+
+        // A book whose holdings already move together is one bet wearing several tickers; the
+        // ranker is told the worst pair so it does not add a third copy of the same exposure.
+        var bookCorrelation = PortfolioCorrelationService.MaxPairCorrelation(
+            _openTrades.Select(trade => trade.Ticker).ToList(),
+            _closesByTicker);
+
+        return new PromptBookContextDto(
+            EquityPhp,
+            cashPct,
+            heatPct,
+            _account.MaxPortfolioHeatPct,
+            decimal.Round(_drawdownPct, 2, MidpointRounding.AwayFromZero),
+            drawdownPosture,
+            (_liveDrift?.Status ?? LiveDriftStatus.STABLE).ToString(),
+            openPositions,
+            sectorExposures,
+            groupExposures,
+            eventRiskMultiplier,
+            eventRiskWarning,
+            bookCorrelation?.Correlation,
+            bookCorrelation?.Pair);
     }
 
     private static string Normalize(string? ticker) =>

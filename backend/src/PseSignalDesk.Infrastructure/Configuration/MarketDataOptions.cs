@@ -118,6 +118,45 @@ public sealed class MarketDataOptions
     /// </summary>
     public int PseEdgeDividendsCacheMinutes { get; set; } = 360;
 
+    /// <summary>PSE Edge per-company financial reports page (Annual + Quarterly BS/IS).</summary>
+    public string PseEdgeFinancialReportsUrl { get; set; } =
+        "https://edge.pse.com.ph/companyPage/financial_reports_view.do";
+
+    /// <summary>Whether to fetch corporate fundamentals from <c>stockData.do</c> + <c>financial_reports_view.do</c>.</summary>
+    public bool EnablePseEdgeFundamentals { get; set; } = true;
+
+    /// <summary>Cache TTL in minutes for PSE Edge financial reports (default 12 hours).</summary>
+    public int PseEdgeFundamentalsCacheMinutes { get; set; } = 720;
+
+    /// <summary>PSE Edge disclosure viewer wrapper (<c>openDiscViewer.do?edge_no=...</c>).</summary>
+    public string PseEdgeDisclosureViewerUrl { get; set; } =
+        "https://edge.pse.com.ph/openDiscViewer.do";
+
+    /// <summary>PSE Edge HTML filing body download endpoint (<c>downloadHtml.do?file_id=...</c>).</summary>
+    public string PseEdgeDownloadHtmlUrl { get; set; } =
+        "https://edge.pse.com.ph/downloadHtml.do";
+
+    /// <summary>Whether to parse PSE Form 13-1 insider shareholdings filings.</summary>
+    public bool EnablePseEdgeInsiders { get; set; } = true;
+
+    /// <summary>Maximum uncached Form 13-1 filings downloaded per ticker in one run.</summary>
+    public int MaxInsiderFilingsPerTicker { get; set; } = 5;
+
+    /// <summary>Cache TTL in minutes for immutable Form 13-1 filing HTML bodies (default 24 hours).</summary>
+    public int PseEdgeInsidersCacheMinutes { get; set; } = 1440;
+
+    /// <summary>Whether to fetch plain-text body excerpts from material PSE Edge filings for top candidates.</summary>
+    public bool EnablePseEdgeDisclosureBodies { get; set; } = true;
+
+    /// <summary>Maximum material PSE Edge filing bodies downloaded across all candidates in one run.</summary>
+    public int MaxDisclosureBodiesPerRun { get; set; } = 10;
+
+    /// <summary>Maximum material PSE Edge filing excerpts retained per candidate ticker.</summary>
+    public int MaxDisclosureBodyExcerptsPerTicker { get; set; } = 2;
+
+    /// <summary>Cache TTL in minutes for immutable PSE Edge filing HTML bodies (default 24 hours).</summary>
+    public int PseEdgeDisclosureBodyCacheMinutes { get; set; } = 1440;
+
     /// <summary>
     /// How many of the highest-scoring names that clear the liquidity floor are re-read through
     /// their own PSE Edge company page, so a filing is attributed by the exchange's <c>cmpy_id</c>
@@ -171,6 +210,19 @@ public sealed class MarketDataOptions
     public string BrentYahooSymbol { get; set; } = "BZ=F";
 
     public string EpheYahooSymbol { get; set; } = "EPHE";
+
+    // Expanded Tier 5 global liquidity & Tier 3 PH sector commodity proxies.
+    public string DxyYahooSymbol { get; set; } = "DX-Y.NYB";
+
+    public string VixYahooSymbol { get; set; } = "^VIX";
+
+    public string Us3MYahooSymbol { get; set; } = "^IRX";
+
+    public string EmbYahooSymbol { get; set; } = "EMB";
+
+    public string GoldYahooSymbol { get; set; } = "GC=F";
+
+    public string CopperYahooSymbol { get; set; } = "HG=F";
 
     /// <summary>
     /// Calendar lookback for each chart request. 420 calendar days is roughly 280 PSE

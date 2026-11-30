@@ -30,7 +30,8 @@ public sealed record KnowledgeDocumentDto(
     int ChunkCount,
     int EmbeddedChunkCount,
     string ContentHash,
-    DateTime UpdatedAtUtc);
+    DateTime UpdatedAtUtc,
+    IReadOnlyList<string>? Tickers = null);
 
 /// <summary>
 /// Upload payload for a Markdown, text or PDF research note or licensed document. The controller
@@ -43,7 +44,8 @@ public sealed record KnowledgeUploadRequest(
     IReadOnlyList<string> Horizons,
     IReadOnlyList<string> Categories,
     string? TextContent = null,
-    byte[]? BinaryContent = null);
+    byte[]? BinaryContent = null,
+    IReadOnlyList<string>? Tickers = null);
 
 /// <summary>
 /// Retrieval request for one signal run: the horizon mission plus the candidate context
@@ -54,7 +56,8 @@ public sealed record KnowledgeQuery(
     SignalHorizon Horizon,
     string? Sector = null,
     IReadOnlyList<PseTrapFlag>? TrapFlags = null,
-    int MaxSnippets = 6);
+    int MaxSnippets = 6,
+    IReadOnlyList<string>? Tickers = null);
 
 /// <summary>
 /// Outcome of a knowledge-base (re)index pass. Chunk counts are what the API reports so

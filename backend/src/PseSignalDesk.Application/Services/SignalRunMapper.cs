@@ -18,7 +18,11 @@ public static class SignalRunMapper
         SignalRun run,
         IReadOnlyDictionary<string, StockDailyMetric> metricsByTicker,
         BookSizingSnapshot? book = null,
-        IReadOnlyList<string>? dataQualityWarnings = null)
+        IReadOnlyList<string>? dataQualityWarnings = null,
+        IReadOnlyDictionary<string, StockFundamentalsDto>? fundamentalsByTicker = null,
+        IReadOnlyDictionary<string, InsiderActivitySummaryDto>? insidersByTicker = null,
+        IReadOnlyDictionary<string, ForeignFlowStreakDto>? foreignStreaksByTicker = null,
+        IReadOnlyDictionary<string, TickerResearchNoteSummaryDto>? researchNotesByTicker = null)
     {
         var items = run.Items
             .OrderBy(i => i.Rank)
@@ -45,6 +49,18 @@ public static class SignalRunMapper
                     .Where(flag => !string.Equals(flag, "NONE", StringComparison.OrdinalIgnoreCase))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
+
+                StockFundamentalsDto? fundamentals = null;
+                fundamentalsByTicker?.TryGetValue(item.Ticker, out fundamentals);
+
+                InsiderActivitySummaryDto? insiders = null;
+                insidersByTicker?.TryGetValue(item.Ticker, out insiders);
+
+                ForeignFlowStreakDto? foreignStreak = null;
+                foreignStreaksByTicker?.TryGetValue(item.Ticker, out foreignStreak);
+
+                TickerResearchNoteSummaryDto? researchNotes = null;
+                researchNotesByTicker?.TryGetValue(item.Ticker, out researchNotes);
 
                 return new SignalItemDto(
                     item.Rank,
@@ -98,9 +114,14 @@ public static class SignalRunMapper
                         metric?.ClosePrice ?? 0m,
                         metric?.Ema20,
                         item.EdgeVerdict,
-                        run.Horizon),
+                        run.Horizon,
+                        metric?.Sma50),
                     item.QuantPreScore,
-                    item.QuantRank);
+                    item.QuantRank,
+                    fundamentals,
+                    insiders,
+                    foreignStreak,
+                    researchNotes);
             })
             .ToList();
 

@@ -116,6 +116,62 @@ public sealed class SignalOutcomeServiceTests
     }
 
     [Fact]
+    public void ResolveItem_expires_unfilled_limit_entry_after_max_entry_wait_bars()
+    {
+        var item = BuildItem(); // EntryPrice = 100
+        var forward = new List<StockDailyMetric>
+        {
+            BuildSession(RunDate.AddDays(1), close: 105m, high: 106m, low: 103m),
+            BuildSession(RunDate.AddDays(2), close: 107m, high: 108m, low: 104m),
+            BuildSession(RunDate.AddDays(3), close: 106m, high: 107m, low: 104m),
+            // Session 4 crashes through entry — must NOT fill after a 3-bar wait limit.
+            BuildSession(RunDate.AddDays(4), close: 94m, high: 102m, low: 93m)
+        };
+
+        var resolved = SignalOutcomeService.ResolveItem(
+            item,
+            forward,
+            forwardWindowBars: 10,
+            maxEntryWaitBars: 3);
+
+        Assert.True(resolved);
+        Assert.Equal(SignalOutcomeStatus.UNFILLED, item.OutcomeStatus);
+        Assert.Equal(RunDate.AddDays(3), item.OutcomeDate);
+        Assert.Null(item.OutcomeExitPrice);
+        Assert.Null(item.RealizedNetR);
+        Assert.Equal(3, item.BarsHeld);
+    }
+
+    [Fact]
+    public void ResolveItem_uses_sma50_trail_instead_of_ema20_when_useSma50Trail_is_enabled()
+    {
+        var item = BuildItem(); // Entry 100, Stop 95, Target 120
+        item.TargetPrice = 120m;
+
+        var day1 = BuildSession(RunDate.AddDays(1), close: 109.5m, high: 110m, low: 99.8m);
+        day1.Ema20 = 107m;
+        day1.Sma50 = 102m;
+
+        // Pullback to low 105: breaches EMA20 (107) but holds SMA50 (102).
+        var day2 = BuildSession(RunDate.AddDays(2), close: 106m, high: 109m, low: 105m);
+        day2.Ema20 = 107m;
+        day2.Sma50 = 102.5m;
+
+        var day3 = BuildSession(RunDate.AddDays(3), close: 120m, high: 121m, low: 106m);
+
+        var resolved = SignalOutcomeService.ResolveItem(
+            item,
+            new[] { day1, day2, day3 },
+            forwardWindowBars: 10,
+            maxEntryWaitBars: 3,
+            useSma50Trail: true);
+
+        Assert.True(resolved);
+        Assert.Equal(SignalOutcomeStatus.WIN_TARGET, item.OutcomeStatus);
+        Assert.Equal(120m, item.OutcomeExitPrice);
+    }
+
+    [Fact]
     public void ResolveItem_never_grades_an_entry_the_tape_never_traded_at()
     {
         var item = BuildItem();
@@ -437,6 +493,12 @@ public sealed class SignalOutcomeServiceTests
     public async Task BuildDeskMemoryAsync_reports_the_realized_ledger_and_its_stop_outs()
     {
         var repository = new FakeSignalRepository();
+        var win = BuildGradedItem("ICT", 0.60m, SignalOutcomeStatus.WIN_TARGET, 1.94m, EdgeVerdict.TRADE, RunDate.AddDays(2));
+        win.Thesis = "Tight base breakout above 100.";
+        var loss = BuildGradedItem("ICT", 0.40m, SignalOutcomeStatus.LOSS_STOP, -1m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(5));
+        loss.Thesis = "Chased intraday spike.";
+        loss.BearCase = "Failure below 95 breaks trend.";
+
         repository.Runs.Add(new SignalRun
         {
             Id = 1,
@@ -445,8 +507,8 @@ public sealed class SignalOutcomeServiceTests
             CreatedAtUtc = DateTime.UtcNow,
             Items = new List<SignalItem>
             {
-                BuildGradedItem("ICT", 0.60m, SignalOutcomeStatus.WIN_TARGET, 1.94m, EdgeVerdict.TRADE, RunDate.AddDays(2)),
-                BuildGradedItem("ICT", 0.40m, SignalOutcomeStatus.LOSS_STOP, -1m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(5)),
+                win,
+                loss,
                 BuildItem()
             }
         });
@@ -471,6 +533,14 @@ public sealed class SignalOutcomeServiceTests
         var stopOut = Assert.Single(memory.RecentStopOuts);
         Assert.Equal(-1m, stopOut.RealizedNetR);
         Assert.Equal(3, stopOut.BarsHeld);
+        Assert.Equal("Chased intraday spike.", stopOut.Thesis);
+        Assert.Equal("Failure below 95 breaks trend.", stopOut.BearCase);
+
+        var recentWin = Assert.Single(memory.RecentWinners!);
+        Assert.Equal("ICT", recentWin.Ticker);
+        Assert.Equal(1.94m, recentWin.RealizedNetR);
+        Assert.Equal("WIN_TARGET", recentWin.OutcomeStatus);
+        Assert.Equal("Tight base breakout above 100.", recentWin.Thesis);
 
         // No promoted model exists in this ledger, so no factor can claim to be learned.
         Assert.Empty(memory.TopFactors);

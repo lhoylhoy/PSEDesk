@@ -550,3 +550,10 @@ test('the next step never promises a profit or orders a trade', () => {
   assert.match(copies, /practise/);
 });
 
+test('describePositionAction explains TRAIL_STOP_SMA50 in plain English', () => {
+  const sma50Trail = describePositionAction('TRAIL_STOP_SMA50');
+  assert.match(sma50Trail.label, /50D/i);
+  assert.match(sma50Trail.description, /50-day average/i);
+  assert.equal(sma50Trail.urgent, false);
+});
+

@@ -262,11 +262,13 @@ builder.Services.AddScoped<SignalOutcomeService>();
 builder.Services.AddScoped<SignalPipelineService>();
 builder.Services.AddScoped<PortfolioService>();
 builder.Services.AddScoped<TickerResearchService>();
+builder.Services.AddScoped<ScreenerService>();
 builder.Services.AddScoped<DailyQuotationImportService>();
 builder.Services.AddScoped<BacktestService>();
 builder.Services.AddScoped<MoneyManagerTrainingService>();
 builder.Services.AddScoped<PromptEvalService>();
 builder.Services.AddHostedService<KnowledgeBaseInitializer>();
+builder.Services.AddHostedService<MacroCalendarInitializer>();
 builder.Services.AddHostedService<DailySignalSchedulerService>();
 
 var app = builder.Build();

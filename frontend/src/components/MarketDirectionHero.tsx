@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { Horizon, MarketDirectionForecast, RegimeSnapshot, SignalRun, TrustPulse } from '../types/signals';
 import { cn } from '../lib/cn';
 import { formatWeekday } from '../lib/formatters';
-import { describeMarketCall, describeMarketMood, describeTrustPulse } from '../lib/plainAdvice';
+import { describeMacroEventCountdown, describeMarketCall, describeMarketMood, describeTrustPulse } from '../lib/plainAdvice';
 import { DisclosurePill, TechnicalDisclosure } from './ui/TechnicalDisclosure';
 import { IndicatorTiles, RotationStrip } from './RegimeStrip';
 
@@ -107,6 +107,9 @@ export function MarketDirectionHero({
   const headline = forecast?.headline ?? mood.headline;
   const summary = forecast?.actionSummary ?? mood.explanation;
   const score = forecast ? Math.max(10, Math.min(90, forecast.bullishScore)) : null;
+  const imminentEvents = (regime.upcomingMacroEvents ?? []).filter(
+    (ev) => ev.impact === 'HIGH' && ev.daysUntil >= 0 && ev.daysUntil <= 5,
+  );
 
   return (
     /*
@@ -158,6 +161,20 @@ export function MarketDirectionHero({
         }
       >
         <p className="type-body measure text-fg-muted simple-copy">{summary}</p>
+
+        {imminentEvents.length > 0 ? (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <span className="type-eyebrow text-amber-300">Event risk</span>
+            {imminentEvents.map((ev) => (
+              <span
+                key={ev.id}
+                className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 type-caption text-amber-300"
+              >
+                {describeMacroEventCountdown(ev)}
+              </span>
+            ))}
+          </div>
+        ) : null}
 
         {forecast ? (
           <div className="mt-4">

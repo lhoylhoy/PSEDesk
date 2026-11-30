@@ -37,6 +37,8 @@ import {
 import { formatProbability, formatR } from '../lib/riskSizing';
 import type { ViewMode } from '../lib/viewMode';
 import { PlanSteps, WavePlanGrid } from './AdviceCardList';
+import { InstitutionalSnapshotPanels } from './InstitutionalSnapshotPanels';
+import { TickerResearchVaultPanel } from './TickerResearchVaultPanel';
 import { VerdictBadge, verdictDescription } from './VerdictBadge';
 import { Button } from './ui/Button';
 import {
@@ -59,6 +61,8 @@ interface ResearchDialogProps {
   onTakeTrade: (draft: TradeDraft) => void;
   /** Simple mode renames the tool and hides the raw tiles inside a drawer. */
   viewMode?: ViewMode;
+  /** Optional ticker pre-selected from Comps Screener so it runs automatically on open. */
+  initialQuery?: string | null;
 }
 
 const inputClass =
@@ -272,7 +276,7 @@ function ResearchBody({
         </>
       ) : null}
 
-      <OptionalDisclosure enabled={simple} title="Sizing, odds & technical indicators" className="mt-3">
+      <OptionalDisclosure enabled={simple} title="Sizing, odds, fundamentals & technicals" className="mt-3">
       <dl className="mt-3 grid grid-cols-2 gap-2 xs:grid-cols-3 lg:grid-cols-6">
         <Tile label="Entry" value={formatPrice(research.plan.entryPrice)} />
         <Tile label="Stop" value={formatPrice(research.plan.stopLoss)} tone="text-rose-400" />
@@ -332,6 +336,19 @@ function ResearchBody({
         </div>
       ) : null}
 
+
+      <InstitutionalSnapshotPanels
+        fundamentals={research.fundamentals}
+        insiders={research.insiders}
+        foreignFlowStreak={research.foreignFlowStreak}
+        sector={research.sector}
+      />
+
+      <TickerResearchVaultPanel
+        ticker={research.ticker}
+        initialSummary={research.researchNotes}
+        defaultDate={research.asOfDate}
+      />
 
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
         <section className="rounded-xl border border-line/70 bg-ink-850/60 p-3">
@@ -436,7 +453,14 @@ function ResearchBody({
  * On-demand research for any PSE ticker, ranked or not. The API prices the plan from the
  * live series; the dialog only renders the result and can hand the ticket to the blotter.
  */
-export function ResearchDialog({ open, onOpenChange, horizon, onTakeTrade, viewMode = 'simple' }: ResearchDialogProps) {
+export function ResearchDialog({
+  open,
+  onOpenChange,
+  horizon,
+  onTakeTrade,
+  viewMode = 'simple',
+  initialQuery,
+}: ResearchDialogProps) {
   const simple = viewMode === 'simple';
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState<string | null>(null);
@@ -495,6 +519,11 @@ export function ResearchDialog({ open, onOpenChange, horizon, onTakeTrade, viewM
 
   useEffect(() => {
     if (open) {
+      if (initialQuery && initialQuery.trim().length > 0) {
+        const normalized = initialQuery.trim().toUpperCase();
+        setDraft(normalized);
+        setQuery(normalized);
+      }
       return;
     }
 
@@ -503,7 +532,7 @@ export function ResearchDialog({ open, onOpenChange, horizon, onTakeTrade, viewM
     setStatus('idle');
     setError(null);
     setHolding(null);
-  }, [open]);
+  }, [open, initialQuery]);
 
   useEffect(() => {
     if (!open || !query) {

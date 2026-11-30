@@ -1,21 +1,108 @@
 # Progress — PSE Signal Desk
 
-**Status snapshot:** 2026-11-28 — a four-horizon probabilistic PSE research desk: live-only ingestion behind a per-URL download cache with one fan-out per session (**PSE series now read from PSE Edge daily history**, because Yahoo stopped publishing PSE equities), deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon (promoted only through a held-out gate, λ picked on a nested inner split), server-sized order tickets that settle real fees, a paper blotter with legal pyramiding and partial trims, a forward-outcome ledger, a benchmarked causal replay priced at its own dates, on-demand research for any ticker, an official-DQR foreign pillar, cross-asset dials, a SQLite RAG library (8 documents / 46 sections), and a Simple/Pro terminal that reflows from 320px to 2560px.
+**Status snapshot:** 2026-11-30 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
 
-**Latest verification:** **578 backend tests green + 1 skipped (579 total) / 93 frontend tests green**
-(2026-11-28; the newest pass is the **`train-all` refit + observable-coverage floor** — the four books now
-carry 14 weights, the stale pre-gate `MONTH` row is gone, and a factor the training slice cannot see is
-structurally weightless — on top of the 2026-11-28 **dividend truth + entry geometry**, the
-2026-11-28 **empty Ollama answer recovery**, the 2026-11-28 **forecast accuracy Phases 1–3** pass, the
-2026-11-26 **LLM measurement + structured-output** pass, the `More ▾` **stacking fix**, the frontend
-**wayfinding pass**, abuse-protection hardening, per-company PSE Edge disclosures, the feed-ledger,
-hand-cursor, row-opens-modal, typography/colour/whitespace, signal-list, typeface, compliance-hardening,
-responsive, brand-mark, header-organization, legibility, fast-model, Yahoo-delisting, feed-diagnostics,
-performance, accuracy and live-drift passes — each keeps its own section below).
- Backend behaviour changed in three places: a chart with no dividend events is now re-read from the exchange's
-own dividends table, the horizon score carries an entry-geometry sleeve, and the learned model has two more
-columns. Everything past the LLM step is still unverified live here because `OLLAMA_API_KEY` is unset in the
-shell; the open security remediation is listed under *Remaining*.
+**Latest verification:** **663 backend tests green + 1 skipped (664 total) / 101 frontend tests green**
+(2026-11-30; newest pass is **Milestone 2 — Phase C slice 1, the 63-session correlation haircut** — following
+Milestone 1 (Phase A + Phase B institutional risk governance & horizon decision engines), the 2026-11-29 LLM
+Decision-Quality Upgrade, Phases 1–3 of the 5-tier institutional research stack, and the forecast accuracy & parity
+overhaul.
+ Everything past the LLM step is still unverified live here because `OLLAMA_API_KEY` is unset in the shell; the
+open security remediation is listed under *Remaining*. One reviewed golden moved in Milestone 1: the `YEAR` barrier
+block in `quantitative_filter_metrics.json`; all four `backtest_*.json` files are byte-identical and Phase C slice 1
+moved no golden at all.
+
+## Phase C slice 1 verification (2026-11-30 — 63-session correlation haircut)
+
+A new long that duplicates a holding already in the book is funded at `0.50x` (worst pairwise ρ ≥ 0.85) or `0.75x`
+(0.70 ≤ ρ < 0.85) of its risk unit, or not at all if the pair cannot be measured.
+
+| Command | Result |
+| --- | --- |
+| `dotnet build PseSignalDesk.slnx --no-restore --disable-build-servers -m:1` | **Build succeeded. 0 Warning(s) 0 Error(s)** |
+| `dotnet test tests/PseSignalDesk.Tests/PseSignalDesk.Tests.csproj --no-build` | **Passed: 663, Skipped: 1, Failed: 0** (9 s) — 649 + 14 new tests |
+| `./node_modules/.bin/tsc --noEmit && npm test` | `tsc` clean, **101/101 pass, 0 fail** |
+| `git status --short …/Application/Golden` | only `quantitative_filter_metrics.json` modified (the Milestone 1 `YEAR` block); `git diff … \| grep -c '^[+-][^+-]'` → **80** lines, unchanged by C1 |
+
+**How it works.** `PortfolioCorrelationService` (Application, pure, no I/O) computes Pearson ρ over the trailing 63
+daily returns from `GetMetricsRangeAsync`; `BuildCloseSeries(metrics, asOfDate)` drops rows dated after the book's own
+session and non-positive closes, so a re-run of an old session cannot see a future price. `ComputeHaircut` takes the
+worst **positive** ρ against the open book — a negative ρ is a hedge, not a duplicate — skips same-ticker orders (a
+pyramid add is one position growing) and returns `1.00x` with no warning whenever fewer than 20 returns overlap or a
+series is flat. `PortfolioService.GetBookSizingSnapshotAsync` makes the single range read (session − 126 calendar
+days, only when the book is non-empty) and `BookSizingSnapshot.For` computes the haircut per candidate, so every
+ticket on a run and every manual ticket carries `CorrelationRiskMultiplier` / `CorrelationRiskWarning`;
+`OrderTicketCalculator` multiplies it into `riskFraction` inside the governor clamp, which means shares fall while
+entry, stop, target, board lot, verdict and every fee stay exactly where they were. `CURRENT_BOOK:` also prints
+`book correlation: SM/SMPH 0.93` (worst open pair ≥ 0.70) through a new default-null `PromptBookContextDto` field, and
+the system prompt has one added rule about not answering concentration with a duplicate.
+
+**Tests (14 new).** `PortfolioCorrelationServiceTests`: identical returns → ρ 1.0; a mirrored series → ρ −1.0 and no
+haircut; the band theory built from two orthogonal signals, so 0.95 / 0.80 / 0.40 are the *design* correlations and
+map to `0.50x` / `0.75x` / `1.00x`; worst-pair selection; thin overlap; flat series; unknown ticker / empty book /
+pyramid; point-in-time `BuildCloseSeries`. `OrderTicketCalculatorTests`: a `0.50x` context halves the risk budget to
+PHP 5,000 and prints the warning. `PortfolioServiceTests`: end-to-end, two names compounding by the same daily return
+→ the candidate's ticket is funded at ~PHP 5,000 instead of PHP 10,000. `OllamaPromptBuilderTests`: the new
+`book correlation:` line renders in `CURRENT_BOOK:`.
+
+
+## Milestone 1 verification (2026-11-30 — Phase A risk/execution honesty + Phase B horizon decision engines)
+
+The institutional decision-quality gaps were closed **without a database migration**, and the walkthrough's claims
+were re-verified against the source and by a full local run (not just carried forward):
+
+| Command | Result |
+| --- | --- |
+| `dotnet build PseSignalDesk.slnx --no-restore --disable-build-servers -m:1` | **Build succeeded. 0 Warning(s) 0 Error(s)** (3.59 s) |
+| `dotnet test tests/PseSignalDesk.Tests/PseSignalDesk.Tests.csproj --no-build` | **Passed: 649, Skipped: 1, Failed: 0** (8 s) — 645 before the ranking fix plus 4 new tests; the skip is `BacktestGoldenTests.Benchmark_reports_elapsed_time_and_allocations` |
+| `./node_modules/.bin/tsc --noEmit && npm test` | `tsc` clean, **101/101 pass, 0 fail** (364 ms) |
+| `git status --short …/Application/Golden` | only `quantitative_filter_metrics.json` modified; `backtest_DAY/WEEK/MONTH/YEAR.json` clean |
+
+**Phase A** — `PseCorporateGroupCatalog` (11 groups, 2 names / 35% defaults) enforced in `OrderTicketCalculator`,
+`BookSizingSnapshot`, `PortfolioService` (open **and** pyramid paths, plus a summary alert) and the prompt's
+`CURRENT_BOOK:`; `BookSizingSnapshot.ResolveEventRiskThrottle` (`0.50x` DAY/WEEK, `0.80x` MONTH, YEAR exempt, a
+`HIGH`-impact event `0..2` days out) multiplied into the risk fraction and loaded from
+`PortfolioService.GetBookSizingSnapshotAsync`; `PortfolioService.OpenTradeAsync` now hard-rejects a hard-drawdown
+halt, a `LiveDriftStatus.HALTED` horizon, a sector or conglomerate breach, and a clip above `2%` of 20-day turnover;
+`HorizonProfile.MaxEntryWaitBars` (1/3/5/10) makes a never-printed limit entry resolve `UNFILLED` instead of filling
+on a crash-back months later.
+
+**Phase B** — `FundamentalEdgeContext` feeds `QuantitativeFilterService.ComputeInstitutionalSleeve` (bounded
+`[-12, +14]`) at pre-screen and `ProbabilisticEdgeService.ComputeInstitutionalTilt` at pricing (the only path that
+widens the structural tilt bound to `[-0.16, +0.12]`), wired through `SignalPipelineService` and
+`TickerResearchService`; `HorizonProfile.UsesSma50Trail` makes the `+1.5R` trail follow `SMA50` on MONTH/YEAR
+(`PositionActionSignal.TRAIL_STOP_SMA50`, backtest `TRAIL_SMA50`) while DAY/WEEK keep `EMA20`, across the ledger,
+blotter, replay, trainer and the React terminal.
+
+**Golden movement (reviewed, not regenerated).** `quantitative_filter_metrics.json` changed on 40 lines —
+exactly 40 `BarrierStatsJson` values and 40 `EmpiricalWinRateYear` values; every `DAY`/`WEEK` block is
+byte-identical and nothing else moved.
+The `YEAR` barrier block shows `averageWinR` `1.5899 → 1.6510` and `1.6311 → 1.7101` with the matching win-rate and
+target-hit shift — exactly the intended effect of trailing `SMA50` instead of `EMA20` on a multi-year book.
+
+**Documentation reconciliation (this pass).** The code shipped first; `systemPatterns.md` (new section + three
+stale tilt/trail lines corrected), `techContext.md` (649), `progress.md` (this section, snapshot and counts),
+`projectbrief.md` (649 / 101) and `productContext.md` (`TRAIL_STOP_SMA50`) were brought back in sync afterwards —
+the gap this pass exists to close.
+
+**The ranking seam is now one function.** Candidate rank was sleeve-aware while the prompt's printed
+`horizon_score` was context-free, and the two disclosure fan-outs re-sorted without the sleeve.
+`QuantitativeFilterService.ComputeRankScore(metric, profile, ctx)` is now the single composite behind
+`SelectCandidates`, `SelectDisclosureFanout` (which takes the same optional context, so a sleeve promotion cannot
+slip past the per-company trap screen), the filing-body top-10 and `MarketDataMapper.ToCandidate`; the pipeline
+builds one context per candidate and reuses it for `SetupEdgeRequest`. The filing-body ranking moved after the
+insider and foreign-flow lookups the sleeve reads, so its top-10 is ranked on complete evidence. `ctx == null`
+reproduces the old score exactly, which the goldens confirm: **not one byte moved**. Four tests pin it
+(`ComputeRankScore` null-equivalence, sleeve addition + clamp, fan-out/candidate agreement, prompt score parity).
+
+**Next.** Milestone 2 — Phase C, slice 2 (**C2 beta-adjusted net exposure**): `StockDailyMetric.Beta252d` is already
+computed, so `NetBetaVsPsei = Σ (buyCost / equity × β)` with unreported names counted and reported is arithmetic, not
+ingestion — new `PortfolioSummaryDto` fields plus a `CURRENT_BOOK:` line, advisory only (never a gate, never a price).
+Then C3 weakest-holding swap analyzer, C4a per-horizon capital sleeves (migration) and C4b cash-dividend ledger
+(migration). C2–C3 need no migration and must leave every golden byte-identical; C4a/C4b are additive migrations whose
+defaults preserve today's books. The slice detail lives in `activeContext.md`. Phase D (Pillar 1B split/stock-dividend
+quarantine + live `PromptEvalService` benchmark) stays deferred.
+Phase C/D break the "zero migrations" property of Milestone 1 — that is expected and must be stated in the commit.
 
 ## Frontend change (2026-11-28 — the palette is automatic by the local clock)
 

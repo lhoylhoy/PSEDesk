@@ -73,6 +73,30 @@ public sealed class PortfolioService
             : await _signals.GetMetricsAsync(snapshot.TradeDate, cancellationToken);
         var metricsByTicker = metrics.ToDictionary(metric => metric.Ticker, StringComparer.OrdinalIgnoreCase);
 
+        // The correlation haircut needs each name's recent closes. They are bounded by the book's
+        // own session, so re-running an old session cannot see a price that session did not have;
+        // a failure leaves the book sized without the haircut rather than breaking the ticket.
+        IReadOnlyDictionary<string, IReadOnlyList<decimal>>? closesByTicker = null;
+        if (snapshot is not null && open.Count > 0)
+        {
+            try
+            {
+                var from = snapshot.TradeDate.AddDays(-PortfolioCorrelationService.LookbackCalendarDays);
+                var range = await _signals.GetMetricsRangeAsync(from, cancellationToken);
+                closesByTicker = PortfolioCorrelationService.BuildCloseSeries(range, snapshot.TradeDate);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(
+                    ex,
+                    "Recent closes for the correlation haircut could not be loaded; this book is sized without it.");
+            }
+        }
+
         // The live-drift throttle belongs to a horizon's book, so it is only evaluated when the
         // caller names one. A ledger read must never break sizing: a failure logs and leaves the
         // ticket unthrottled rather than handing the terminal a 500 on a cash page.
@@ -96,6 +120,30 @@ public sealed class PortfolioService
             }
         }
 
+        IReadOnlyList<MacroCalendarEventDto>? upcomingMacroEvents = null;
+        if (snapshot is not null && horizon is not null)
+        {
+            try
+            {
+                var upcoming = await _signals.GetMacroEventsAsync(
+                    snapshot.TradeDate,
+                    snapshot.TradeDate.AddDays(5),
+                    cancellationToken);
+                upcomingMacroEvents = FundamentalValuationCalculator.ToMacroEventDtos(upcoming, snapshot.TradeDate);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(
+                    ex,
+                    "Upcoming macro events for {Horizon} could not be loaded; event-risk throttle omitted.",
+                    horizon);
+            }
+        }
+
         return new BookSizingSnapshot(
             account,
             equityPhp,
@@ -104,7 +152,10 @@ public sealed class PortfolioService
             snapshot?.PseiRealizedVol20dPct,
             open,
             metricsByTicker,
-            liveDrift);
+            liveDrift,
+            horizon,
+            upcomingMacroEvents,
+            closesByTicker);
     }
 
     /// <summary>
@@ -280,9 +331,11 @@ public sealed class PortfolioService
 
         var (account, equityPhp, openRiskPhp) = await LoadCapitalAsync(cancellationToken);
 
+        var openTrades = await _portfolio.GetOpenTradesAsync(cancellationToken);
+
         // A second ticket on a ticker that is already open is either an illegal average-down or
         // a legal pyramid add, and both are decided here rather than in the browser.
-        var existing = (await _portfolio.GetOpenTradesAsync(cancellationToken))
+        var existing = openTrades
             .FirstOrDefault(trade => string.Equals(trade.Ticker, ticker, StringComparison.OrdinalIgnoreCase));
 
         if (existing is not null)
@@ -318,6 +371,120 @@ public sealed class PortfolioService
             throw new PortfolioRuleViolationException(
                 $"This trade lifts portfolio heat to {Format(heatPct)}%, above the " +
                 $"{Format(account.MaxPortfolioHeatPct)}% cap.");
+        }
+
+        // OMS hard-gate parity with OrderTicketCalculator: drawdown halt, live-drift halt,
+        // sector concentration, conglomerate look-through concentration and 2% ADV liquidity.
+        var (_, currentDrawdownPct) = await UpdatePeakAndDrawdownAsync(account, equityPhp, cancellationToken);
+        if (account.HardDrawdownThresholdPct > 0m && currentDrawdownPct >= account.HardDrawdownThresholdPct)
+        {
+            throw new PortfolioRuleViolationException(
+                $"Book is in hard drawdown ({Format(currentDrawdownPct)}% vs {Format(account.HardDrawdownThresholdPct)}% limit): " +
+                "new risk is halted until the drawdown recovers.");
+        }
+
+        if (_outcomes is not null)
+        {
+            LiveDriftSnapshot? drift = null;
+            try
+            {
+                drift = await _outcomes.EvaluateLiveDriftAsync(request.Horizon, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Live drift check skipped for {Horizon} during order validation.", request.Horizon);
+            }
+
+            if (drift?.Status == LiveDriftStatus.HALTED)
+            {
+                throw new PortfolioRuleViolationException(
+                    $"Live drift halted for {request.Horizon}: recent graded picks materially trail the promoted record.");
+            }
+        }
+
+        var snapshot = await _signals.GetLatestSnapshotAsync(cancellationToken);
+        var metrics = snapshot is null
+            ? Array.Empty<StockDailyMetric>()
+            : await _signals.GetMetricsAsync(snapshot.TradeDate, cancellationToken);
+        var metricByTicker = metrics.ToDictionary(m => m.Ticker, StringComparer.OrdinalIgnoreCase);
+
+        var candidateMetric = metricByTicker.GetValueOrDefault(ticker);
+        var resolvedSector = !string.IsNullOrWhiteSpace(candidateMetric?.Sector)
+            ? candidateMetric.Sector
+            : (request.Sector ?? string.Empty).Trim();
+
+        if (!string.IsNullOrWhiteSpace(resolvedSector) &&
+            !string.Equals(resolvedSector, "PSE", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(resolvedSector, "Unclassified", StringComparison.OrdinalIgnoreCase))
+        {
+            var sectorTrades = openTrades
+                .Where(trade =>
+                {
+                    var tradeSector = metricByTicker.TryGetValue(trade.Ticker, out var tm) && !string.IsNullOrWhiteSpace(tm.Sector)
+                        ? tm.Sector
+                        : trade.Sector;
+                    return string.Equals(tradeSector, resolvedSector, StringComparison.OrdinalIgnoreCase);
+                })
+                .ToList();
+
+            if (account.MaxPositionsPerSector > 0 && sectorTrades.Count >= account.MaxPositionsPerSector)
+            {
+                throw new PortfolioRuleViolationException(
+                    $"Pod rule: {account.MaxPositionsPerSector} {resolvedSector} positions are already open, " +
+                    "so no new name can be added in this sector.");
+            }
+
+            var sectorExposureAfterPct = equityPhp > 0m
+                ? (sectorTrades.Sum(t => t.BuyCostPhp) + buyCostPhp) / equityPhp * 100m
+                : 100m;
+
+            if (account.MaxSectorExposurePct > 0m && sectorExposureAfterPct > account.MaxSectorExposurePct)
+            {
+                throw new PortfolioRuleViolationException(
+                    $"This trade lifts {resolvedSector} exposure to {Format(sectorExposureAfterPct)}%, above the " +
+                    $"{Format(account.MaxSectorExposurePct)}% sector cap.");
+            }
+        }
+
+        if (PseCorporateGroupCatalog.GroupFor(ticker) is string corporateGroup)
+        {
+            var groupTrades = openTrades
+                .Where(trade => string.Equals(
+                    PseCorporateGroupCatalog.GroupFor(trade.Ticker),
+                    corporateGroup,
+                    StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (groupTrades.Count >= PseCorporateGroupCatalog.DefaultMaxPositionsPerGroup)
+            {
+                throw new PortfolioRuleViolationException(
+                    $"Conglomerate rule: {PseCorporateGroupCatalog.DefaultMaxPositionsPerGroup} {corporateGroup} positions are " +
+                    "already open, so no new name can be added in this corporate group.");
+            }
+
+            var groupExposureAfterPct = equityPhp > 0m
+                ? (groupTrades.Sum(t => t.BuyCostPhp) + buyCostPhp) / equityPhp * 100m
+                : 100m;
+
+            if (groupExposureAfterPct > PseCorporateGroupCatalog.DefaultMaxGroupExposurePct)
+            {
+                throw new PortfolioRuleViolationException(
+                    $"This trade lifts {corporateGroup} exposure to {Format(groupExposureAfterPct)}%, above the " +
+                    $"{Format(PseCorporateGroupCatalog.DefaultMaxGroupExposurePct)}% conglomerate cap.");
+            }
+        }
+
+        var avgTurnoverPhp = candidateMetric?.AvgTurnover20dPhp ?? 0m;
+        var grossNotionalPhp = request.Shares * plan.Entry;
+        if (avgTurnoverPhp > 0m && grossNotionalPhp > avgTurnoverPhp * OrderTicketCalculator.MaxLiquidityFraction)
+        {
+            throw new PortfolioRuleViolationException(
+                $"Order notional PHP {Format(grossNotionalPhp)} exceeds the 2% 20-day turnover liquidity cap " +
+                $"(PHP {Format(avgTurnoverPhp * OrderTicketCalculator.MaxLiquidityFraction)}).");
         }
 
         var trade = new PortfolioTrade
@@ -453,6 +620,25 @@ public sealed class PortfolioService
             throw new PortfolioRuleViolationException(
                 $"The add lifts portfolio heat to {Format(heatPct)}%, above the " +
                 $"{Format(account.MaxPortfolioHeatPct)}% cap.");
+        }
+
+        var openTrades = await _portfolio.GetOpenTradesAsync(cancellationToken);
+        if (PseCorporateGroupCatalog.GroupFor(existing.Ticker) is string corporateGroup && equityPhp > 0m)
+        {
+            var groupCostPhp = openTrades
+                .Where(trade => string.Equals(
+                    PseCorporateGroupCatalog.GroupFor(trade.Ticker),
+                    corporateGroup,
+                    StringComparison.OrdinalIgnoreCase))
+                .Sum(trade => trade.BuyCostPhp);
+
+            var groupExposureAfterPct = (groupCostPhp + buyCostPhp) / equityPhp * 100m;
+            if (groupExposureAfterPct > PseCorporateGroupCatalog.DefaultMaxGroupExposurePct)
+            {
+                throw new PortfolioRuleViolationException(
+                    $"The add lifts {corporateGroup} exposure to {Format(groupExposureAfterPct)}%, above the " +
+                    $"{Format(PseCorporateGroupCatalog.DefaultMaxGroupExposurePct)}% conglomerate cap.");
+            }
         }
 
         var mergedShares = existing.Shares + request.Shares;
@@ -838,6 +1024,25 @@ public sealed class PortfolioService
                 $"{Format(sector.MaxSectorExposurePct)}% sector cap: no new name in that cluster.");
         }
 
+        if (totalEquityPhp > 0m)
+        {
+            foreach (var group in positions
+                         .Select(p => (Position: p, Group: PseCorporateGroupCatalog.GroupFor(p.Ticker)))
+                         .Where(x => x.Group is not null)
+                         .GroupBy(x => x.Group!, StringComparer.OrdinalIgnoreCase))
+            {
+                var groupExposurePct = group.Sum(x => x.Position.BuyCostPhp) / totalEquityPhp * 100m;
+                if (groupExposurePct > PseCorporateGroupCatalog.DefaultMaxGroupExposurePct ||
+                    group.Count() > PseCorporateGroupCatalog.DefaultMaxPositionsPerGroup)
+                {
+                    alerts.Add(
+                        $"{group.Key} conglomerate exposure is {Format(groupExposurePct)}% ({group.Count()} names) " +
+                        $"against the {Format(PseCorporateGroupCatalog.DefaultMaxGroupExposurePct)}% / " +
+                        $"{PseCorporateGroupCatalog.DefaultMaxPositionsPerGroup}-name cap.");
+                }
+            }
+        }
+
         return new PortfolioSummaryDto(
             ToAccountDto(account),
             totalEquityPhp,
@@ -1016,6 +1221,7 @@ public sealed class PortfolioService
                     metric.LowPrice ?? metric.ClosePrice,
                     metric.ClosePrice,
                     metric.Ema20,
+                    metric.Sma50,
                     HasSession: true);
             }
         }
@@ -1050,7 +1256,7 @@ public sealed class PortfolioService
     }
 
     private static MarkToMarket FallbackMark(PortfolioTrade trade) =>
-        new(trade.OpenedDate, trade.EntryPrice, trade.EntryPrice, trade.EntryPrice, trade.EntryPrice, HasSession: false);
+        new(trade.OpenedDate, trade.EntryPrice, trade.EntryPrice, trade.EntryPrice, trade.EntryPrice, trade.EntryPrice, HasSession: false);
 
     /// <summary>
     /// The bank-half instruction the blotter offers: the largest slice at or below half the
@@ -1166,11 +1372,21 @@ public sealed class PortfolioService
                 "so the trade cannot turn into a loss.");
         }
 
-        if (unrealizedR >= 1.5m && mark.Ema20 > trade.CurrentStopLoss)
+        if (unrealizedR >= 1.5m)
         {
-            return (
-                PositionActionSignal.TRAIL_STOP_EMA20,
-                $"Net +{Format(unrealizedR)}R: trail the stop to EMA20 at PHP {Format(mark.Ema20)}.");
+            if (profile.UsesSma50Trail && mark.Sma50 > trade.CurrentStopLoss)
+            {
+                return (
+                    PositionActionSignal.TRAIL_STOP_SMA50,
+                    $"Net +{Format(unrealizedR)}R: trail the stop to SMA50 at PHP {Format(mark.Sma50)}.");
+            }
+
+            if (!profile.UsesSma50Trail && mark.Ema20 > trade.CurrentStopLoss)
+            {
+                return (
+                    PositionActionSignal.TRAIL_STOP_EMA20,
+                    $"Net +{Format(unrealizedR)}R: trail the stop to EMA20 at PHP {Format(mark.Ema20)}.");
+            }
         }
 
         if (profile.ForwardWindowBars > 0 && sessionsHeld >= profile.ForwardWindowBars && unrealizedR < 0.5m)
@@ -1256,6 +1472,7 @@ public sealed class PortfolioService
         decimal Low,
         decimal Close,
         decimal Ema20,
+        decimal Sma50,
         bool HasSession);
 }
 

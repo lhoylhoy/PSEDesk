@@ -11,6 +11,7 @@ public enum DisclosureCategory
     FORM_17A,
     FORM_17C,
     FORM_23B,
+    FORM_13_1,
     DIVIDEND,
     SRO,
     FOO,

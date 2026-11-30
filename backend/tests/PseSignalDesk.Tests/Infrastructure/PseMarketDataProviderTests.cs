@@ -189,6 +189,13 @@ public sealed class PseMarketDataProviderTests
         Assert.Null(batch.BrentChange20dPct);
         Assert.Null(batch.EpheCloseUsd);
         Assert.Null(batch.EpheChange20dPct);
+        Assert.Null(batch.DxyClose);
+        Assert.Null(batch.VixClose);
+        Assert.Null(batch.Us3MYieldPct);
+        Assert.Null(batch.Us10Y3MSpreadBps);
+        Assert.Null(batch.EmbCloseUsd);
+        Assert.Null(batch.GoldUsd);
+        Assert.Null(batch.CopperUsd);
         Assert.True(batch.Stocks.Count >= 10);
     }
 
@@ -205,12 +212,20 @@ public sealed class PseMarketDataProviderTests
         Assert.NotNull(batch.BrentChange20dPct);
         Assert.NotNull(batch.EpheCloseUsd);
         Assert.NotNull(batch.EpheChange20dPct);
+        Assert.NotNull(batch.DxyClose);
+        Assert.NotNull(batch.VixClose);
+        Assert.NotNull(batch.Us3MYieldPct);
+        Assert.NotNull(batch.Us10Y3MSpreadBps);
+        Assert.NotNull(batch.EmbCloseUsd);
+        Assert.NotNull(batch.GoldUsd);
+        Assert.NotNull(batch.CopperUsd);
 
         // The stub series rises monotonically, so the yield (in bps) and both dollar series
         // must print a positive 20-session change.
         Assert.True(batch.Us10YChange20dBps!.Value > 0m);
         Assert.True(batch.BrentChange20dPct!.Value > 0m);
         Assert.True(batch.EpheChange20dPct!.Value > 0m);
+        Assert.True(batch.DxyChange20dPct!.Value > 0m);
 
         // No DQR is configured here, so foreign flow stays honestly unreported.
         Assert.Null(batch.NetForeignFlowPhp);
@@ -888,7 +903,13 @@ public sealed class PseMarketDataProviderTests
 
         return path.Contains("TNX", StringComparison.OrdinalIgnoreCase) ||
                path.Contains("BZ=F", StringComparison.OrdinalIgnoreCase) ||
-               path.Contains("EPHE", StringComparison.OrdinalIgnoreCase);
+               path.Contains("EPHE", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains("DX-Y.NYB", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains("VIX", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains("IRX", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains("EMB", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains("GC=F", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains("HG=F", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsQuotationReportRequest(HttpRequestMessage request) =>

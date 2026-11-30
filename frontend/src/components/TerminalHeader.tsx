@@ -12,6 +12,7 @@ import {
   preloadPortfolioDialog,
   preloadResearchDialog,
   preloadScorecardDialog,
+  preloadScreenerDialog,
   preloadSignalTable,
 } from '../lib/preloaders';
 import { keysForAction } from '../lib/shortcuts';
@@ -44,6 +45,7 @@ interface TerminalHeaderProps {
   onOpenKnowledge: () => void;
   onOpenScorecard: () => void;
   onOpenResearch: () => void;
+  onOpenScreener: () => void;
   onOpenPortfolio: () => void;
   /** Plain-language "how this works" sheet. */
   onOpenGuide: () => void;
@@ -141,19 +143,23 @@ function ViewModeSwitch({ value, onChange }: { value: ViewMode; onChange: (mode:
 function MoreMenu({
   simple,
   busy,
+  horizon,
   onOpenGuide,
   onOpenShortcuts,
   onOpenScorecard,
   onOpenResearch,
+  onOpenScreener,
   onOpenKnowledge,
   quotationImport,
 }: {
   simple: boolean;
   busy: boolean;
+  horizon: Horizon;
   onOpenGuide: () => void;
   onOpenShortcuts: () => void;
   onOpenScorecard: () => void;
   onOpenResearch: () => void;
+  onOpenScreener: () => void;
   onOpenKnowledge: () => void;
   quotationImport?: ReactNode;
 }) {
@@ -258,7 +264,19 @@ function MoreMenu({
           onPointerEnter={preloadResearchDialog}
           onFocus={preloadResearchDialog}
         >
-          {simple ? 'Check a Stock' : 'Research'}
+          <span>{simple ? 'Check a Stock' : 'Research'}</span>
+          <kbd className="kbd">K</kbd>
+        </button>
+        <button
+          type="button"
+          className={itemClass}
+          disabled={busy}
+          onClick={closeThen(onOpenScreener)}
+          onPointerEnter={() => preloadScreenerDialog(horizon)}
+          onFocus={() => preloadScreenerDialog(horizon)}
+        >
+          <span>{simple ? 'Compare Stocks' : 'Comps Screener'}</span>
+          <kbd className="kbd">C</kbd>
         </button>
         <button
           type="button"
@@ -290,6 +308,7 @@ export function TerminalHeader({
   onOpenKnowledge,
   onOpenScorecard,
   onOpenResearch,
+  onOpenScreener,
   onOpenPortfolio,
   onOpenGuide,
   onOpenShortcuts,
@@ -462,10 +481,12 @@ export function TerminalHeader({
           <MoreMenu
             simple={simple}
             busy={busy !== null}
+            horizon={horizon}
             onOpenGuide={onOpenGuide}
             onOpenShortcuts={onOpenShortcuts}
             onOpenScorecard={onOpenScorecard}
             onOpenResearch={onOpenResearch}
+            onOpenScreener={onOpenScreener}
             onOpenKnowledge={onOpenKnowledge}
             quotationImport={quotationImport}
           />
@@ -540,6 +561,9 @@ export function TerminalHeader({
             <div className="grid grid-cols-2 gap-2">
               <Button variant="secondary" onClick={sheetAction(onOpenResearch)} disabled={busy !== null}>
                 {simple ? 'Check a Stock' : 'Research'}
+              </Button>
+              <Button variant="secondary" onClick={sheetAction(onOpenScreener)} disabled={busy !== null}>
+                {simple ? 'Compare Stocks' : 'Comps Screener'}
               </Button>
               <Button variant="secondary" onClick={sheetAction(onOpenScorecard)} disabled={busy !== null}>
                 {simple ? 'Past Results' : 'Scorecard'}

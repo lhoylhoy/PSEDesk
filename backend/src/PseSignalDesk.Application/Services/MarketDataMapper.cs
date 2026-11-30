@@ -39,7 +39,19 @@ public static class MarketDataMapper
         ForeignFlowSource = batch.ForeignFlowSource,
         IndexVsSma50Pct = batch.IndexVsSma50Pct,
         IndexVsSma200Pct = batch.IndexVsSma200Pct,
-        IndexSma50VsSma200Pct = batch.IndexSma50VsSma200Pct
+        IndexSma50VsSma200Pct = batch.IndexSma50VsSma200Pct,
+        DxyClose = batch.DxyClose,
+        DxyChange20dPct = batch.DxyChange20dPct,
+        VixClose = batch.VixClose,
+        VixChange20dPct = batch.VixChange20dPct,
+        Us3MYieldPct = batch.Us3MYieldPct,
+        Us10Y3MSpreadBps = batch.Us10Y3MSpreadBps,
+        EmbCloseUsd = batch.EmbCloseUsd,
+        EmbChange20dPct = batch.EmbChange20dPct,
+        GoldUsd = batch.GoldUsd,
+        GoldChange20dPct = batch.GoldChange20dPct,
+        CopperUsd = batch.CopperUsd,
+        CopperChange20dPct = batch.CopperChange20dPct
     };
 
     /// <summary>
@@ -84,7 +96,19 @@ public static class MarketDataMapper
             ForeignFlowSource: snapshot.ForeignFlowSource,
             IndexVsSma50Pct: snapshot.IndexVsSma50Pct,
             IndexVsSma200Pct: snapshot.IndexVsSma200Pct,
-            IndexSma50VsSma200Pct: snapshot.IndexSma50VsSma200Pct);
+            IndexSma50VsSma200Pct: snapshot.IndexSma50VsSma200Pct,
+            DxyClose: snapshot.DxyClose,
+            DxyChange20dPct: snapshot.DxyChange20dPct,
+            VixClose: snapshot.VixClose,
+            VixChange20dPct: snapshot.VixChange20dPct,
+            Us3MYieldPct: snapshot.Us3MYieldPct,
+            Us10Y3MSpreadBps: snapshot.Us10Y3MSpreadBps,
+            EmbCloseUsd: snapshot.EmbCloseUsd,
+            EmbChange20dPct: snapshot.EmbChange20dPct,
+            GoldUsd: snapshot.GoldUsd,
+            GoldChange20dPct: snapshot.GoldChange20dPct,
+            CopperUsd: snapshot.CopperUsd,
+            CopperChange20dPct: snapshot.CopperChange20dPct);
     }
 
     public static string? SerializeBarrierStats(IReadOnlyDictionary<Domain.Enums.SignalHorizon, BarrierStatistics>? statsByHorizon)
@@ -182,7 +206,14 @@ public static class MarketDataMapper
     public static SignalCandidateInput ToCandidate(
         StockDailyMetric metric,
         string? sectorQuadrant = null,
-        HorizonProfile? profile = null)
+        HorizonProfile? profile = null,
+        StockFundamentalsDto? fundamentals = null,
+        InsiderActivitySummaryDto? insiders = null,
+        ForeignFlowStreakDto? foreignFlowStreak = null,
+        TickerResearchNoteSummaryDto? researchNotes = null,
+        PeerValuationContextDto? peerValuation = null,
+        IReadOnlyList<DisclosureExcerptDto>? disclosureExcerpts = null,
+        FundamentalEdgeContext? institutionalContext = null)
     {
         var disclosures = DeserializeDisclosures(metric.RecentDisclosuresJson);
         var limits = metric.ClosePrice > 0m
@@ -197,8 +228,10 @@ public static class MarketDataMapper
 
         if (profile is not null)
         {
+            // The score printed in the prompt is the score that ranked the list: the institutional
+            // sleeve is included whenever the caller supplied the context it was selected under.
             horizonScore = decimal.Round(
-                QuantitativeFilterService.ComputeHorizonScore(metric, profile),
+                QuantitativeFilterService.ComputeRankScore(metric, profile, institutionalContext),
                 2,
                 MidpointRounding.AwayFromZero);
 
@@ -282,7 +315,13 @@ public static class MarketDataMapper
             ReferenceEntryPrice: refEntry,
             ReferenceStopLoss: refStop,
             ReferenceTargetPrice: refTarget,
-            ReferenceNetRiskReward: refNetRr);
+            ReferenceNetRiskReward: refNetRr,
+            Fundamentals: fundamentals,
+            Insiders: insiders,
+            ForeignFlowStreak: foreignFlowStreak,
+            ResearchNotes: researchNotes,
+            PeerValuation: peerValuation,
+            DisclosureExcerpts: disclosureExcerpts);
     }
 
     public static TechnicalMetricsDto ToMetricsDto(StockDailyMetric metric) => new(
@@ -341,7 +380,8 @@ public static class MarketDataMapper
 
     public static MarketRegimeDto ToRegimeDto(
         DailyMarketSnapshot snapshot,
-        SignalRun? run = null) => new(
+        SignalRun? run = null,
+        IReadOnlyList<MacroCalendarEventDto>? upcomingMacroEvents = null) => new(
         snapshot.TradeDate,
         snapshot.PseiClose,
         snapshot.PseiSma50,
@@ -369,7 +409,20 @@ public static class MarketDataMapper
         snapshot.ForeignFlowSource,
         // The traffic light is derived from this same session, so it can never disagree
         // with the dials the strip prints beside it.
-        MarketDirectionService.Evaluate(snapshot, run));
+        MarketDirectionService.Evaluate(snapshot, run),
+        snapshot.DxyClose,
+        snapshot.DxyChange20dPct,
+        snapshot.VixClose,
+        snapshot.VixChange20dPct,
+        snapshot.Us3MYieldPct,
+        snapshot.Us10Y3MSpreadBps,
+        snapshot.EmbCloseUsd,
+        snapshot.EmbChange20dPct,
+        snapshot.GoldUsd,
+        snapshot.GoldChange20dPct,
+        snapshot.CopperUsd,
+        snapshot.CopperChange20dPct,
+        upcomingMacroEvents);
 
     public static string AboveBelow(decimal close, decimal reference)
     {

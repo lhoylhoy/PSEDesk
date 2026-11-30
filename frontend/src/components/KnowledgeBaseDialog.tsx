@@ -46,6 +46,7 @@ export function KnowledgeBaseDialog({ open, onOpenChange }: KnowledgeBaseDialogP
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
   const [categories, setCategories] = useState('');
+  const [tickers, setTickers] = useState('');
   const [targets, setTargets] = useState<Horizon[]>(['WEEK', 'MONTH']);
   // Uploading indexes the document and sends its retrieved passages to the cloud model, so the
   // reader has to attest to the rights and the data flow before the button unlocks.
@@ -162,6 +163,10 @@ export function KnowledgeBaseDialog({ open, onOpenChange }: KnowledgeBaseDialogP
           .split(',')
           .map((value) => value.trim())
           .filter((value) => value.length > 0),
+        tickers: tickers
+          .split(/[,;\s]+/)
+          .map((value) => value.trim().toUpperCase().replace(/\.PS$/, ''))
+          .filter((value) => value.length > 0),
         confirmRightsAndCloudProcessing: rightsConfirmed,
       });
 
@@ -172,6 +177,7 @@ export function KnowledgeBaseDialog({ open, onOpenChange }: KnowledgeBaseDialogP
       setFile(null);
       setTitle('');
       setCategories('');
+      setTickers('');
       setRightsConfirmed(false);
 
       if (fileInputRef.current) {
@@ -184,7 +190,7 @@ export function KnowledgeBaseDialog({ open, onOpenChange }: KnowledgeBaseDialogP
     } finally {
       setBusy(null);
     }
-  }, [categories, file, load, rightsConfirmed, targets, title]);
+  }, [categories, file, load, rightsConfirmed, targets, tickers, title]);
 
   const handleDelete = useCallback(
     async (document: KnowledgeDocument) => {
@@ -283,6 +289,16 @@ export function KnowledgeBaseDialog({ open, onOpenChange }: KnowledgeBaseDialogP
                 value={categories}
                 onChange={(event) => setCategories(event.target.value)}
                 placeholder="risk, sizing, ph-macro"
+                className="rounded-lg border border-line/80 bg-ink-900/80 px-2.5 py-1.5 text-xs normal-case tracking-normal text-fg outline-none placeholder:text-fg-faint focus:border-mint-400/50"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 type-caption font-medium text-fg-subtle">
+              Tickers (optional, comma separated)
+              <input
+                type="text"
+                value={tickers}
+                onChange={(event) => setTickers(event.target.value)}
+                placeholder="ICT, BDO (leave blank for all stocks)"
                 className="rounded-lg border border-line/80 bg-ink-900/80 px-2.5 py-1.5 text-xs normal-case tracking-normal text-fg outline-none placeholder:text-fg-faint focus:border-mint-400/50"
               />
             </label>
@@ -406,6 +422,14 @@ export function KnowledgeBaseDialog({ open, onOpenChange }: KnowledgeBaseDialogP
                       className="rounded border border-line/50 px-1 py-0.5 text-2xs tracking-wider text-fg-subtle"
                     >
                       {value}
+                    </span>
+                  ))}
+                  {document.tickers?.map((ticker) => (
+                    <span
+                      key={`${document.id}-t-${ticker}`}
+                      className="rounded border border-sky-400/40 bg-sky-400/10 px-1 py-0.5 font-mono text-2xs text-sky-300"
+                    >
+                      {ticker}
                     </span>
                   ))}
                 </div>

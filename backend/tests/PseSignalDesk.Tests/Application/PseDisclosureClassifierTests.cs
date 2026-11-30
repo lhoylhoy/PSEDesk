@@ -20,6 +20,8 @@ public sealed class PseDisclosureClassifierTests
     [InlineData("Share buy-back programme", DisclosureCategory.SHARE_BUYBACK, PseTrapFlag.NONE)]
     [InlineData("PSEi rebalancing effective 1 December", DisclosureCategory.INDEX_REBALANCE, PseTrapFlag.NONE)]
     [InlineData("Statement of beneficial ownership (SEC Form 23-B)", DisclosureCategory.FORM_23B, PseTrapFlag.NONE)]
+    [InlineData("Change in Shareholdings of Directors and Principal Officers", DisclosureCategory.FORM_13_1, PseTrapFlag.NONE)]
+    [InlineData("PSE Form 13-1 shareholdings report", DisclosureCategory.FORM_13_1, PseTrapFlag.NONE)]
     [InlineData("Quarterly report (SEC Form 17-Q)", DisclosureCategory.FORM_17Q, PseTrapFlag.NONE)]
     [InlineData("Annual report (SEC Form 17-A)", DisclosureCategory.FORM_17A, PseTrapFlag.NONE)]
     [InlineData("Press release: investor briefing deck", DisclosureCategory.FORM_17C, PseTrapFlag.NONE)]

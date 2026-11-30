@@ -43,7 +43,10 @@ public sealed record SetupEdgeRequest(
     // The empirical payoff distribution behind the hit rate. Null keeps the textbook
     // "a win pays the full net reward, a loss costs a full R" assumption; a supplied sample
     // prices expected value at the payoffs this ticker actually delivered.
-    BarrierStatistics? BarrierStats = null);
+    BarrierStatistics? BarrierStats = null,
+    // Optional institutional fundamentals, peer valuation, insiders and DQR foreign-flow streak.
+    // Null preserves historical/replay pricing identically.
+    FundamentalEdgeContext? InstitutionalContext = null);
 
 /// <summary>
 /// Server-owned probability view of one setup: fee-adjusted odds, calibrated win
@@ -436,9 +439,10 @@ public sealed class ProbabilisticEdgeService
                         stop = breakEvenStop;
                     }
 
-                    if (unrealizedR >= 1.5m && series.Ema20[forward] is decimal ema && ema > 0m)
+                    var trailAnchor = profile.UsesSma50Trail ? series.Sma50[forward] : series.Ema20[forward];
+                    if (unrealizedR >= 1.5m && trailAnchor is decimal anchor && anchor > 0m)
                     {
-                        var trailed = PseBoardLotService.RoundToValidTick(ema);
+                        var trailed = PseBoardLotService.RoundToValidTick(anchor);
                         if (trailed > stop && trailed < rawTarget)
                         {
                             stop = trailed;
@@ -718,9 +722,13 @@ public sealed class ProbabilisticEdgeService
             }
         }
 
+        structuralTilt += ComputeInstitutionalTilt(request);
+
         // Cap cumulative additive structural tilts so correlated bullish dials cannot stack into
         // unrealistic probabilities before the learned residual / calibration layer runs.
-        probability += Math.Clamp(structuralTilt, -0.14m, 0.10m);
+        var minTilt = request.InstitutionalContext is not null ? -0.16m : -0.14m;
+        var maxTilt = request.InstitutionalContext is not null ? 0.12m : 0.10m;
+        probability += Math.Clamp(structuralTilt, minTilt, maxTilt);
 
         // Walk-forward calibration: the realized outcome of this desk's own past verdicts
         // versus the probability it claimed.
@@ -896,5 +904,100 @@ public sealed class ProbabilisticEdgeService
         }
 
         return decimal.Round(Math.Clamp(cash, 0m, 100m), 0, MidpointRounding.AwayFromZero);
+    }
+
+    private static decimal ComputeInstitutionalTilt(SetupEdgeRequest request)
+    {
+        var ctx = request.InstitutionalContext;
+        if (ctx is null)
+        {
+            return 0m;
+        }
+
+        var tilt = 0m;
+        var fundamentals = ctx.Fundamentals;
+        var peer = ctx.PeerValuation;
+        var insiders = ctx.Insiders;
+        var streak = ctx.ForeignFlowStreak;
+
+        if (request.Profile.Horizon is SignalHorizon.MONTH or SignalHorizon.YEAR)
+        {
+            if (peer is not null)
+            {
+                if (string.Equals(peer.RelativeValuationTag, "DISCOUNT", StringComparison.OrdinalIgnoreCase))
+                {
+                    tilt += fundamentals?.RoePct is decimal roe && roe >= 10m ? 0.020m : 0.010m;
+                }
+                else if (string.Equals(peer.RelativeValuationTag, "PREMIUM", StringComparison.OrdinalIgnoreCase) &&
+                         fundamentals?.NetIncomeGrowthYoYPct is decimal niG && niG < 0m)
+                {
+                    tilt -= 0.015m;
+                }
+            }
+
+            if (fundamentals?.NetIncomeGrowthYoYPct is decimal niGrowth)
+            {
+                if (niGrowth >= 10m)
+                {
+                    tilt += 0.015m;
+                }
+                else if (niGrowth <= -15m)
+                {
+                    tilt -= 0.025m;
+                }
+            }
+
+            if (insiders is not null)
+            {
+                if (string.Equals(insiders.Signal, "NET_BUYING", StringComparison.OrdinalIgnoreCase))
+                {
+                    tilt += 0.015m;
+                }
+                else if (string.Equals(insiders.Signal, "NET_SELLING", StringComparison.OrdinalIgnoreCase))
+                {
+                    tilt -= 0.020m;
+                }
+            }
+
+            if (streak is not null)
+            {
+                if (streak.ConsecutiveDays >= 3 && streak.Cumulative5dPhp > 0m)
+                {
+                    tilt += 0.005m;
+                }
+                else if (streak.ConsecutiveDays <= -3 && streak.Cumulative5dPhp < 0m)
+                {
+                    tilt -= 0.005m;
+                }
+            }
+        }
+        else
+        {
+            if (streak is not null)
+            {
+                if (streak.ConsecutiveDays >= 3 && streak.Cumulative5dPhp > 0m)
+                {
+                    tilt += 0.015m;
+                }
+                else if (streak.ConsecutiveDays <= -3 && streak.Cumulative5dPhp < 0m)
+                {
+                    tilt -= 0.020m;
+                }
+            }
+
+            if (insiders is not null)
+            {
+                if (string.Equals(insiders.Signal, "NET_BUYING", StringComparison.OrdinalIgnoreCase))
+                {
+                    tilt += 0.010m;
+                }
+                else if (string.Equals(insiders.Signal, "NET_SELLING", StringComparison.OrdinalIgnoreCase))
+                {
+                    tilt -= 0.015m;
+                }
+            }
+        }
+
+        return tilt;
     }
 }

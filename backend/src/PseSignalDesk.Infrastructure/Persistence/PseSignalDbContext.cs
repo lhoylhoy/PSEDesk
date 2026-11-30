@@ -33,6 +33,14 @@ public class PseSignalDbContext : DbContext
 
     public DbSet<TrainedHorizonModel> TrainedHorizonModels => Set<TrainedHorizonModel>();
 
+    public DbSet<StockFundamentalSnapshot> StockFundamentalSnapshots => Set<StockFundamentalSnapshot>();
+
+    public DbSet<InsiderTransaction> InsiderTransactions => Set<InsiderTransaction>();
+
+    public DbSet<MacroCalendarEvent> MacroCalendarEvents => Set<MacroCalendarEvent>();
+
+    public DbSet<TickerResearchNote> TickerResearchNotes => Set<TickerResearchNote>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<DailyMarketSnapshot>(entity =>
@@ -75,6 +83,7 @@ public class PseSignalDbContext : DbContext
             entity.Property(e => e.SourcePath).HasMaxLength(400).IsRequired();
             entity.Property(e => e.HorizonsCsv).HasMaxLength(64).IsRequired();
             entity.Property(e => e.CategoriesCsv).HasMaxLength(160).IsRequired();
+            entity.Property(e => e.TickersCsv).HasMaxLength(200).HasDefaultValue(string.Empty).IsRequired();
             entity.Property(e => e.ContentHash).HasMaxLength(64).IsRequired();
             entity.HasIndex(e => e.Slug).IsUnique();
             entity.HasIndex(e => e.Source);
@@ -94,6 +103,7 @@ public class PseSignalDbContext : DbContext
             entity.Property(e => e.Content).IsRequired();
             entity.Property(e => e.HorizonsCsv).HasMaxLength(64).IsRequired();
             entity.Property(e => e.CategoriesCsv).HasMaxLength(160).IsRequired();
+            entity.Property(e => e.TickersCsv).HasMaxLength(200).HasDefaultValue(string.Empty).IsRequired();
             entity.HasIndex(e => e.Reference).IsUnique();
             entity.HasIndex(e => e.KnowledgeDocumentId);
         });
@@ -192,6 +202,61 @@ public class PseSignalDbContext : DbContext
             entity.Property(e => e.ValidationFoldCount).HasDefaultValue(1);
             entity.Property(e => e.ExpectedRWeightsJson).HasMaxLength(4000);
             entity.HasIndex(e => e.Horizon).IsUnique();
+        });
+
+        modelBuilder.Entity<StockFundamentalSnapshot>(entity =>
+        {
+            entity.ToTable("StockFundamentalSnapshots");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Ticker).HasMaxLength(16).IsRequired();
+            entity.Property(e => e.ReportingCurrency).HasMaxLength(12).IsRequired();
+            entity.Property(e => e.MarketCapPhp).HasPrecision(18, 2);
+            entity.HasIndex(e => new { e.Ticker, e.AsOfDate }).IsUnique();
+            entity.HasIndex(e => e.AsOfDate);
+        });
+
+        modelBuilder.Entity<InsiderTransaction>(entity =>
+        {
+            entity.ToTable("InsiderTransactions");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Ticker).HasMaxLength(16).IsRequired();
+            entity.Property(e => e.EdgeNo).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.InsiderName).HasMaxLength(200).IsRequired();
+            entity.Property(e => e.InsiderRole).HasMaxLength(120).IsRequired();
+            entity.Property(e => e.SecurityType).HasMaxLength(64).IsRequired();
+            entity.Property(e => e.Direction).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(e => e.OwnershipForm).HasMaxLength(16).IsRequired();
+            entity.Property(e => e.TotalValuePhp).HasPrecision(18, 2);
+            entity.HasIndex(e => new { e.EdgeNo, e.RowOrdinal }).IsUnique();
+            entity.HasIndex(e => new { e.Ticker, e.AnnouncedDate });
+        });
+
+        modelBuilder.Entity<MacroCalendarEvent>(entity =>
+        {
+            entity.ToTable("MacroCalendarEvents");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Category).HasConversion<string>().HasMaxLength(24).IsRequired();
+            entity.Property(e => e.Title).HasMaxLength(160).IsRequired();
+            entity.Property(e => e.Impact).HasMaxLength(16).IsRequired();
+            entity.Property(e => e.Notes).HasMaxLength(400).IsRequired();
+            entity.Property(e => e.Source).HasMaxLength(16).IsRequired();
+            entity.HasIndex(e => new { e.EventDate, e.Category, e.Title }).IsUnique();
+            entity.HasIndex(e => e.EventDate);
+        });
+
+        modelBuilder.Entity<TickerResearchNote>(entity =>
+        {
+            entity.ToTable("TickerResearchNotes");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Ticker).HasMaxLength(16).IsRequired();
+            entity.Property(e => e.Category).HasConversion<string>().HasMaxLength(24).IsRequired();
+            entity.Property(e => e.Conviction).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(e => e.Title).HasMaxLength(160).IsRequired();
+            entity.Property(e => e.Body).HasMaxLength(4000).IsRequired();
+            entity.Property(e => e.KpiSummary).HasMaxLength(240);
+            entity.Property(e => e.SourceAttribution).HasMaxLength(160);
+            entity.HasIndex(e => new { e.Ticker, e.AsOfDate });
+            entity.HasIndex(e => e.AsOfDate);
         });
     }
 }

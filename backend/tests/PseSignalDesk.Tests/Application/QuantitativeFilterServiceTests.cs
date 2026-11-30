@@ -439,6 +439,118 @@ public sealed class QuantitativeFilterServiceTests
 
         Assert.Equal(8m, improvedScore - baselineScore);
     }
+
+    [Fact]
+    public void SelectCandidates_uses_institutional_context_to_promote_month_quality_value_leaders()
+    {
+        var techOnly = BuildMetric("TECH", 70);
+        var valueLeader = BuildMetric("VAL", 68);
+
+        var context = new Dictionary<string, FundamentalEdgeContext>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["VAL"] = new FundamentalEdgeContext(
+                Fundamentals: new StockFundamentalsDto(
+                    new DateOnly(2026, 11, 24),
+                    50_000_000_000m,
+                    1_000_000_000L,
+                    30m,
+                    40m,
+                    "PHP",
+                    new DateOnly(2025, 12, 31),
+                    new DateOnly(2026, 9, 30),
+                    10m,
+                    60m,
+                    10m,
+                    1.67m,
+                    RoePct: 18m,
+                    NetMarginPct: 15m,
+                    LiabilitiesToEquity: 0.8m,
+                    RevenueGrowthYoYPct: 12m,
+                    NetIncomeGrowthYoYPct: 20m),
+                PeerValuation: new PeerValuationContextDto(15m, 2.2m, 14m, -33m, -24m, "DISCOUNT"),
+                Insiders: new InsiderActivitySummaryDto(
+                    8_000_000m,
+                    8_000_000m,
+                    2,
+                    0,
+                    2,
+                    0,
+                    "NET_BUYING",
+                    Array.Empty<InsiderTransactionDto>()))
+        };
+
+        var withoutContext = _service.SelectCandidates(new[] { techOnly, valueLeader }, SignalHorizon.MONTH, 2);
+        var withContext = _service.SelectCandidates(new[] { techOnly, valueLeader }, SignalHorizon.MONTH, 2, context);
+
+        Assert.Equal("TECH", withoutContext[0].Ticker);
+        Assert.Equal("VAL", withContext[0].Ticker);
+    }
+
+    [Fact]
+    public void ComputeRankScore_without_a_context_reproduces_the_horizon_score_exactly()
+    {
+        // Historical replays, golden snapshots and every context-free caller run through the same
+        // composite; a null context must be a no-op, not an almost-no-op.
+        var metric = BuildMetric("ICT", 50);
+
+        foreach (var horizon in Enum.GetValues<SignalHorizon>())
+        {
+            var profile = HorizonProfile.For(horizon);
+
+            Assert.Equal(
+                QuantitativeFilterService.ComputeHorizonScore(metric, profile),
+                QuantitativeFilterService.ComputeRankScore(metric, profile, institutionalContext: null));
+        }
+    }
+
+    [Fact]
+    public void ComputeRankScore_is_the_horizon_score_plus_the_bounded_sleeve()
+    {
+        var metric = BuildMetric("VAL", 68);
+        var profile = HorizonProfile.For(SignalHorizon.MONTH);
+        var context = BuildSleeveContext();
+
+        var expected = Math.Clamp(
+            QuantitativeFilterService.ComputeHorizonScore(metric, profile) +
+            QuantitativeFilterService.ComputeInstitutionalSleeve(metric, profile, context),
+            0m,
+            100m);
+
+        Assert.Equal(expected, QuantitativeFilterService.ComputeRankScore(metric, profile, context));
+        Assert.True(
+            QuantitativeFilterService.ComputeRankScore(metric, profile, context) >
+            QuantitativeFilterService.ComputeHorizonScore(metric, profile));
+    }
+
+    [Fact]
+    public void SelectDisclosureFanout_orders_by_the_same_sleeve_aware_score_as_the_candidate_list()
+    {
+        var techOnly = BuildMetric("TECH", 70);
+        var valueLeader = BuildMetric("VAL", 68);
+        var context = new Dictionary<string, FundamentalEdgeContext>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["VAL"] = BuildSleeveContext()
+        };
+
+        // Without the sleeve, a limit of one re-reads TECH's filings.
+        Assert.Equal(
+            new[] { "TECH" },
+            _service.SelectDisclosureFanout(new[] { techOnly, valueLeader }, SignalHorizon.MONTH, 1));
+
+        // With it, the name the candidate list would actually book is the one whose own filings
+        // get re-read: a sleeve promotion may never escape the per-company trap screen.
+        Assert.Equal(
+            new[] { "VAL" },
+            _service.SelectDisclosureFanout(new[] { techOnly, valueLeader }, SignalHorizon.MONTH, 1, context));
+
+        // And the two orderings are the same list, not merely similar.
+        Assert.Equal(
+            _service.SelectCandidates(new[] { techOnly, valueLeader }, SignalHorizon.MONTH, 2, context)
+                .Select(metric => metric.Ticker)
+                .ToList(),
+            _service.SelectDisclosureFanout(new[] { techOnly, valueLeader }, SignalHorizon.MONTH, 2, context));
+    }
+
     [Fact]
     public void ComputeHorizonScore_penalises_an_entry_stretched_far_above_ema20()
     {
@@ -984,6 +1096,13 @@ public sealed class QuantitativeFilterServiceTests
 
         return metric;
     }
+
+    /// <summary>
+    /// A minimal MONTH sleeve: a sector-relative valuation discount with no fundamentals, which
+    /// the sleeve scores at +4 (the floor of the DISCOUNT band).
+    /// </summary>
+    private static FundamentalEdgeContext BuildSleeveContext() =>
+        new(PeerValuation: new PeerValuationContextDto(15m, 2.2m, 14m, -33m, -24m, "DISCOUNT"));
 
     private static List<OhlcvBar> BuildTrendBars(
         decimal start,

@@ -18,6 +18,7 @@ export type ShortcutActionId =
   | 'horizon-year'
   | 'run'
   | 'research'
+  | 'screener'
   | 'trades'
   | 'scorecard'
   | 'view-simple'
@@ -76,6 +77,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     items: [
       { keys: ['R'], label: 'Run the screen for the day on show', action: 'run' },
       { keys: ['K'], label: 'Check a stock', action: 'research' },
+      { keys: ['C'], label: 'Compare stocks (comps screener)', action: 'screener' },
       { keys: ['T'], label: 'My Trades (the paper account)', action: 'trades' },
       { keys: ['D'], label: 'Past results', action: 'scorecard' },
     ],
@@ -107,6 +109,7 @@ const KEY_ACTIONS: Record<string, ShortcutActionId> = {
   '4': 'horizon-year',
   r: 'run',
   k: 'research',
+  c: 'screener',
   t: 'trades',
   d: 'scorecard',
   s: 'view-simple',

@@ -435,6 +435,55 @@ public sealed class ProbabilisticEdgeServiceTests
         Assert.True(superStacked.WinProbability <= 0.55m);
     }
 
+    [Fact]
+    public void EvaluateSetup_rewards_peer_discount_earnings_growth_and_insider_buying_on_month_horizon()
+    {
+        var baseReq = new SetupEdgeRequest(
+            EntryPrice: 100m,
+            StopLoss: 94m,
+            TargetPrice: 115m,
+            ConvictionScore: 60m,
+            MarketRegime: MarketRegime.NEUTRAL,
+            Profile: HorizonProfile.For(SignalHorizon.MONTH));
+
+        var neutral = _service.EvaluateSetup(baseReq);
+        var supported = _service.EvaluateSetup(baseReq with
+        {
+            InstitutionalContext = new FundamentalEdgeContext(
+                Fundamentals: new StockFundamentalsDto(
+                    new DateOnly(2026, 11, 24),
+                    50_000_000_000m,
+                    1_000_000_000L,
+                    30m,
+                    40m,
+                    "PHP",
+                    new DateOnly(2025, 12, 31),
+                    new DateOnly(2026, 9, 30),
+                    10m,
+                    60m,
+                    10m,
+                    1.67m,
+                    RoePct: 18m,
+                    NetMarginPct: 12m,
+                    LiabilitiesToEquity: 0.9m,
+                    RevenueGrowthYoYPct: 14m,
+                    NetIncomeGrowthYoYPct: 22m),
+                PeerValuation: new PeerValuationContextDto(15m, 2.2m, 14m, -33m, -24m, "DISCOUNT"),
+                Insiders: new InsiderActivitySummaryDto(
+                    12_000_000m,
+                    18_000_000m,
+                    3,
+                    0,
+                    2,
+                    0,
+                    "NET_BUYING",
+                    Array.Empty<InsiderTransactionDto>()))
+        });
+
+        Assert.True(supported.WinProbability > neutral.WinProbability);
+        Assert.True(supported.ExpectedValueR > neutral.ExpectedValueR);
+    }
+
     private static SetupEdgeRequest BuildStrongRequest(IReadOnlyList<PseTrapFlag>? traps) =>
         new(
             EntryPrice: 100m,

@@ -39,21 +39,24 @@ public static class WaveTradePlanCalculator
         decimal currentPrice,
         decimal? ema20,
         EdgeVerdict edgeVerdict,
-        SignalHorizon horizon)
+        SignalHorizon horizon,
+        decimal? sma50 = null)
     {
         if (entryPrice <= 0m)
         {
             throw new ArgumentOutOfRangeException(nameof(entryPrice), entryPrice, "Entry must be positive.");
         }
 
+        var profile = HorizonProfile.For(horizon);
         var (entry, stop, target) = PseBoardLotService.NormalizeTradePlan(entryPrice, stopLoss, targetPrice);
         var maxChase = ComputeMaxChasePrice(entry, stop, target, currentPrice, horizon);
         var breakEven = PseBoardLotService.ComputeBreakEvenStopPrice(entry);
         var lockTrigger = ComputeTriggerPrice(entry, stop, target, BreakEvenTriggerR);
         var trailTrigger = ComputeTriggerPrice(entry, stop, target, TrailTriggerR);
 
-        var trailStop = ema20 is decimal ema && ema > 0m
-            ? PseBoardLotService.FloorToTick(ema)
+        var trailAnchor = profile.UsesSma50Trail ? (sma50 ?? ema20) : ema20;
+        var trailStop = trailAnchor is decimal anchor && anchor > 0m
+            ? PseBoardLotService.FloorToTick(anchor)
             : (decimal?)null;
         if (trailStop is decimal trail && (trail <= stop || trail >= target))
         {
@@ -82,7 +85,7 @@ public static class WaveTradePlanCalculator
             trailTrigger,
             trailStop,
             status,
-            HorizonProfile.For(horizon).ForwardWindowBars);
+            profile.ForwardWindowBars);
     }
 
     /// <summary>
@@ -175,7 +178,8 @@ public static class WaveTradePlanCalculator
         int shares,
         decimal atr14,
         decimal? ema20,
-        SignalHorizon horizon)
+        SignalHorizon horizon,
+        decimal? sma50 = null)
     {
         if (averageCost <= 0m)
         {
@@ -210,8 +214,10 @@ public static class WaveTradePlanCalculator
                 MidpointRounding.AwayFromZero)
             : (decimal?)null;
 
-        var trailStop = ema20 is decimal ema && ema > 0m
-            ? PseBoardLotService.FloorToTick(ema)
+        var useSma50 = profile.UsesSma50Trail && sma50 is decimal s50 && s50 > 0m;
+        var trailAnchor = useSma50 ? sma50 : ema20;
+        var trailStop = trailAnchor is decimal anchor && anchor > 0m
+            ? PseBoardLotService.FloorToTick(anchor)
             : (decimal?)null;
         if (trailStop is decimal trail && (trail <= initialStop || trail >= currentPrice))
         {
@@ -231,7 +237,7 @@ public static class WaveTradePlanCalculator
         }
         else if (unrealizedR >= TrailTriggerR && trailStop is decimal trailPrice)
         {
-            action = "TRAIL_STOP_EMA20";
+            action = useSma50 ? "TRAIL_STOP_SMA50" : "TRAIL_STOP_EMA20";
             suggestedStop = trailPrice;
         }
         else if (unrealizedR >= BreakEvenTriggerR && breakEven > initialStop)
@@ -334,6 +340,10 @@ public static class WaveTradePlanCalculator
                 "Trend intact — trail the stop",
                 $"The position is up {Format(move)}% after fees, about {Format(unrealizedR)}R. The model's trail " +
                 $"sits at PHP {FormatPrice(suggestedStop)}, just under the 20-day average, so the open gain stays protected." + trimNote),
+            "TRAIL_STOP_SMA50" => (
+                "Trend intact — trail the stop",
+                $"The position is up {Format(move)}% after fees, about {Format(unrealizedR)}R. The model's trail " +
+                $"sits at PHP {FormatPrice(suggestedStop)}, just under the 50-day average, so the open gain stays protected." + trimNote),
             "MOVE_STOP_TO_BREAKEVEN" => (
                 "Break-even stop available",
                 $"The position is up {Format(move)}% after fees. A stop at PHP {FormatPrice(suggestedStop)} takes the " +

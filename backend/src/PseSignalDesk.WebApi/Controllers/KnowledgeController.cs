@@ -67,6 +67,7 @@ public sealed class KnowledgeController : ControllerBase
         [FromForm] string? horizons,
         [FromForm] string? categories,
         [FromForm] bool confirmRightsAndCloudProcessing = false,
+        [FromForm] string? tickers = null,
         CancellationToken cancellationToken = default)
     {
         if (!confirmRightsAndCloudProcessing)
@@ -133,7 +134,8 @@ public sealed class KnowledgeController : ControllerBase
             ParseTags(horizons) ?? Array.Empty<string>(),
             ParseTags(categories) ?? Array.Empty<string>(),
             TextContent: isPdf ? null : System.Text.Encoding.UTF8.GetString(content),
-            BinaryContent: isPdf ? content : null);
+            BinaryContent: isPdf ? content : null,
+            Tickers: ParseTags(tickers));
 
         try
         {

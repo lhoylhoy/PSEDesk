@@ -36,7 +36,20 @@ public sealed record MarketDataBatch(
     string? ForeignFlowSource = null,
     decimal? IndexVsSma50Pct = null,
     decimal? IndexVsSma200Pct = null,
-    decimal? IndexSma50VsSma200Pct = null)
+    decimal? IndexSma50VsSma200Pct = null,
+    // Expanded Tier 5 global liquidity and Tier 3 PH sector commodity proxies (best-effort).
+    decimal? DxyClose = null,
+    decimal? DxyChange20dPct = null,
+    decimal? VixClose = null,
+    decimal? VixChange20dPct = null,
+    decimal? Us3MYieldPct = null,
+    decimal? Us10Y3MSpreadBps = null,
+    decimal? EmbCloseUsd = null,
+    decimal? EmbChange20dPct = null,
+    decimal? GoldUsd = null,
+    decimal? GoldChange20dPct = null,
+    decimal? CopperUsd = null,
+    decimal? CopperChange20dPct = null)
 {
     public static MarketDataBatch Empty(DateOnly tradeDate) => new(
         tradeDate,

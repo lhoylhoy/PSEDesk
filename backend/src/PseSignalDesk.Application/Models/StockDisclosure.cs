@@ -14,4 +14,5 @@ public sealed record StockDisclosure(
     string Headline,
     string Category,
     string Source = "PSE Edge",
-    TimeOnly? FiledAtPht = null);
+    TimeOnly? FiledAtPht = null,
+    string? EdgeNo = null);

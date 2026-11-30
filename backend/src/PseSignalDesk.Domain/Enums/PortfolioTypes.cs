@@ -33,6 +33,9 @@ public enum PositionActionSignal
     /// <summary>Net unrealized R is at least +1.5 and EMA20 now sits above the current stop.</summary>
     TRAIL_STOP_EMA20,
 
+    /// <summary>Net unrealized R is at least +1.5 on MONTH/YEAR and SMA50 now sits above the current stop.</summary>
+    TRAIL_STOP_SMA50,
+
     /// <summary>The horizon holding window elapsed with less than +0.5R of net progress.</summary>
     TIME_STOP_DUE,
 

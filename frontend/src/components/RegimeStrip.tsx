@@ -1,8 +1,8 @@
-import type { Horizon, RegimeSnapshot, SectorQuadrant, SectorRotation, SignalRun, TrustPulse } from '../types/signals';
+import type { Horizon, MacroCalendarEvent, RegimeSnapshot, SectorQuadrant, SectorRotation, SignalRun, TrustPulse } from '../types/signals';
 import { cn } from '../lib/cn';
 import { formatCompactPeso, formatDeltaBasisPoints, formatDeltaPercent, formatPercent, formatWeekday } from '../lib/formatters';
 import { horizonMeta } from '../lib/horizons';
-import { describeCashAdvice } from '../lib/plainAdvice';
+import { describeCashAdvice, describeMacroEventCountdown } from '../lib/plainAdvice';
 import type { ViewMode } from '../lib/viewMode';
 import { MarketDirectionHero } from './MarketDirectionHero';
 
@@ -249,7 +249,91 @@ export function IndicatorTiles({
         value={horizonMeta[horizon].stance}
         detail={`long-only, 10 names · ${horizonMeta[horizon].holding}`}
       />
+      <MetricTile
+        label="DXY · USD"
+        value={regime.dxyClose != null ? regime.dxyClose.toFixed(2) : dash}
+        detail={
+          regime.dxyChange20dPct != null
+            ? `20D ${formatDeltaPercent(regime.dxyChange20dPct, 1)} · DX-Y.NYB`
+            : 'unreported by feed'
+        }
+        tone={changeTone(regime.dxyChange20dPct ?? null, false)}
+      />
+      <MetricTile
+        label="VIX"
+        value={regime.vixClose != null ? regime.vixClose.toFixed(2) : dash}
+        detail={
+          regime.vixChange20dPct != null
+            ? `20D ${formatDeltaPercent(regime.vixChange20dPct, 1)} · ^VIX`
+            : 'unreported by feed'
+        }
+        tone={
+          regime.vixClose != null && regime.vixClose >= 25
+            ? 'text-rose-400'
+            : changeTone(regime.vixChange20dPct ?? null, false)
+        }
+      />
+      <MetricTile
+        label="US 10Y–3M"
+        value={regime.us10Y3MSpreadBps != null ? formatDeltaBasisPoints(regime.us10Y3MSpreadBps) : dash}
+        detail={
+          regime.us3MYieldPct != null
+            ? `3M ${regime.us3MYieldPct.toFixed(3)}% · curve slope`
+            : 'unreported by feed'
+        }
+        tone={changeTone(regime.us10Y3MSpreadBps ?? null, true)}
+      />
+      <MetricTile
+        label="EMB · EM bond"
+        value={regime.embCloseUsd != null ? `$${regime.embCloseUsd.toFixed(2)}` : dash}
+        detail={
+          regime.embChange20dPct != null
+            ? `20D ${formatDeltaPercent(regime.embChange20dPct, 1)} · EM credit`
+            : 'unreported by feed'
+        }
+        tone={changeTone(regime.embChange20dPct ?? null, true)}
+      />
+      <MetricTile
+        label="Gold / Copper"
+        value={
+          regime.goldUsd != null || regime.copperUsd != null
+            ? `${regime.goldUsd != null ? `$${regime.goldUsd.toFixed(0)}` : dash} / ${
+                regime.copperUsd != null ? `$${regime.copperUsd.toFixed(2)}` : dash
+              }`
+            : dash
+        }
+        detail={
+          regime.goldChange20dPct != null || regime.copperChange20dPct != null
+            ? `Au ${formatDeltaPercent(regime.goldChange20dPct ?? null, 1)} · Cu ${formatDeltaPercent(
+                regime.copperChange20dPct ?? null,
+                1,
+              )}`
+            : 'unreported by feed'
+        }
+      />
     </dl>
+  );
+}
+
+function UpcomingMacroEventsStrip({ events }: { events: MacroCalendarEvent[] }) {
+  const imminent = events.filter((e) => e.impact === 'HIGH' && e.daysUntil >= 0 && e.daysUntil <= 5);
+  if (imminent.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/60 pt-3">
+      <span className="type-eyebrow text-amber-300">Event risk ≤ 5d</span>
+      {imminent.map((ev) => (
+        <span
+          key={ev.id}
+          title={ev.notes || ev.category}
+          className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-0.5 type-caption text-amber-300"
+        >
+          {describeMacroEventCountdown(ev)}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -338,6 +422,7 @@ export function RegimeStrip({ regime, horizon, run, viewMode = 'simple', trustPu
 
         <IndicatorTiles regime={regime} run={run} horizon={horizon} />
       </div>
+      {regime.upcomingMacroEvents ? <UpcomingMacroEventsStrip events={regime.upcomingMacroEvents} /> : null}
       {regime.sectorRotation ? <RotationStrip rotation={regime.sectorRotation} /> : null}
     </section>
   );

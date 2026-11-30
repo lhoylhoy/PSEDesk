@@ -34,7 +34,19 @@ internal sealed record MacroBenchmarks(
     decimal? BrentUsd,
     decimal? BrentChange20dPct,
     decimal? EpheCloseUsd,
-    decimal? EpheChange20dPct)
+    decimal? EpheChange20dPct,
+    decimal? DxyClose = null,
+    decimal? DxyChange20dPct = null,
+    decimal? VixClose = null,
+    decimal? VixChange20dPct = null,
+    decimal? Us3MYieldPct = null,
+    decimal? Us10Y3MSpreadBps = null,
+    decimal? EmbCloseUsd = null,
+    decimal? EmbChange20dPct = null,
+    decimal? GoldUsd = null,
+    decimal? GoldChange20dPct = null,
+    decimal? CopperUsd = null,
+    decimal? CopperChange20dPct = null)
 {
     public static MacroBenchmarks Empty { get; } = new(null, null, null, null, null, null);
 }
@@ -170,6 +182,12 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
     /// </summary>
     private readonly PseEdgeDividendSource? _edgeDividends;
 
+    private readonly PseEdgeFundamentalsSource? _edgeFundamentals;
+
+    private readonly PseEdgeInsiderSource? _edgeInsiders;
+
+    private readonly PseEdgeDisclosureBodySource? _edgeDisclosureBodies;
+
     public PseMarketDataProvider(
         HttpClient httpClient,
         IOptions<MarketDataOptions> options,
@@ -195,6 +213,15 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
         _companyDisclosures = new PseEdgeDisclosureSource(httpClient, _options, _cache, logger, _feedHealth);
         _edgeDividends = _options.EnablePseEdgeHistory && _options.EnablePseEdgeDividends
             ? new PseEdgeDividendSource(httpClient, _options, _cache, logger, _feedHealth)
+            : null;
+        _edgeFundamentals = _options.EnablePseEdgeHistory && _options.EnablePseEdgeFundamentals
+            ? new PseEdgeFundamentalsSource(httpClient, _options, _cache, logger, _feedHealth)
+            : null;
+        _edgeInsiders = _options.EnablePseEdgeHistory && _options.EnablePseEdgeInsiders
+            ? new PseEdgeInsiderSource(httpClient, _options, _cache, logger, _feedHealth)
+            : null;
+        _edgeDisclosureBodies = _options.EnablePseEdgeHistory && _options.EnablePseEdgeDisclosureBodies
+            ? new PseEdgeDisclosureBodySource(httpClient, _options, _cache, logger)
             : null;
 
 
@@ -309,7 +336,19 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
             ForeignFlowSource: foreignFlowSource,
             IndexVsSma50Pct: indexVsSma50Pct,
             IndexVsSma200Pct: indexVsSma200Pct,
-            IndexSma50VsSma200Pct: indexSma50VsSma200Pct);
+            IndexSma50VsSma200Pct: indexSma50VsSma200Pct,
+            DxyClose: macro.DxyClose,
+            DxyChange20dPct: macro.DxyChange20dPct,
+            VixClose: macro.VixClose,
+            VixChange20dPct: macro.VixChange20dPct,
+            Us3MYieldPct: macro.Us3MYieldPct,
+            Us10Y3MSpreadBps: macro.Us10Y3MSpreadBps,
+            EmbCloseUsd: macro.EmbCloseUsd,
+            EmbChange20dPct: macro.EmbChange20dPct,
+            GoldUsd: macro.GoldUsd,
+            GoldChange20dPct: macro.GoldChange20dPct,
+            CopperUsd: macro.CopperUsd,
+            CopperChange20dPct: macro.CopperChange20dPct);
     }
 
     /// <summary>
@@ -392,39 +431,47 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
         var sessionDate = chart.Bars[^1].Date;
         var companyName = known?.CompanyName ?? ticker;
         var sector = known?.Sector ?? "PSE";
-        IReadOnlyList<StockDisclosure> disclosures;
+        IReadOnlyList<StockDisclosure> disclosures = Array.Empty<StockDisclosure>();
 
-        try
+        if (_options.EnablePseEdgeHistory && _options.DisclosureCompanyFanoutLimit > 0)
         {
-            var html = await FetchDisclosureHtmlAsync(cancellationToken);
-            var filings = ExtractFilings(html, sessionDate);
+            disclosures = await _companyDisclosures.FetchAsync(ticker, sessionDate, cancellationToken);
+        }
 
-            if (known is null)
+        if (disclosures.Count == 0)
+        {
+            try
             {
-                // An untracked symbol has no company phrase to match on, so only an exact ticker
-                // token can be trusted; anything looser would attach another issuer's filing.
-                disclosures = filings
-                    .Where(filing => ContainsToken(filing.Headline, ticker))
-                    .OrderByDescending(filing => filing.Date)
-                    .Take(3)
-                    .Select(filing => new StockDisclosure(filing.Date, filing.Headline, "Disclosure"))
-                    .ToList();
-            }
-            else
-            {
-                disclosures = AttributeFilings(filings).TryGetValue(known.Ticker, out var attributed)
-                    ? attributed
+                var html = await FetchDisclosureHtmlAsync(cancellationToken);
+                var filings = ExtractFilings(html, sessionDate);
+
+                if (known is null)
+                {
+                    // An untracked symbol has no company phrase to match on, so only an exact ticker
+                    // token can be trusted; anything looser would attach another issuer's filing.
+                    disclosures = filings
+                        .Where(filing => ContainsToken(filing.Headline, ticker))
                         .OrderByDescending(filing => filing.Date)
                         .Take(3)
                         .Select(filing => new StockDisclosure(filing.Date, filing.Headline, "Disclosure"))
-                        .ToList()
-                    : Array.Empty<StockDisclosure>();
+                        .ToList();
+                }
+                else
+                {
+                    disclosures = AttributeFilings(filings).TryGetValue(known.Ticker, out var attributed)
+                        ? attributed
+                            .OrderByDescending(filing => filing.Date)
+                            .Take(3)
+                            .Select(filing => new StockDisclosure(filing.Date, filing.Headline, "Disclosure"))
+                            .ToList()
+                        : Array.Empty<StockDisclosure>();
+                }
             }
-        }
-        catch (MarketDataUnavailableException ex)
-        {
-            _logger.LogWarning(ex, "PSE Edge disclosures unavailable for the {Ticker} research fetch.", ticker);
-            disclosures = Array.Empty<StockDisclosure>();
+            catch (MarketDataUnavailableException ex)
+            {
+                _logger.LogWarning(ex, "PSE Edge disclosures unavailable for the {Ticker} research fetch.", ticker);
+                disclosures = Array.Empty<StockDisclosure>();
+            }
         }
 
         return new StockMarketData(
@@ -449,34 +496,62 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
         var us10YTask = TryFetchMacroSeriesAsync(_options.Us10YahooSymbol, sessionDate, cancellationToken);
         var brentTask = TryFetchMacroSeriesAsync(_options.BrentYahooSymbol, sessionDate, cancellationToken);
         var epheTask = TryFetchMacroSeriesAsync(_options.EpheYahooSymbol, sessionDate, cancellationToken);
+        var dxyTask = TryFetchMacroSeriesAsync(_options.DxyYahooSymbol, sessionDate, cancellationToken);
+        var vixTask = TryFetchMacroSeriesAsync(_options.VixYahooSymbol, sessionDate, cancellationToken);
+        var us3MTask = TryFetchMacroSeriesAsync(_options.Us3MYahooSymbol, sessionDate, cancellationToken);
+        var embTask = TryFetchMacroSeriesAsync(_options.EmbYahooSymbol, sessionDate, cancellationToken);
+        var goldTask = TryFetchMacroSeriesAsync(_options.GoldYahooSymbol, sessionDate, cancellationToken);
+        var copperTask = TryFetchMacroSeriesAsync(_options.CopperYahooSymbol, sessionDate, cancellationToken);
 
-        await Task.WhenAll(us10YTask, brentTask, epheTask);
+        await Task.WhenAll(
+            us10YTask,
+            brentTask,
+            epheTask,
+            dxyTask,
+            vixTask,
+            us3MTask,
+            embTask,
+            goldTask,
+            copperTask);
 
         var us10Y = ReadMacroValue(await us10YTask, sessionDate, decimals: 3, changeInBasisPoints: true);
         var brent = ReadMacroValue(await brentTask, sessionDate, decimals: 2);
         var ephe = ReadMacroValue(await epheTask, sessionDate, decimals: 2);
+        var dxy = ReadMacroValue(await dxyTask, sessionDate, decimals: 2);
+        var vix = ReadMacroValue(await vixTask, sessionDate, decimals: 2);
+        var us3M = ReadMacroValue(await us3MTask, sessionDate, decimals: 3, changeInBasisPoints: true);
+        var emb = ReadMacroValue(await embTask, sessionDate, decimals: 2);
+        var gold = ReadMacroValue(await goldTask, sessionDate, decimals: 2);
+        var copper = ReadMacroValue(await copperTask, sessionDate, decimals: 3);
 
-        // The dials are context, not signals: a missing one is reported, never fabricated. The
-        // health ledger says how many of the three survived, so a permanently absent symbol is
-        // visible instead of being read as "no macro risk today".
-        var reported = new[] { us10Y.Close, brent.Close, ephe.Close }.Count(close => close is not null);
+        decimal? curveSpreadBps = us10Y.Close.HasValue && us3M.Close.HasValue
+            ? decimal.Round((us10Y.Close.Value - us3M.Close.Value) * 100m, 1, MidpointRounding.AwayFromZero)
+            : null;
+
+        // The dials are context, not signals: a missing one is reported, never fabricated.
+        var closes = new[]
+        {
+            us10Y.Close, brent.Close, ephe.Close,
+            dxy.Close, vix.Close, us3M.Close, emb.Close, gold.Close, copper.Close
+        };
+        var reported = closes.Count(close => close is not null);
 
         if (reported == 0)
         {
             _feedHealth.RecordFailure(
                 FeedSource.MacroDials,
-                "none of the three cross-asset dials (US 10Y, Brent, EPHE) reported.");
+                "none of the 9 cross-asset macro dials reported.");
         }
-        else if (reported < 3)
+        else if (reported < closes.Length)
         {
             _feedHealth.RecordDegraded(
                 FeedSource.MacroDials,
-                $"{reported} of 3 cross-asset dials reported; the rest stay unreported.",
+                $"{reported} of {closes.Length} cross-asset dials reported; the rest stay unreported.",
                 reported);
         }
         else
         {
-            _feedHealth.RecordSuccess(FeedSource.MacroDials, "3 of 3 cross-asset dials reported.", reported);
+            _feedHealth.RecordSuccess(FeedSource.MacroDials, $"{closes.Length} of {closes.Length} cross-asset dials reported.", reported);
         }
 
         return new MacroBenchmarks(
@@ -485,7 +560,19 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
             brent.Close,
             brent.Change,
             ephe.Close,
-            ephe.Change);
+            ephe.Change,
+            dxy.Close,
+            dxy.Change,
+            vix.Close,
+            vix.Change,
+            us3M.Close,
+            curveSpreadBps,
+            emb.Close,
+            emb.Change,
+            gold.Close,
+            gold.Change,
+            copper.Close,
+            copper.Change);
     }
 
     private async Task<IReadOnlyList<OhlcvBar>?> TryFetchMacroSeriesAsync(
@@ -1189,6 +1276,91 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
         }
 
         return result;
+    }
+
+    public async Task<IReadOnlyDictionary<string, Domain.Entities.StockFundamentalSnapshot>> FetchCompanyFundamentalsAsync(
+        IReadOnlyList<string> tickers,
+        DateOnly sessionDate,
+        decimal usdPhp,
+        IReadOnlyDictionary<string, decimal> closePricesByTicker,
+        CancellationToken cancellationToken = default)
+    {
+        var result = new Dictionary<string, Domain.Entities.StockFundamentalSnapshot>(StringComparer.OrdinalIgnoreCase);
+        if (_edgeFundamentals is null)
+        {
+            return result;
+        }
+
+        var targets = MarketDataOptions.DistinctNonBlank(tickers);
+        if (targets.Count == 0)
+        {
+            return result;
+        }
+
+        await Parallel.ForEachAsync(
+            targets,
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = CompanyDisclosureConcurrency,
+                CancellationToken = cancellationToken
+            },
+            async (ticker, token) =>
+            {
+                var raw = await _edgeFundamentals.FetchAsync(ticker, token);
+                if (raw is null)
+                {
+                    return;
+                }
+
+                closePricesByTicker.TryGetValue(ticker, out var closePrice);
+                var snapshot = FundamentalValuationCalculator.BuildSnapshot(
+                    ticker,
+                    sessionDate,
+                    closePrice,
+                    usdPhp,
+                    raw.Value.StockData,
+                    raw.Value.Financials);
+
+                lock (result)
+                {
+                    result[ticker] = snapshot;
+                }
+            });
+
+        return result;
+    }
+
+    public async Task<IReadOnlyList<Domain.Entities.InsiderTransaction>> FetchInsiderTransactionsAsync(
+        string ticker,
+        IReadOnlyList<StockDisclosure> disclosures,
+        DateOnly sessionDate,
+        IReadOnlySet<string> knownEdgeNos,
+        CancellationToken cancellationToken = default)
+    {
+        if (_edgeInsiders is null)
+        {
+            return Array.Empty<Domain.Entities.InsiderTransaction>();
+        }
+
+        return await _edgeInsiders.FetchAsync(
+            ticker,
+            disclosures,
+            sessionDate,
+            knownEdgeNos,
+            cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<DisclosureExcerptDto>>> FetchDisclosureExcerptsAsync(
+        IReadOnlyDictionary<string, IReadOnlyList<StockDisclosure>> disclosuresByTicker,
+        DateOnly sessionDate,
+        CancellationToken cancellationToken = default)
+    {
+        if (_edgeDisclosureBodies is null)
+        {
+            return new Dictionary<string, IReadOnlyList<DisclosureExcerptDto>>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        return await _edgeDisclosureBodies.FetchAsync(disclosuresByTicker, sessionDate, cancellationToken);
     }
 
     /// <summary>

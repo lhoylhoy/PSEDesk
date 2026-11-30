@@ -88,4 +88,82 @@ public interface ISignalRepository
         TrainedHorizonModel model,
         CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
+
+    Task<IReadOnlyDictionary<string, StockFundamentalSnapshot>> GetLatestFundamentalsAsync(
+        IReadOnlyList<string> tickers,
+        DateOnly asOfDate,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<string, StockFundamentalSnapshot>>(
+            new Dictionary<string, StockFundamentalSnapshot>(StringComparer.OrdinalIgnoreCase));
+
+    Task SaveFundamentalsAsync(
+        IReadOnlyList<StockFundamentalSnapshot> snapshots,
+        CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
+    Task<IReadOnlySet<string>> GetKnownInsiderEdgeNosAsync(
+        string ticker,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlySet<string>>(new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+    Task<IReadOnlyList<InsiderTransaction>> GetInsiderTransactionsAsync(
+        IReadOnlyList<string> tickers,
+        DateOnly fromDate,
+        DateOnly toDate,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<InsiderTransaction>>(Array.Empty<InsiderTransaction>());
+
+    Task SaveInsiderTransactionsAsync(
+        IReadOnlyList<InsiderTransaction> transactions,
+        CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
+    Task<IReadOnlyList<MacroCalendarEvent>> GetMacroEventsAsync(
+        DateOnly? fromDate = null,
+        DateOnly? toDate = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<MacroCalendarEvent>>(Array.Empty<MacroCalendarEvent>());
+
+    Task<MacroCalendarEvent> AddMacroEventAsync(
+        MacroCalendarEvent calendarEvent,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(calendarEvent);
+
+    Task<MacroEventDeleteResult> DeleteMacroEventAsync(
+        int id,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(MacroEventDeleteResult.NotFound);
+
+    Task<IReadOnlyList<TickerResearchNote>> GetResearchNotesAsync(
+        string? ticker = null,
+        DateOnly? asOfDate = null,
+        int? limit = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<TickerResearchNote>>(Array.Empty<TickerResearchNote>());
+
+    Task<IReadOnlyList<TickerResearchNote>> GetResearchNotesForTickersAsync(
+        IReadOnlyList<string> tickers,
+        DateOnly asOfDate,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<TickerResearchNote>>(Array.Empty<TickerResearchNote>());
+
+    Task<TickerResearchNote?> GetResearchNoteByIdAsync(
+        int id,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<TickerResearchNote?>(null);
+
+    Task<TickerResearchNote> AddResearchNoteAsync(
+        TickerResearchNote note,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(note);
+
+    Task<TickerResearchNote?> UpdateResearchNoteAsync(
+        TickerResearchNote note,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<TickerResearchNote?>(null);
+
+    Task<bool> DeleteResearchNoteAsync(
+        int id,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(false);
 }

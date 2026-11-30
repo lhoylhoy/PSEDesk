@@ -1,8 +1,178 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-11-29 (forecast accuracy, calibration & parity upgrade across backend + DTO types: backend **587 + 1 skipped**, frontend **93** tests + `tsc`/`vite build` clean)
-**Last feature pass:** 2026-11-29 (EF Core migration `20261128133534_AddForecastAccuracyAndProxyTrend`, proxy trend pillar, 18-feature model + collinear pruning + 3-fold expanding purged CV + Ridge expected-R head, barrier-label/outcome/backtest parity, server-edge LLM alignment)
-**Current task:** Completed forecast accuracy & pipeline parity sweep (uncommitted per repo convention). Open/future: Split quarantine / corporate-action adjustment (`Pillar 1B`) when ready.
+**Last updated:** 2026-11-30 (Milestone 2 — **Phase C slice 1 shipped**: the 63-session correlation haircut; backend **663 passed + 1 skipped**, frontend **101/101** + `tsc` clean, goldens byte-identical)
+**Last feature pass:** 2026-11-30 (`PortfolioCorrelationService` + `OrderTicketContext.CorrelationRiskMultiplier` + `CURRENT_BOOK:` `book correlation:` line — Phase C1)
+**Current task:** Milestone 2 — Phase C. C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration).
+
+## Session note (2026-11-30) — Phase C slice 1: the 63-session correlation haircut
+
+A candidate whose returns duplicate a holding the desk already owns is the same bet counted twice. C1 prices that
+duplication instead of trusting the sector and conglomerate caps to catch it (they cannot: `SM` and `SMPH` sit in
+different sectors).
+
+- **`PortfolioCorrelationService` (Application, pure).** Pearson ρ over the trailing **63** daily returns
+  (`ReturnWindow`), requiring **≥ 20** overlapping returns (`MinimumOverlappingReturns`) or no haircut at all. Bands:
+  ρ ≥ **0.85** → `0.50x`, **0.70–0.85** → `0.75x`, else `1.00x`. `BuildCloseSeries(metrics, asOfDate)` drops rows
+  dated **after** the book's session and non-positive closes, so re-running an old session cannot see a price it did
+  not have. `ComputeHaircut` takes the **worst positive** ρ against the open book (a negative ρ is a hedge, not a
+  duplicate) and **skips a same-ticker order** — a pyramid add is one position growing, and the pyramid ladder sizes
+  it. `MaxPairCorrelation` gives the worst holding-vs-holding pair for the prompt.
+- **Sizing.** `OrderTicketContext.CorrelationRiskMultiplier` (+ `CorrelationRiskWarning`) sits beside
+  `EventRiskMultiplier` and is multiplied into `riskFraction` **inside** the governor clamp, so it scales risk only:
+  levels, verdicts, lots-per-R and every published price are untouched. Default `1m` reproduces the old ticket.
+- **Wiring.** `PortfolioService.GetBookSizingSnapshotAsync` reads one `GetMetricsRangeAsync(session − 126 calendar
+  days)` only when the book is non-empty, bounds it at `snapshot.TradeDate` and hands it to `BookSizingSnapshot.For`,
+  which computes the haircut per candidate; a failure logs and sizes without it (never a 500 on a cash page).
+- **Prompt.** `CURRENT_BOOK:` gained `book correlation: SM/SMPH 0.93` (worst open pair ≥ 0.70) via
+  `PromptBookContextDto.BookMaxPairCorrelation`, with a matching rule in the system prompt. Additive and default-null,
+  so a book with no stored history prints exactly what it printed before.
+
+| Verification check | Outcome |
+| --- | --- |
+| `dotnet build PseSignalDesk.slnx --no-restore --disable-build-servers -m:1` | Clean (`0` warnings, `0` errors) |
+| `dotnet test tests/PseSignalDesk.Tests/PseSignalDesk.Tests.csproj --no-build` | **`663` passed, `1` skipped, `0` failed** (649 + 14 new); `backtest_*.json` untouched and `quantitative_filter_metrics.json` still differs on exactly 40 `BarrierStatsJson` + 40 `EmpiricalWinRateYear` values — **the haircut moved no bytes** |
+| `frontend` (`tsc --noEmit && npm test`) | `0` errors, **101/101** passed |
+
+New tests: `PortfolioCorrelationServiceTests` (identical series ρ=1, hedge ρ=−1 is never haircut, the band theory
+built from two orthogonal signals so 0.95/0.80/0.40 are the *design* correlations, worst-pair selection, thin
+overlap, flat series, unknown ticker/empty book/pyramid, point-in-time `BuildCloseSeries`), an
+`OrderTicketCalculatorTests` case (0.50x halves the funded risk and prints the warning), a `PortfolioServiceTests`
+end-to-end case (two names with identical daily returns → ticket funded at half), and an
+`OllamaPromptBuilderTests` case for the new line.
+
+
+## Session note (2026-11-30) — Milestone 1 (Phase A + Phase B): Pro Risk Governance & Horizon Decision Engines
+
+Closed the primary institutional decision-quality gaps without requiring a DB schema migration:
+
+1. **Phase A — Risk & Execution Honesty:**
+   - **PSE Conglomerate Look-Through (`PseCorporateGroupCatalog`):** Mapped 11 major PSE corporate groups (`SM Group`, `Ayala Group`, `San Miguel Group`, `Aboitiz Group`, `Gokongwei Group`, `MVP Group`, `GT Capital Group`, `Alliance Global Group`, `Villar Group`, `Filinvest Group`, `DMCI Group`), enforced 2-name / 35% exposure caps in `OrderTicketCalculator`, `BookSizingSnapshot`, `PortfolioService`, and `CURRENT_BOOK:` (`OllamaPromptBuilder`).
+   - **Macro Event-Risk Throttle (`BookSizingSnapshot.ResolveEventRiskThrottle`):** Scales risk to `0.50x` (`DAY`/`WEEK`) or `0.80x` (`MONTH`) when a `HIGH`-impact macro calendar event falls within `0..2` days (`YEAR` exempt).
+   - **OMS Blotter Gate Parity (`PortfolioService.OpenTradeAsync`):** Enforces hard drawdown halt, `LiveDriftStatus.HALTED`, sector count/exposure caps, conglomerate group count/exposure caps, and the 2% 20D ADV liquidity ceiling before booking a position (`400` on violation).
+   - **Limit-Order Entry Expiration (`HorizonProfile.MaxEntryWaitBars` & `SignalOutcomeService.ResolveItem`):** Unfilled limit entries expire cleanly as `UNFILLED` after `1`/`3`/`5`/`10` bars (`DAY`/`WEEK`/`MONTH`/`YEAR`) instead of filling on a crash-back months later.
+2. **Phase B — Horizon-Appropriate Decision Engines:**
+   - **Institutional Quantitative & Edge Integration (`FundamentalEdgeContext`):** Wired stored/live PSE Edge fundamentals, peer-relative sector valuation, Form 13-1 insider activity, and 5D/20D DQR foreign-flow streaks directly into `QuantitativeFilterService.SelectCandidates` (`ComputeInstitutionalSleeve`) and `ProbabilisticEdgeService.EvaluateSetup` (`ComputeInstitutionalTilt`), across both `SignalPipelineService` and `TickerResearchService`.
+   - **Horizon-Appropriate Trailing Stops (`HorizonProfile.UsesSma50Trail` & `PositionActionSignal.TRAIL_STOP_SMA50`):** Aligned `+1.5R` trailing stops across `ProbabilisticEdgeService`, `SignalOutcomeService`, `WaveTradePlanCalculator`, `PortfolioService`, `BacktestService`, `MoneyManagerTrainingService`, and the React terminal (`EMA20` for `DAY`/`WEEK`, `SMA50` for `MONTH`/`YEAR`).
+
+| Verification check | Outcome |
+| --- | --- |
+| `dotnet build PseSignalDesk.slnx --no-restore --disable-build-servers -m:1` | Clean (`0` warnings, `0` errors) |
+| `dotnet test tests/PseSignalDesk.Tests/PseSignalDesk.Tests.csproj --no-build` | `649` passed, `1` skipped (`Benchmark_reports_elapsed_time_and_allocations`), `0` failed; `backtest_DAY/WEEK/MONTH/YEAR.json` unchanged; `quantitative_filter_metrics.json` differs on exactly 40 `BarrierStatsJson` + 40 `EmpiricalWinRateYear` values (`YEAR` `SMA50` trail) |
+| `frontend` (`./node_modules/.bin/tsc --noEmit && npm test && npm run build`) | `0` errors, `101/101` passed, Vite build clean (`230ms`, `139 modules`) |
+
+**Post-walkthrough review (2026-11-30, same day).** Every Phase A/B claim was re-checked against the source and
+reproduced locally: build `0 warnings / 0 errors`, backend **649 passed + 1 skipped + 0 failed**, frontend
+**101/101** with `tsc` clean, and only `quantitative_filter_metrics.json` dirty in `Golden/` (all four
+`backtest_*.json` untouched). The review found the code correct and the memory bank stale, so `systemPatterns.md`
+(new Milestone 1 section + three corrected tilt/trail lines), `techContext.md` (612 → 649), `progress.md` (snapshot,
+counts, Milestone 1 section), `projectbrief.md` (561 → 649, 90 → 101) and `productContext.md`
+(`TRAIL_STOP_SMA50`) were reconciled, and the ranking seam was closed:
+`QuantitativeFilterService.ComputeRankScore(metric, profile, ctx)` is now the single composite behind
+`SelectCandidates`, `SelectDisclosureFanout` (it takes the same optional context, so a sleeve promotion cannot skip
+the per-company trap screen), the filing-body top-10 and `MarketDataMapper.ToCandidate`; the pipeline builds one
+context per candidate and reuses it for `SetupEdgeRequest`, and the filing-body ranking moved after the insider and
+foreign-flow lookups its sleeve reads. `ctx == null` reproduces the old score byte-for-byte — **no golden moved** —
+and four tests pin the equivalence, the sleeve addition + clamp, fan-out/candidate agreement and the prompt's
+printed score.
+
+One nuance worth keeping: the fan-out's context is loaded **before** disclosure enrichment (its ordering must not
+depend on the filings it exists to fetch), so its foreign-streak input can be one session older than the ranking
+context loaded after today's metrics are persisted. It orders one bounded fetch and never prices anything.
+
+Recorded decisions from that review: the event-risk throttle measures `DaysUntil` from the **stored session's own
+date** (a book with no fresh session throttles against the date it was sized from); the institutional sleeve
+**ranks** while the institutional tilt **prices** — the same evidence is intentionally used twice and must not be
+"de-duplicated" into one path; and `PseCorporateGroupCatalog` ownership (`GLO` Ayala, `CBC` SM) is asserted from
+public control structure, not derived from a feed.
+
+## Phase C plan (proposed 2026-11-30; C1 shipped, C2–C4 open) — portfolio construction & capital discipline
+
+Five shippable slices, in this order. C1–C3 need **no migration** and must leave every golden byte-identical;
+C4a/C4b are additive migrations with defaults that preserve today's books.
+
+1. ~~**C1 — 63-session correlation haircut.**~~ **Shipped 2026-11-30** — see the session note above. Landed as
+   `PortfolioCorrelationService` (Pearson, 63 returns, ≥ 20 overlap), `OrderTicketContext.CorrelationRiskMultiplier`
+   inside the governor clamp, per-candidate `BookSizingSnapshot.For` from one point-in-time range read, and the
+   `CURRENT_BOOK:` `book correlation:` line. Goldens byte-identical.
+2. **C2 — beta-adjusted net exposure.** `StockDailyMetric.Beta252d` is already computed per ticker, so this is
+   arithmetic, not ingestion: `NetBetaVsPsei = Σ (buyCost/equity × β)` with unreported names counted and reported.
+   New fields on `PortfolioSummaryDto` plus a `CURRENT_BOOK:` line. Advisory band only — never a gate, never a price.
+3. **C3 — weakest-holding swap analyzer.** Pure function over today's ranked candidates (via `ComputeRankScore`) and
+   the open book: propose a swap only when `candidateRank − heldRank ≥ threshold`, the held name is not ≥ +1R
+   (don't churn winners) and the candidate still has group/sector room. Read-only endpoint + a `CURRENT_BOOK:` line;
+   it never trades and never resizes.
+4. **C4a — per-horizon capital sleeves (migration).** Four sleeve percentages on `PortfolioAccount`, defaulted to
+   100% so an existing book is unchanged; `BookSizingSnapshot` divides the sleeve's equity budget by horizon and
+   `PortfolioService.OpenTradeAsync` rejects a trade that would exceed it (`400`, like the other OMS gates).
+5. **C4b — cash-dividend ledger (migration).** Persist the already-parsed `StockDividendEvent(ExDate,
+   AmountPerShare)` rows and add an idempotent `PortfolioDividend` credit keyed by `(Ticker, ExDate)`: gross, 10%
+   final withholding, net, credited only for shares held through the ex-date. Expose `GET /api/portfolio/dividends`
+   and fold the received amount into the summary. Two additive tables in one migration.
+
+Deferred (Phase D): Pillar 1B split/stock-dividend quarantine, live `eval-llm` / `PromptEvalService` benchmark.
+
+## Session note (2026-11-29) — LLM Decision-Quality Upgrade
+
+Upgraded Ollama Cloud context engineering and structured reasoning (no DB schema change, Golden snapshots byte-identical):
+
+1. **Peer-relative valuation (`FundamentalValuationCalculator.ComputePeerValuationByTicker`):**
+   - `SignalPipelineService` loads stored fundamentals across the broader `horizonMetrics` sector universe to compute same-sector medians (positive P/E, P/B, and ROE) and injects `% vs median` + `DISCOUNT`/`INLINE`/`PREMIUM` tags directly into each candidate's `fundamentals:` line.
+2. **Material PSE Edge filing body extractor (`PseEdgeDisclosureBodySource`):**
+   - Fetches plain-text excerpts from material catalyst filings (`FORM_17Q`, `FORM_17A`, `FORM_17C`, `DIVIDEND`, `SHARE_BUYBACK`, `SRO`, `FOO`, `TENDER_OFFER`, `INDEX_REBALANCE`) for the top 10 screened candidates (24h cached, bounded at `MaxDisclosureBodiesPerRun = 10` / `MaxDisclosureBodyExcerptsPerTicker = 2`), feeding `<untrusted_data>` fenced excerpts to both `BuildFastExtractionPrompt` and `BuildUserPrompt`.
+3. **Live book awareness (`BookSizingSnapshot.ToPromptContext` -> `CURRENT_BOOK:`):**
+   - Surfaces book equity, cash %, open heat vs. cap, drawdown posture, live drift, open positions (`weight %`, unrealized R, pyramid count), and sector cap utilization.
+4. **Episodic winner + stop-out reflection (`SignalOutcomeService.BuildDeskMemoryAsync`):**
+   - Extends `DeskMemorySummary` with `RecentWinners` (top 3 positive-R wins + prior `Thesis`) and enriches `RecentStopOuts` with fenced prior `Thesis` and `BearCase`.
+5. **Bear-first anti-anchoring schema (`OllamaPromptBuilder.ResponseSchemaJson` & `BuildSystemPrompt`):**
+   - Orders `bear_case` ahead of `conviction_score` in the JSON contract and instructs the model to write downside invalidation before assigning conviction.
+
+| Verification check | Outcome |
+| --- | --- |
+| `dotnet build PseSignalDesk.slnx --no-restore --disable-build-servers -m:1` | Clean (`0` warnings, `0` errors) |
+| `dotnet test tests/PseSignalDesk.Tests/PseSignalDesk.Tests.csproj --no-build` | `612` passed, `1` skipped (`Benchmark_reports_elapsed_time_and_allocations`), `0` failed; Golden snapshots byte-identical |
+| `frontend` (`./node_modules/.bin/tsc --noEmit && npm test && npm run build`) | `0` errors, `100/100` passed, Vite build clean (`237ms`, `139 modules`) |
+
+## Session note (2026-11-29) — Phases 2 & 3 (Tier 4/3 Research Vault + Scoped RAG + Tier 2 Comps Screener)
+
+1. **Tier 4/3 — Point-in-Time Ticker Research Vault & Scoped Knowledge Uploads:**
+   - Added `TickerResearchNote` entity (`CHANNEL_CHECK`, `EARNINGS_QA`, `MANAGEMENT_CALL`, `OPERATIONAL_KPI`, `THESIS_MEMO` + `BULLISH`/`NEUTRAL`/`BEARISH` conviction + optional `KpiSummary` and `SourceAttribution`), indexed on `(Ticker, AsOfDate)` in `20261129033402_AddTickerResearchVaultAndScopedKnowledge`.
+   - Added `GET/POST/PUT/DELETE /api/research/notes` with `confirmNoMnpi=true` gate (`400` otherwise) and point-in-time `AsOfDate <= runDate` scoping across `SignalPipelineService`, `TickerResearchService`, `SignalsController`, `ScreenerService`, and `<untrusted_data>` fenced `vault notes:` prompt blocks in `OllamaPromptBuilder`.
+   - Extended `KnowledgeDocument` and `KnowledgeChunk` with `TickersCsv`; `KnowledgeController.Upload` accepts optional `tickers` CSV, and `SqliteKnowledgeService.Fuse` boosts matching ticker uploads (`+0.018`) while slightly penalizing mismatched single-ticker docs (`-0.010`).
+2. **Tier 2 — Interactive Valuation & Factor Comps Screener (`ScreenerService` + `CompsScreenerDialog`):**
+   - `GET /api/research/screener?date=…&horizon=WEEK` computes per-sector peer medians (P/E, P/B, ROE, dividend yield, RS63d, turnover), sector-relative percentage deltas & `DISCOUNT`/`INLINE`/`PREMIUM`/`UNREPORTED` tags, and joins Form 13-1 insiders, DQR 5D/20D foreign streaks, trap flags, and Vault note counts.
+   - Added pure preset/sorting library `screenerFilters.ts` (`all_liquid`, `quality_value`, `insider_buying`, `foreign_accum`, `high_yield`, `momentum_leaders`), `CompsScreenerDialog.tsx` (`C` shortcut + More menu), `TickerResearchVaultPanel.tsx` embedded in both `TickerDetailDialog.tsx` and `ResearchDialog.tsx`, and ticker scoping in `KnowledgeBaseDialog.tsx`.
+
+| Verification check | Outcome |
+| --- | --- |
+| `dotnet build PseSignalDesk.slnx --no-restore --disable-build-servers -m:1` | Clean (`0` warnings, `0` errors) |
+| `dotnet test tests/PseSignalDesk.Tests/PseSignalDesk.Tests.csproj --no-build` | `607` passed, `1` skipped (`Benchmark_reports_elapsed_time_and_allocations`), `0` failed; Golden snapshots byte-identical |
+| `frontend` (`./node_modules/.bin/tsc --noEmit && npm test && npm run build`) | `0` errors, `100/100` passed (`screenerFilters.test.ts` + updated `shortcuts.test.ts`), Vite build clean (`232ms`, `139 modules`) |
+| Live `:5299` smoke on temp copy `/tmp/pse_signals_phase23_smoke.db` | Vault MNPI gate (`400`), note create/list/update/delete (`201`/`200`/`200`/`204`), `GET /api/research/screener` (`2026-11-27`, `61` rows, `9` sectors, confirming `2026-11-28` note stays excluded from `2026-11-27` session), scoped knowledge upload `tickers=ICT,BDO` + delete (`201`/`204`); `:5299` stopped cleanly |
+
+## Session note (2026-11-29) — Phase 1 Institutional Research Stack (Tier 1 + Tier 5)
+
+Implemented and verified Phase 1 of adapting the 5-tier institutional money-manager stack to PSEDesk's live-only PSE architecture:
+
+1. **Tier 1 — Deep PSE Edge Fundamentals & Valuation (`PseEdgeFundamentalsSource` + `FundamentalValuationCalculator`):**
+   - Added dedicated `StockFundamentalSnapshots` table (keeping `StockDailyMetric` untouched so all Golden snapshots stay byte-identical).
+   - Reads share structure (`stockData.do` reusing `edge-company:{cmpy_id}`) and Annual/Quarterly BS+IS (`financial_reports_view.do` cached 12h), with **per-section unit scaling** (`ParseCurrenciesAndScales` handles live `ICT` reporting Annual in bare `US Dollar` and Quarterly in `US Dollar in Thousands`), USD->PHP conversion via session `UsdPhp`, and a strict **consecutive-year TTM EPS guard** (`QuarterlyPeriodEnd.Year == AnnualPeriodEnd.Year + 1` — refuses to fabricate `JFC` TTM EPS from 2023 Annual + 2026 Q3).
+2. **Tier 1 — Form 13-1 Insider Shareholdings (`PseEdgeInsiderSource` + `PseDisclosureClassifier`):**
+   - Fixed `PseDisclosureClassifier` to classify `"Change in Shareholdings of Directors and Principal Officers"` / `"13-1"` as `DisclosureCategory.FORM_13_1`, captured `EdgeNo` from `openPopup(...)` in `PseEdgeDisclosureSource`, and wired `PseMarketDataProvider.FetchSingleStockAsync` to use per-company disclosures (`_companyDisclosures.FetchAsync`) with market-wide fallback.
+   - Added `InsiderTransactions` table keyed uniquely by `(EdgeNo, RowOrdinal)`, parsing `openDiscViewer.do` -> `downloadHtml.do` in parallel (common shares only; skips preferred series), summarized into 30D/90D net buying/selling (`NET_BUYING` / `NET_SELLING` / `MIXED` / `NONE`).
+3. **Tier 5 — Foreign Flow Streaks, Expanded Macro Dials & Event Calendar:**
+   - Added `ComputeForeignFlowStreak` (5D/20D cumulative DQR flow, signed buy/sell streak days, % of 20D turnover; `null` when unreported).
+   - Added 12 nullable macro columns to `DailyMarketSnapshots` (`DX-Y.NYB`, `^VIX`, `^IRX`, `10Y-3M` spread bps, `EMB`, `GC=F`, `HG=F`).
+   - Added `MacroCalendarEvents` table, `MacroCalendarInitializer` (9 baseline BSP/FOMC/CPI/GDP/PSEi/MSCI dates), and `GET/POST/DELETE /api/signals/macro-calendar` (`409` on built-in deletion).
+4. **Prompt, Pipeline & Frontend Terminal:**
+   - Updated `OllamaPromptBuilder` (expanded `CROSS-ASSET:`, `UPCOMING_MACRO_EVENTS:` with `<untrusted_data>` fencing, candidate `fundamentals:`, `insiders (30d/90d):` fenced, and `foreign streak:`), `SignalPipelineService`, `TickerResearchService`, and `SignalsController`.
+   - Updated `frontend` (`types/signals.ts`, `api/signalsApi.ts`, `plainAdvice.ts`, `RegimeStrip.tsx`, `MarketDirectionHero.tsx`, new shared `InstitutionalSnapshotPanels.tsx`, `TickerDetailDialog.tsx`, `ResearchDialog.tsx`).
+
+| Verification check | Outcome |
+| --- | --- |
+| `dotnet build PseSignalDesk.slnx --no-restore --disable-build-servers -m:1` | Clean (`0` warnings, `0` errors) |
+| `dotnet test tests/PseSignalDesk.Tests/PseSignalDesk.Tests.csproj --no-build` | `601` passed, `1` skipped (`Benchmark_reports_elapsed_time_and_allocations`), `0` failed; Golden snapshots byte-identical |
+| `frontend` (`./node_modules/.bin/tsc --noEmit && npm test && npm run build`) | `0` errors, `97/97` passed, Vite build clean (`219ms`) |
+| Live `:5299` smoke on temp copy `/tmp/pse_signals_tier15_smoke.db` | `ICT` (`P/E 22.39, P/B 9.34, ROE 48.17%, USD`), `JFC` (`P/E null, P/B 2.14, NET_SELLING -14.27M`), `BDO` (`P/E 7.42, P/B 0.98, ROE 13.1%, NET_BUYING +12.56M`), `SM` (`P/E 7.42, P/B 0.97, ROE 12.43%`); `PseEdgeDisclosures Ok`, `PseEdgeFundamentals Ok`, `PseEdgeInsiders Ok`; `9` macro events + `409`/`201`/`204` CRUD verified; `:5299` stopped cleanly |
 
 ## Session note (2026-11-29) — Forecast accuracy, calibration, and ledger/backtest/LLM parity
 

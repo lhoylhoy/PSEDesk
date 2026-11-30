@@ -131,7 +131,22 @@ public sealed record OllamaSignalRequest(
     // optional: a desk with no resolved picks prints nothing instead of inventing a record.
     DeskMemorySummary? DeskMemory = null,
     TrainedModelSummaryDto? LearnedModel = null,
-    IReadOnlyList<string>? DataQualityWarnings = null);
+    IReadOnlyList<string>? DataQualityWarnings = null,
+    // Expanded Tier 5 macro dials & upcoming event calendar.
+    decimal? DxyClose = null,
+    decimal? DxyChange20dPct = null,
+    decimal? VixClose = null,
+    decimal? VixChange20dPct = null,
+    decimal? Us3MYieldPct = null,
+    decimal? Us10Y3MSpreadBps = null,
+    decimal? EmbCloseUsd = null,
+    decimal? EmbChange20dPct = null,
+    decimal? GoldUsd = null,
+    decimal? GoldChange20dPct = null,
+    decimal? CopperUsd = null,
+    decimal? CopperChange20dPct = null,
+    IReadOnlyList<MacroCalendarEventDto>? UpcomingMacroEvents = null,
+    PromptBookContextDto? BookContext = null);
 
 public sealed record SignalCandidateInput(
     string Ticker,
@@ -184,7 +199,14 @@ public sealed record SignalCandidateInput(
     decimal? ReferenceNetRiskReward = null,
     decimal? ServerWinProbability = null,
     decimal? ServerExpectedValueR = null,
-    string? ServerEdgeVerdict = null);
+    string? ServerEdgeVerdict = null,
+    // Tier 1 & Tier 5 enrichments. Optional so replay/unit tests without fundamentals stay green.
+    StockFundamentalsDto? Fundamentals = null,
+    InsiderActivitySummaryDto? Insiders = null,
+    ForeignFlowStreakDto? ForeignFlowStreak = null,
+    TickerResearchNoteSummaryDto? ResearchNotes = null,
+    PeerValuationContextDto? PeerValuation = null,
+    IReadOnlyList<DisclosureExcerptDto>? DisclosureExcerpts = null);
 
 public sealed record PriorSignalInput(
     string Ticker,

@@ -40,7 +40,12 @@ public sealed record TickerResearchDto(
     // Ride-the-wave additions. Both are optional so a research response produced before
     // them still deserializes; a null position check means the reader did not say they own it.
     WaveTradePlanDto? WavePlan = null,
-    PositionAdviceDto? PositionAdvice = null);
+    PositionAdviceDto? PositionAdvice = null,
+    // Tier 1 & Tier 5 institutional enrichments.
+    StockFundamentalsDto? Fundamentals = null,
+    InsiderActivitySummaryDto? Insiders = null,
+    ForeignFlowStreakDto? ForeignFlowStreak = null,
+    TickerResearchNoteSummaryDto? ResearchNotes = null);
 
 /// <summary>
 /// The "I already own it" check: what the desk would do with an existing position, priced

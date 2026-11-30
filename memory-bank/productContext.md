@@ -55,8 +55,9 @@ Philippine equity research is noisy: thin names can look technically perfect unt
 | Weinstein stage | `STAGE_1`…`STAGE_4`, `null` | Trend stage from the close vs SMA150; `YEAR` prefers `STAGE_2` |
 | Net foreign flow | `decimal?` | Reported only when an official PSE Daily Quotation Report was parsed (live template or operator upload); otherwise `null` → UI shows `—` / `unreported`, with `foreignFlowSource` naming the provenance |
 | Cross-asset dials | `decimal?` | US 10Y close (%) + 20D change (bps), Brent (USD, 20D %), EPHE (USD, 20D %); each is independently `null` when its feed is missing or stale |
-| Position action | `HOLD`, `STOP_BREACHED`, `TARGET_REACHED`, `MOVE_STOP_TO_BREAKEVEN`, `TRAIL_STOP_EMA20`, `TIME_STOP_DUE` | The blotter's deterministic exit instruction for an open position (barrier verdicts only after a real session) |
+| Position action | `HOLD`, `STOP_BREACHED`, `TARGET_REACHED`, `MOVE_STOP_TO_BREAKEVEN`, `TRAIL_STOP_EMA20`, `TRAIL_STOP_SMA50`, `TIME_STOP_DUE` | The blotter's deterministic exit instruction for an open position (barrier verdicts only after a real session); the trail anchor follows the horizon (`EMA20` DAY/WEEK, `SMA50` MONTH/YEAR) |
 | Research source | `live`, `stored` | Whether the deep dive was priced from a fresh single-symbol chart or the latest stored session (with that session's own date) |
+| Correlated duplicate | `0.50x`, `0.75x`, `1.00x` (never shown as a separate verdict) | A candidate whose 63-session returns move with a holding the book already owns is funded at half (ρ ≥ 0.85) or three quarters (0.70–0.85) of its risk unit; the ticket carries one plain-language warning naming the holding, and nothing about the price, stop or target changes |
 
 ## UX copy / tone guidelines (as implemented)
 

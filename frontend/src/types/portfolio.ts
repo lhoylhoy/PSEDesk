@@ -40,6 +40,7 @@ export type PositionAction =
   | 'TARGET_REACHED'
   | 'MOVE_STOP_TO_BREAKEVEN'
   | 'TRAIL_STOP_EMA20'
+  | 'TRAIL_STOP_SMA50'
   | 'TIME_STOP_DUE';
 
 /** One open blotter position marked to the latest stored session, every peso fee-paid. */

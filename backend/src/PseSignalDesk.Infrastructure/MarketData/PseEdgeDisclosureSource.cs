@@ -15,7 +15,7 @@ namespace PseSignalDesk.Infrastructure.MarketData;
 /// One row of a PSE Edge disclosure table: what was filed, the session it belongs to, and the
 /// exact time it hit the wire when the exchange publishes one.
 /// </summary>
-internal sealed record EdgeFiling(DateOnly Date, string Headline, TimeOnly? FiledAtPht);
+internal sealed record EdgeFiling(DateOnly Date, string Headline, TimeOnly? FiledAtPht, string? EdgeNo = null);
 
 /// <summary>
 /// Resolves a ticker to the exchange's own <c>cmpy_id</c> through the Edge symbol search. Both
@@ -106,6 +106,11 @@ internal sealed class PseEdgeDisclosureSource
         "<a[^>]*>(?<text>[^<]{1,240})</a>",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>The exchange's popup launcher carries the immutable filing identifier.</summary>
+    private static readonly Regex EdgePopupRegex = new(
+        @"openPopup\('(?<id>[a-zA-Z0-9]+)'\)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     /// <summary>Page furniture that is a link but never a filing subject.</summary>
     private static readonly Regex NoiseTextRegex = new(
         @"^(?:view|download|print|share|more|read|details?|back|next|previous)\b",
@@ -192,7 +197,8 @@ internal sealed class PseEdgeDisclosureSource
                     filing.Headline,
                     "Disclosure",
                     "PSE Edge",
-                    filing.FiledAtPht))
+                    filing.FiledAtPht,
+                    filing.EdgeNo))
                 .ToList();
 
             if (disclosures.Count == 0)
@@ -347,10 +353,17 @@ internal sealed class PseEdgeDisclosureSource
             DateOnly? date = null;
             TimeOnly? fileTime = null;
             string? headline = null;
+            string? edgeNo = null;
 
             foreach (Match cellMatch in TableCellRegex.Matches(row))
             {
                 var cell = cellMatch.Groups["cell"].Value;
+                var popupMatch = EdgePopupRegex.Match(cell);
+                if (edgeNo is null && popupMatch.Success)
+                {
+                    edgeNo = popupMatch.Groups["id"].Value.Trim();
+                }
+
                 var anchor = AnchorTextRegex.Match(cell);
                 var text = CleanText(anchor.Success ? anchor.Groups["text"].Value : cell);
 
@@ -380,7 +393,7 @@ internal sealed class PseEdgeDisclosureSource
                 continue;
             }
 
-            filings.Add(new EdgeFiling(date.Value, headline, fileTime));
+            filings.Add(new EdgeFiling(date.Value, headline, fileTime, edgeNo));
         }
 
         return filings;

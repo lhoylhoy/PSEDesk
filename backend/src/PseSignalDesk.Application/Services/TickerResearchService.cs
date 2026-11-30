@@ -171,6 +171,26 @@ public sealed class TickerResearchService
             .FirstOrDefault(s => string.Equals(s.Sector, metric.Sector, StringComparison.OrdinalIgnoreCase))
             ?.CompositeScore;
 
+        var (fundamentalsDto, insidersDto, streakDto, notesDto) = await LoadTickerInstitutionalContextAsync(
+            ticker,
+            asOfDate,
+            metric.ClosePrice,
+            latestSnapshot?.UsdPhp ?? 0m,
+            disclosures,
+            string.Equals(dataSource, "live", StringComparison.Ordinal),
+            cancellationToken);
+
+        var peerValuation = await TryResolvePeerValuationAsync(
+            metric,
+            fundamentalsDto,
+            latestSnapshot?.TradeDate ?? asOfDate,
+            cancellationToken);
+
+        var institutionalContext =
+            fundamentalsDto is null && peerValuation is null && insidersDto is null && streakDto is null
+                ? null
+                : new FundamentalEdgeContext(fundamentalsDto, peerValuation, insidersDto, streakDto);
+
         var assessment = _edge.EvaluateSetup(new SetupEdgeRequest(
             plan.Entry,
             plan.StopLoss,
@@ -200,7 +220,8 @@ public sealed class TickerResearchService
                 latestSnapshot?.BreadthAboveSma50Pct,
                 latestSnapshot?.PseiRealizedVol20dPct,
                 sectorScore),
-            BarrierStats: barrierStats.Trials > 0 ? barrierStats : null));
+            BarrierStats: barrierStats.Trials > 0 ? barrierStats : null,
+            InstitutionalContext: institutionalContext));
 
         OrderTicketDto? ticket = null;
 
@@ -233,7 +254,8 @@ public sealed class TickerResearchService
             metric.ClosePrice,
             metric.Ema20,
             assessment.Verdict,
-            horizon);
+            horizon,
+            metric.Sma50);
 
         // An owner supplies their own average cost; the desk then answers the only question
         // that matters to them ("what do I do with this position?") instead of pricing a new
@@ -247,7 +269,8 @@ public sealed class TickerResearchService
                 heldShares,
                 atr,
                 metric.Ema20,
-                horizon)
+                horizon,
+                metric.Sma50)
             : null;
 
         return new TickerResearchDto(
@@ -285,7 +308,307 @@ public sealed class TickerResearchService
             dataSource,
             AiThesis: null,
             WavePlan: wavePlan,
-            PositionAdvice: positionAdvice);
+            PositionAdvice: positionAdvice,
+            Fundamentals: fundamentalsDto,
+            Insiders: insidersDto,
+            ForeignFlowStreak: streakDto,
+            ResearchNotes: notesDto);
+    }
+
+    private async Task<(
+        StockFundamentalsDto? Fundamentals,
+        InsiderActivitySummaryDto? Insiders,
+        ForeignFlowStreakDto? ForeignStreak,
+        TickerResearchNoteSummaryDto? ResearchNotes)> LoadTickerInstitutionalContextAsync(
+        string ticker,
+        DateOnly asOfDate,
+        decimal closePrice,
+        decimal usdPhp,
+        IReadOnlyList<StockDisclosure> disclosures,
+        bool fetchLive,
+        CancellationToken cancellationToken)
+    {
+        StockFundamentalsDto? fundamentals = null;
+        InsiderActivitySummaryDto? insiders = null;
+        ForeignFlowStreakDto? streak = null;
+        TickerResearchNoteSummaryDto? notesSummary = null;
+
+        StockFundamentalSnapshot? fetchedSnapshot = null;
+        IReadOnlyList<InsiderTransaction> fetchedInsiders = Array.Empty<InsiderTransaction>();
+
+        if (fetchLive)
+        {
+            var hasForm13_1 = disclosures.Any(d =>
+                !string.IsNullOrWhiteSpace(d.EdgeNo) &&
+                PseDisclosureClassifier.Classify(d.Headline).Category == DisclosureCategory.FORM_13_1);
+
+            IReadOnlySet<string> knownEdgeNos = hasForm13_1
+                ? await SafeGetKnownEdgeNosAsync(ticker, cancellationToken)
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var fundamentalsTask = TryFetchLiveFundamentalsAsync(
+                ticker,
+                asOfDate,
+                closePrice,
+                usdPhp,
+                cancellationToken);
+
+            var insidersTask = hasForm13_1
+                ? TryFetchLiveInsidersAsync(ticker, disclosures, asOfDate, knownEdgeNos, cancellationToken)
+                : Task.FromResult<IReadOnlyList<InsiderTransaction>>(Array.Empty<InsiderTransaction>());
+
+            await Task.WhenAll(fundamentalsTask, insidersTask);
+
+            fetchedSnapshot = await fundamentalsTask;
+            fetchedInsiders = await insidersTask;
+
+            if (fetchedSnapshot is not null)
+            {
+                fundamentals = FundamentalValuationCalculator.ToDto(fetchedSnapshot);
+                try
+                {
+                    await _signals.SaveFundamentalsAsync(new[] { fetchedSnapshot }, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception)
+                {
+                    // Best-effort persistence.
+                }
+            }
+
+            if (fetchedInsiders.Count > 0)
+            {
+                try
+                {
+                    await _signals.SaveInsiderTransactionsAsync(fetchedInsiders, cancellationToken);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception)
+                {
+                    // Best-effort persistence.
+                }
+            }
+        }
+
+        if (fundamentals is null)
+        {
+            try
+            {
+                var stored = await _signals.GetLatestFundamentalsAsync(new[] { ticker }, asOfDate, cancellationToken);
+                if (stored.TryGetValue(ticker, out var storedSnap))
+                {
+                    fundamentals = FundamentalValuationCalculator.ToDto(storedSnap);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                // Best-effort.
+            }
+        }
+
+        try
+        {
+            var combinedInsiders = new List<InsiderTransaction>(fetchedInsiders);
+
+            var storedInsiders = await _signals.GetInsiderTransactionsAsync(
+                new[] { ticker },
+                asOfDate.AddDays(-90),
+                asOfDate,
+                cancellationToken);
+
+            var seenKeys = new HashSet<(string EdgeNo, int Ordinal)>(
+                combinedInsiders.Select(t => (t.EdgeNo.ToUpperInvariant(), t.RowOrdinal)));
+            foreach (var row in storedInsiders)
+            {
+                if (seenKeys.Add((row.EdgeNo.ToUpperInvariant(), row.RowOrdinal)))
+                {
+                    combinedInsiders.Add(row);
+                }
+            }
+
+            if (combinedInsiders.Count > 0)
+            {
+                var summary = FundamentalValuationCalculator.SummarizeInsiders(combinedInsiders, asOfDate);
+                if (!string.Equals(summary.Signal, "NONE", StringComparison.OrdinalIgnoreCase) ||
+                    summary.RecentTransactions.Count > 0)
+                {
+                    insiders = summary;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Best-effort.
+        }
+
+        try
+        {
+            var metrics = await _signals.GetMetricsRangeAsync(asOfDate.AddDays(-35), cancellationToken);
+            var tickerMetrics = metrics
+                .Where(m => string.Equals(m.Ticker, ticker, StringComparison.OrdinalIgnoreCase) && m.TradeDate <= asOfDate)
+                .ToList();
+            streak = FundamentalValuationCalculator.ComputeForeignFlowStreak(tickerMetrics);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Best-effort.
+        }
+
+        try
+        {
+            var notes = await _signals.GetResearchNotesAsync(ticker, asOfDate, cancellationToken: cancellationToken);
+            notesSummary = FundamentalValuationCalculator.SummarizeResearchNotes(notes, asOfDate);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Best-effort.
+        }
+
+        return (fundamentals, insiders, streak, notesSummary);
+    }
+
+    private async Task<PeerValuationContextDto?> TryResolvePeerValuationAsync(
+        StockDailyMetric metric,
+        StockFundamentalsDto? tickerFundamentals,
+        DateOnly sessionDate,
+        CancellationToken cancellationToken)
+    {
+        if (tickerFundamentals is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var universeMetrics = await _signals.GetMetricsAsync(sessionDate, cancellationToken);
+            if (universeMetrics.Count == 0)
+            {
+                return null;
+            }
+
+            var peerTickers = universeMetrics
+                .Where(m => string.Equals(m.Sector, metric.Sector, StringComparison.OrdinalIgnoreCase))
+                .Select(m => m.Ticker)
+                .Append(metric.Ticker)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var stored = await _signals.GetLatestFundamentalsAsync(peerTickers, sessionDate, cancellationToken);
+            var fundMap = stored.ToDictionary(
+                kvp => kvp.Key,
+                kvp => FundamentalValuationCalculator.ToDto(kvp.Value),
+                StringComparer.OrdinalIgnoreCase);
+            fundMap[metric.Ticker] = tickerFundamentals;
+
+            var scopedUniverse = universeMetrics.Any(m => string.Equals(m.Ticker, metric.Ticker, StringComparison.OrdinalIgnoreCase))
+                ? universeMetrics
+                : universeMetrics.Append(metric).ToList();
+
+            var peerMap = FundamentalValuationCalculator.ComputePeerValuationByTicker(scopedUniverse, fundMap);
+            return peerMap.GetValueOrDefault(metric.Ticker);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private async Task<IReadOnlySet<string>> SafeGetKnownEdgeNosAsync(
+        string ticker,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _signals.GetKnownInsiderEdgeNosAsync(ticker, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private async Task<StockFundamentalSnapshot?> TryFetchLiveFundamentalsAsync(
+        string ticker,
+        DateOnly asOfDate,
+        decimal closePrice,
+        decimal usdPhp,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var fetched = await _marketData.FetchCompanyFundamentalsAsync(
+                new[] { ticker },
+                asOfDate,
+                usdPhp,
+                new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase) { [ticker] = closePrice },
+                cancellationToken);
+
+            return fetched.TryGetValue(ticker, out var snap) ? snap : null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private async Task<IReadOnlyList<InsiderTransaction>> TryFetchLiveInsidersAsync(
+        string ticker,
+        IReadOnlyList<StockDisclosure> disclosures,
+        DateOnly asOfDate,
+        IReadOnlySet<string> knownEdgeNos,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _marketData.FetchInsiderTransactionsAsync(
+                ticker,
+                disclosures,
+                asOfDate,
+                knownEdgeNos,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return Array.Empty<InsiderTransaction>();
+        }
     }
 
     /// <summary>

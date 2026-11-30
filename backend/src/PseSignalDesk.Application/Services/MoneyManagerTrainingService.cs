@@ -302,7 +302,12 @@ public sealed class MoneyManagerTrainingService
                         continue;
                     }
 
-                    var outcome = SimulateBarrier(bars, index, ema20, metric, profile);
+                    var outcome = SimulateBarrier(
+                        bars,
+                        index,
+                        profile.UsesSma50Trail ? prefilter.Sma50Series : ema20,
+                        metric,
+                        profile);
                     if (outcome is null)
                     {
                         continue;
