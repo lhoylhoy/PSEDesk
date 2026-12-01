@@ -14,7 +14,7 @@ public sealed class PseDailyQuotationParserTests
     private static readonly IReadOnlySet<string> Tracked =
         new HashSet<string>(new[] { "ICT", "SM", "BDO", "TEL", "JFC" }, StringComparer.OrdinalIgnoreCase);
 
-    private readonly PseDailyQuotationParser _parser = new(Tracked);
+    private readonly PseDailyQuotationParser _parser = new();
 
     [Fact]
     public void Parse_reads_a_csv_export_by_header_name_and_keeps_the_sign()
@@ -31,7 +31,7 @@ public sealed class PseDailyQuotationParserTests
             "Net Foreign Total,,,,40000000"
         });
 
-        var report = _parser.Parse("dqr-20261124.csv", Encoding.UTF8.GetBytes(csv));
+        var report = _parser.Parse("dqr-20261124.csv", Encoding.UTF8.GetBytes(csv), Tracked);
 
         Assert.True(report.HasData);
         Assert.Equal(new DateOnly(2026, 11, 24), report.ReportDate);
@@ -55,7 +55,7 @@ public sealed class PseDailyQuotationParserTests
             "JFC\t210.00\t300,000,000.00\t8,000,000.00\tSuspended"
         });
 
-        var report = _parser.Parse("dqr.tsv", Encoding.UTF8.GetBytes(tsv));
+        var report = _parser.Parse("dqr.tsv", Encoding.UTF8.GetBytes(tsv), Tracked);
 
         Assert.Equal(-12_500_000m, report.ByTicker["ICT"].NetForeignPhp);
         Assert.DoesNotContain("JFC", report.ByTicker.Keys);
@@ -76,7 +76,7 @@ public sealed class PseDailyQuotationParserTests
             "TEL"
         });
 
-        var report = _parser.Parse("dqr.txt", Encoding.UTF8.GetBytes(text));
+        var report = _parser.Parse("dqr.txt", Encoding.UTF8.GetBytes(text), Tracked);
 
         Assert.Equal(new DateOnly(2026, 11, 24), report.ReportDate);
         Assert.Equal(12_500_000m, report.ByTicker["ICT"].NetForeignPhp);
@@ -98,7 +98,7 @@ public sealed class PseDailyQuotationParserTests
             "BDO,BDO Unibank,150.00,\"1,000,000.00\",\"(2,500,000.00)\""
         });
 
-        var report = _parser.Parse("dqr-20261124.csv", Encoding.UTF8.GetBytes(csv));
+        var report = _parser.Parse("dqr-20261124.csv", Encoding.UTF8.GetBytes(csv), Tracked);
 
         Assert.Equal(25_000_000m, report.ByTicker["ICT"].NetForeignPhp);
         Assert.Null(report.ByTicker["ICT"].ValueTurnoverPhp);
@@ -111,12 +111,12 @@ public sealed class PseDailyQuotationParserTests
     [Fact]
     public void Parse_returns_an_empty_report_for_unrelated_or_broken_content()
     {
-        Assert.False(_parser.Parse("empty.csv", Array.Empty<byte>()).HasData);
-        Assert.False(_parser.Parse("notes.txt", Encoding.UTF8.GetBytes("lunch at 12")).HasData);
+        Assert.False(_parser.Parse("empty.csv", Array.Empty<byte>(), Tracked).HasData);
+        Assert.False(_parser.Parse("notes.txt", Encoding.UTF8.GetBytes("lunch at 12"), Tracked).HasData);
 
         // A .pdf extension with no readable PDF body must degrade to "unreported", not throw.
         var brokenPdf = Encoding.ASCII.GetBytes("%PDF-1.7 not really a document");
-        Assert.False(_parser.Parse("dqr.pdf", brokenPdf).HasData);
+        Assert.False(_parser.Parse("dqr.pdf", brokenPdf, Tracked).HasData);
     }
 
     [Fact]
@@ -129,9 +129,55 @@ public sealed class PseDailyQuotationParserTests
             "ICT,430.00,1250000000,25000000"
         });
 
-        var report = _parser.Parse("dqr.csv", Encoding.UTF8.GetBytes(csv));
+        var report = _parser.Parse("dqr.csv", Encoding.UTF8.GetBytes(csv), Tracked);
 
         var quote = Assert.Single(report.ByTicker.Values);
         Assert.Equal("ICT", quote.Ticker);
+    }
+
+    [Fact]
+    public void Parse_reads_a_name_the_compiled_catalog_never_carried()
+    {
+        // The vocabulary is the caller's — the session's live universe — so a name outside the
+        // curated catalog must parse exactly like any other. Anything else is a preselected import.
+        var universe = new HashSet<string>(
+            PseTickerCatalog.All.Select(info => info.Ticker).Append("APX"),
+            StringComparer.OrdinalIgnoreCase);
+
+        // APX (Apex Mining) is not in the compiled catalog; assert that premise explicitly.
+        Assert.Null(PseTickerCatalog.Find("APX"));
+
+        var csv = string.Join('\n', new[]
+        {
+            "Ticker,Close,Value,Net Foreign",
+            "APX,4.85,120000000,17500000"
+        });
+
+        var report = _parser.Parse("dqr.csv", Encoding.UTF8.GetBytes(csv), universe);
+
+        Assert.Equal(17_500_000m, report.ByTicker["APX"].NetForeignPhp);
+        Assert.Equal(4.85m, report.ByTicker["APX"].ClosePrice!.Value);
+    }
+
+    [Fact]
+    public void Parse_prefers_the_longest_listed_symbol_on_a_whitespace_row()
+    {
+        // "SM Prime Holdings, Inc. SMPH" names two listed symbols, and the shorter one is a prefix
+        // of the longer. With the whole exchange as the vocabulary this collision is common, so the
+        // longest match wins instead of whichever token appears first.
+        var universe = new HashSet<string>(
+            new[] { "SM", "SMPH", "ICT" },
+            StringComparer.OrdinalIgnoreCase);
+
+        var text = string.Join('\n', new[]
+        {
+            "SM Prime Holdings, Inc. SMPH 35.10 250,000,000.00 12,000,000.00"
+        });
+
+        var report = _parser.Parse("dqr.txt", Encoding.UTF8.GetBytes(text), universe);
+
+        Assert.True(report.ByTicker.ContainsKey("SMPH"));
+        Assert.False(report.ByTicker.ContainsKey("SM"));
+        Assert.Equal(12_000_000m, report.ByTicker["SMPH"].NetForeignPhp);
     }
 }

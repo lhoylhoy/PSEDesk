@@ -69,6 +69,29 @@ public sealed class MarketDataCache
     /// <summary>Drops every entry. A manual run calls this so it always sees the newest tape.</summary>
     public void Clear() => _entries.Clear();
 
+    /// <summary>
+    /// Returns the cached value for <paramref name="key"/> when a fresh, completed entry exists —
+    /// without starting a fetch. A sync caller that cannot await one (the terminal's name search
+    /// reading the discovered directory) reads through this, so the value survives transient
+    /// provider instances: the cache is the singleton, not the client.
+    /// </summary>
+    public bool TryPeek<T>(string key, TimeSpan ttl, out T value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        if (_entries.TryGetValue(key, out var entry) &&
+            IsFresh(entry, _time.GetUtcNow(), ttl) &&
+            entry.Task.IsCompletedSuccessfully &&
+            entry.Task.Result is T typed)
+        {
+            value = typed;
+            return true;
+        }
+
+        value = default!;
+        return false;
+    }
+
     private Entry Resolve<T>(string key, TimeSpan ttl, Func<Task<T>> factory)
     {
         var now = _time.GetUtcNow();

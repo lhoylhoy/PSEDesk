@@ -67,6 +67,37 @@ public sealed class MarketDataOptions
         "https://edge.pse.com.ph/autoComplete/searchCompanyNameSymbol.ax";
 
     /// <summary>
+    /// Whether the traded universe is discovered live from the exchange's own company directory
+    /// instead of the compiled <see cref="PseTickerCatalog"/>. On by default: with it off the
+    /// screen can only ever rank the catalog's own names, which makes the Top 10 depend on a source
+    /// edit rather than on the tape. Turn it off only to reproduce an older session or to run with
+    /// no directory traffic at all.
+    /// </summary>
+    public bool EnablePseEdgeUniverse { get; set; } = true;
+
+    /// <summary>
+    /// PSE Edge company directory — the exchange's own list of listed companies, fifty rows per
+    /// page with company name, stock symbol, sector, subsector and listing date. It is paged by
+    /// <c>pageNo</c> and reports its own total, so the source walks pages until one adds no row.
+    /// </summary>
+    public string PseEdgeCompanyDirectoryUrl { get; set; } =
+        "https://edge.pse.com.ph/companyDirectory/search.ax";
+
+    /// <summary>
+    /// Upper bound on the directory pages walked. The exchange printed 284 listings over six pages
+    /// on 2026-12-01; the bound exists so a pager that never ends cannot spin, not to cap the
+    /// universe.
+    /// </summary>
+    public int PseEdgeCompanyDirectoryMaxPages { get; set; } = 12;
+
+    /// <summary>
+    /// How long the company directory stays cached, in minutes. A listing is static metadata that
+    /// changes a few times a year, so this is measured in hours (default twelve) rather than the
+    /// ten minutes a daily bar gets.
+    /// </summary>
+    public int PseEdgeCompanyDirectoryCacheMinutes { get; set; } = 720;
+
+    /// <summary>
     /// PSE Edge company page, used to resolve the common security's <c>security_id</c> for a
     /// company (a company can list preferred series next to the common).
     /// </summary>

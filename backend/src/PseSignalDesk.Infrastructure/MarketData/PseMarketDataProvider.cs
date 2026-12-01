@@ -164,6 +164,13 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
     private readonly IReadOnlyList<string> _proxyConstituents;
 
     /// <summary>
+    /// The exchange's own company directory, used to discover the traded universe live. Null when
+    /// <see cref="MarketDataOptions.EnablePseEdgeUniverse"/> is off, in which case the compiled
+    /// catalog is the universe and the screen can only ever rank its names.
+    /// </summary>
+    private readonly PseEdgeCompanyDirectory? _companyDirectory;
+
+    /// <summary>
     /// The exchange's own daily history, used when a Yahoo chart carries no series. Null when
     /// <see cref="MarketDataOptions.EnablePseEdgeHistory"/> is off.
     /// </summary>
@@ -207,6 +214,9 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
         _feedHealth = feedHealth ?? new FeedHealthRegistry();
         _indexSymbols = MarketDataOptions.DistinctNonBlank(_options.IndexYahooSymbols);
         _proxyConstituents = MarketDataOptions.DistinctNonBlank(_options.IndexProxyConstituents);
+        _companyDirectory = _options.EnablePseEdgeUniverse && _options.EnablePseEdgeHistory
+            ? new PseEdgeCompanyDirectory(httpClient, _options, _cache, logger, _feedHealth)
+            : null;
         _edgeHistory = _options.EnablePseEdgeHistory
             ? new PseEdgeHistorySource(httpClient, _options, _cache, logger, _feedHealth)
             : null;
@@ -269,11 +279,16 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
         // charts are already in flight. The stock stage still reads the disclosure map — it
         // attaches each ticker's headlines — but it only awaits that map once its own chart has
         // landed, so a slow Edge page no longer holds up 24 chart downloads.
+        // The universe is resolved once and awaited by everyone who needs it: the stock fan-out
+        // decides who is fetched, the Edge pages decide whose filing is whose, and the DQR decides
+        // which printed symbols are names it recognizes. Resolving it once keeps those three views
+        // of "the market" identical within one session.
+        var universeTask = ResolveUniverseAsync(cancellationToken);
         var usdPhpTask = FetchUsdPhpAsync(sessionDate, lookbackDays, cancellationToken);
-        var disclosuresTask = FetchDisclosuresAsync(sessionDate, cancellationToken);
-        var quotationTask = TryFetchQuotationReportAsync(sessionDate, cancellationToken);
+        var disclosuresTask = FetchDisclosuresAsync(sessionDate, universeTask, cancellationToken);
+        var quotationTask = TryFetchQuotationReportAsync(sessionDate, universeTask, cancellationToken);
         var macroTask = FetchMacroBenchmarksAsync(sessionDate, cancellationToken);
-        var stocksTask = FetchStocksAsync(sessionDate, disclosuresTask, lookbackDays, cancellationToken);
+        var stocksTask = FetchStocksAsync(sessionDate, universeTask, disclosuresTask, lookbackDays, cancellationToken);
 
         await Task.WhenAll(usdPhpTask, disclosuresTask, quotationTask, macroTask, stocksTask);
 
@@ -352,20 +367,97 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
     }
 
     /// <summary>
-    /// Whether the symbol is part of the tracked catalog. The research endpoint uses it to
-    /// label a name as "researched on demand" instead of guessing from the data source.
+    /// Whether the symbol is part of the live listed universe. The research endpoint uses it to
+    /// label a name as "ranked" instead of "researched on demand". The answer comes from the
+    /// exchange directory read for this process, never from a compiled list: a name the exchange
+    /// lists is ranked whether or not any curated metadata exists for it.
     /// </summary>
-    public bool IsTracked(string symbol) =>
-        PseTickerCatalog.Find((symbol ?? string.Empty).Trim()) is not null;
+    public bool IsTracked(string symbol)
+    {
+        var ticker = (symbol ?? string.Empty).Trim();
+
+        return ticker.Length > 0 &&
+               ListedUniverse().Any(info => string.Equals(info.Ticker, ticker, StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>
-    /// The tracked catalog as plain metadata, so the terminal can search by company name and
-    /// the research endpoint can resolve "Jollibee" to JFC without ever asking the model.
+    /// The listed universe as plain metadata, so the terminal can search by company name and the
+    /// research endpoint can resolve "Jollibee" to JFC without ever asking the model. It reads the
+    /// directory copy this process has already fetched; a caller that must not serve a stale list
+    /// uses <see cref="GetCatalogAsync"/>.
     /// </summary>
-    public IReadOnlyList<CatalogStockDto> GetCatalog() =>
-        PseTickerCatalog.All
+    public IReadOnlyList<CatalogStockDto> GetCatalog() => ToCatalog(ListedUniverse());
+
+    /// <summary>
+    /// The listed universe as plain metadata, discovered from the exchange on demand. This is the
+    /// catalogue the terminal searches: 283 listed equities on 2026-12-01, not a compiled
+    /// sixty-four. A directory that cannot be read falls back to the curated rows — search must
+    /// still answer — while a <em>run</em> refuses to rank at all (see
+    /// <see cref="ResolveUniverseAsync"/>), because a narrowed screen is a preselected one.
+    /// </summary>
+    public async Task<IReadOnlyList<CatalogStockDto>> GetCatalogAsync(
+        CancellationToken cancellationToken = default)
+    {
+        if (_companyDirectory is null)
+        {
+            return ToCatalog(PseTickerCatalog.All);
+        }
+
+        var listings = await _companyDirectory.FetchAsync(cancellationToken);
+
+        return listings.Count == 0 ? ToCatalog(PseTickerCatalog.All) : ToCatalog(MapListings(listings));
+    }
+
+    /// <summary>
+    /// The live universe this process knows about without another request: the last directory read
+    /// when there is one, the curated rows otherwise. Sync callers (the research name resolver)
+    /// use it; anything that decides who gets ranked resolves the universe properly.
+    /// </summary>
+    private IReadOnlyList<PseTickerInfo> ListedUniverse()
+    {
+        var listings = _companyDirectory?.LastKnown;
+
+        return listings is { Count: > 0 } ? MapListings(listings) : PseTickerCatalog.All;
+    }
+
+    private static IReadOnlyList<CatalogStockDto> ToCatalog(IReadOnlyList<PseTickerInfo> universe) =>
+        universe
             .Select(item => new CatalogStockDto(item.Ticker, item.CompanyName, item.Sector))
             .ToList();
+
+    /// <summary>One name of the live universe, or null when the exchange does not list it.</summary>
+    private PseTickerInfo? FindInUniverse(string ticker) =>
+        ListedUniverse().FirstOrDefault(
+            info => string.Equals(info.Ticker, ticker, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// One directory row as the desk sees a name. A row the curated catalog already knows keeps
+    /// its aliases, disclosure phrases and curated sector — that metadata is what makes filing
+    /// attribution and name search exact — while a row it has never seen is built from the
+    /// exchange's own name, symbol and sector.
+    /// </summary>
+    private static IReadOnlyList<PseTickerInfo> MapListings(IReadOnlyList<ExchangeListing> listings)
+    {
+        var universe = new List<PseTickerInfo>(listings.Count);
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var listing in listings)
+        {
+            if (!known.Add(listing.Symbol))
+            {
+                continue;
+            }
+
+            universe.Add(PseTickerCatalog.Find(listing.Symbol) ??
+                         new PseTickerInfo(
+                             listing.Symbol,
+                             $"{listing.Symbol}.PS",
+                             listing.CompanyName,
+                             PseEdgeCompanyDirectory.NormalizeSector(listing.Sector, listing.Subsector)));
+        }
+
+        return universe;
+    }
 
     /// <summary>
     /// The PSEi series for single-name research. It uses the configured daily lookback: the
@@ -382,9 +474,11 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
     }
 
     /// <summary>
-    /// On-demand research for one symbol. It accepts any <c>{TICKER}.PS</c>, not only the
-    /// tracked catalog, and returns null when Yahoo has no usable 200-session series. PSE
-    /// Edge headlines are best-effort here: a scrape failure never blocks the research.
+    /// On-demand research for one symbol. It accepts any <c>{TICKER}.PS</c>, not only the names the
+    /// curated catalog knows: a symbol the exchange lists is named, sectored and priced exactly like
+    /// a curated one, and a symbol nobody lists is still researched (labelled with its own ticker).
+    /// Returns null when there is no usable 200-session series. PSE Edge headlines are best-effort
+    /// here: a scrape failure never blocks the research.
     /// </summary>
     public async Task<StockMarketData?> FetchSingleStockAsync(
         string symbol,
@@ -397,7 +491,9 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
             return null;
         }
 
-        var known = PseTickerCatalog.Find(ticker);
+        // The name and sector come from the live universe too: a directory-only symbol must not be
+        // displayed as a bare ticker in a "PSE" sector, which is what a catalog-only lookup did.
+        var known = FindInUniverse(ticker);
         var yahooSymbol = known?.YahooSymbol ?? $"{ticker}.PS";
         var chart = await FetchChartAsync(
             yahooSymbol,
@@ -444,28 +540,23 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
             {
                 var html = await FetchDisclosureHtmlAsync(cancellationToken);
                 var filings = ExtractFilings(html, sessionDate);
+                var universe = await ResolveAttributionUniverseAsync(cancellationToken);
 
-                if (known is null)
-                {
-                    // An untracked symbol has no company phrase to match on, so only an exact ticker
-                    // token can be trusted; anything looser would attach another issuer's filing.
-                    disclosures = filings
+                // The headline is matched against the whole listed universe, so a name the curated
+                // catalog never knew is attributed by its own legal name. A bare ticker token is
+                // the last resort, and it never overrides a phrase match.
+                disclosures = AttributeFilings(filings, universe).TryGetValue(ticker, out var attributed)
+                    ? attributed
+                        .OrderByDescending(filing => filing.Date)
+                        .Take(3)
+                        .Select(filing => new StockDisclosure(filing.Date, filing.Headline, "Disclosure"))
+                        .ToList()
+                    : filings
                         .Where(filing => ContainsToken(filing.Headline, ticker))
                         .OrderByDescending(filing => filing.Date)
                         .Take(3)
                         .Select(filing => new StockDisclosure(filing.Date, filing.Headline, "Disclosure"))
                         .ToList();
-                }
-                else
-                {
-                    disclosures = AttributeFilings(filings).TryGetValue(known.Ticker, out var attributed)
-                        ? attributed
-                            .OrderByDescending(filing => filing.Date)
-                            .Take(3)
-                            .Select(filing => new StockDisclosure(filing.Date, filing.Headline, "Disclosure"))
-                            .ToList()
-                        : Array.Empty<StockDisclosure>();
-                }
             }
             catch (MarketDataUnavailableException ex)
             {
@@ -667,10 +758,35 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
     /// </summary>
     private async Task<ParsedDailyQuotationReport?> TryFetchQuotationReportAsync(
         DateOnly sessionDate,
+        Task<IReadOnlyList<PseTickerInfo>> universeTask,
         CancellationToken cancellationToken)
     {
         if (_options.PseDailyQuotationUrlTemplates.Count == 0)
         {
+            return null;
+        }
+
+        // The report prints companies, not only tickers, so the parser needs the session's symbol
+        // vocabulary to find the ticker column. That vocabulary is the live universe — the same one
+        // the screen ranks — never a compiled list: with a literal, every name outside it would be
+        // silently dropped from the foreign-flow import.
+        IReadOnlySet<string> listedSymbols;
+
+        try
+        {
+            var universe = await universeTask;
+            listedSymbols = universe
+                .Select(info => info.Ticker)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (MarketDataUnavailableException ex)
+        {
+            // The stock fan-out raises the same failure; the report is simply not read for a
+            // session that cannot be ranked.
+            _logger.LogWarning(
+                "PSE Daily Quotation Report skipped: no live universe to recognize its symbols ({Reason}).",
+                ex.Message);
+
             return null;
         }
 
@@ -723,7 +839,7 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
                 }
 
                 var content = await response.Content.ReadAsByteArrayAsync(requestTimeout.Token);
-                var report = _quotationParser.Parse(uri.AbsolutePath, content);
+                var report = _quotationParser.Parse(uri.AbsolutePath, content, listedSymbols);
 
                 if (!report.HasData)
                 {
@@ -1371,6 +1487,7 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
     /// </summary>
     private async Task<IReadOnlyDictionary<string, IReadOnlyList<StockDisclosure>>> FetchDisclosuresAsync(
         DateOnly sessionDate,
+        Task<IReadOnlyList<PseTickerInfo>> universeTask,
         CancellationToken cancellationToken)
     {
         var filings = await FetchFilingsAsync(sessionDate, cancellationToken);
@@ -1387,7 +1504,10 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
             return result;
         }
 
-        var attributed = AttributeFilings(filings);
+        // Attribution runs against the session's live universe, not the curated catalog, so a
+        // filing about a name the catalog never carried still reaches that name's trap screen and
+        // thesis. A directory the run already failed on surfaces here as the run's own 503.
+        var attributed = AttributeFilings(filings, await universeTask);
 
         foreach (var (ticker, tickerFilings) in attributed)
         {
@@ -1423,12 +1543,14 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
     }
 
     /// <summary>
-    /// Attributes every filing to the one catalog name it belongs to. A headline is scored against
-    /// the whole catalog and only the strongest candidates keep it, so a phrase match
+    /// Attributes every filing to the one listed name it belongs to. A headline is scored against
+    /// the whole live universe and only the strongest candidates keep it, so a phrase match
     /// ("SM Prime Holdings…") beats a bare ticker token ("SM"), and two names that only share a
     /// generic word never both claim the same disclosure.
     /// </summary>
-    private static Dictionary<string, List<RawFiling>> AttributeFilings(IReadOnlyList<RawFiling> filings)
+    private static Dictionary<string, List<RawFiling>> AttributeFilings(
+        IReadOnlyList<RawFiling> filings,
+        IReadOnlyList<PseTickerInfo> universe)
     {
         var byTicker = new Dictionary<string, List<RawFiling>>(StringComparer.OrdinalIgnoreCase);
 
@@ -1436,7 +1558,7 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
         {
             var scored = new List<(PseTickerInfo Info, CompanyMatch Match)>();
 
-            foreach (var info in PseTickerCatalog.All)
+            foreach (var info in universe)
             {
                 var match = MatchStrength(filing.Headline, info);
 
@@ -1706,8 +1828,8 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
     }
 
     /// <summary>
-    /// Fetches every tracked <c>{TICKER}.PS</c> chart with bounded concurrency. Symbols
-
+    /// Fetches every chart in the resolved universe — the exchange's own directory, with the curated
+    /// catalog as metadata — with bounded concurrency. Symbols
     /// without a chart, without 200 bars or without a bar on the PSE session date are
     /// skipped with a warning; transport failures are fatal. Fewer than ten surviving
     /// names means the universe is not tradeable, so the run fails.
@@ -1719,14 +1841,28 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
     /// </remarks>
     private async Task<IReadOnlyList<StockMarketData>> FetchStocksAsync(
         DateOnly sessionDate,
+        Task<IReadOnlyList<PseTickerInfo>> universeTask,
         Task<IReadOnlyDictionary<string, IReadOnlyList<StockDisclosure>>> disclosuresTask,
         int lookbackDays,
         CancellationToken cancellationToken)
     {
         using var throttle = new SemaphoreSlim(Math.Max(1, _options.MaxConcurrency));
 
-        var tasks = PseTickerCatalog.All
-            .Select(info => FetchStockAsync(info, sessionDate, disclosuresTask, lookbackDays, throttle, cancellationToken))
+        var universe = await universeTask;
+
+        var tasks = universe
+            .Select(info => FetchStockAsync(
+                info,
+                sessionDate,
+                disclosuresTask,
+                lookbackDays,
+                throttle,
+                // A name the curated catalog does not know was discovered from the exchange's own
+                // directory, and Yahoo no longer serves any PSE equity: probing it first would be a
+                // guaranteed 404 and, across two hundred new names, a rate-limit risk. It is read
+                // from the exchange's daily history directly.
+                preferEdgeHistory: PseTickerCatalog.Find(info.Ticker) is null,
+                cancellationToken))
             .ToList();
 
         var results = await Task.WhenAll(tasks);
@@ -1735,31 +1871,118 @@ public sealed class PseMarketDataProvider : IMarketDataProvider
         if (stocks.Count < MinimumStockCount)
         {
             throw new MarketDataUnavailableException(
-                $"Only {stocks.Count} tracked PSE tickers had {MinimumStockBars}+ live daily bars on the " +
+                $"Only {stocks.Count} listed PSE tickers had {MinimumStockBars}+ live daily bars on the " +
                 $"{sessionDate:yyyy-MM-dd} session; at least {MinimumStockCount} are required to rank a Top 10.");
         }
 
         return stocks;
     }
 
+    /// <summary>
+    /// The traded universe for one session: every equity the exchange's own directory lists, with
+    /// the curated catalog used as metadata rather than as the list.
+    /// <para>
+    /// A discovered symbol that the catalog also knows keeps the catalog's record, because that
+    /// record carries the disclosure-attribution phrases and search aliases a filing's headline is
+    /// matched against, and its sector is already in the desk's vocabulary. A discovered symbol the
+    /// catalog has never seen is built from the exchange's own row: its symbol, its company name
+    /// and its sector mapped into the desk's buckets. Nothing about a name's rank, price or odds
+    /// comes from either list.
+    /// </para>
+    /// <para>
+    /// The universe is the directory and only the directory. A curated name the exchange does not
+    /// list is <b>not</b> appended, and a directory that cannot be read is a <b>run failure</b>
+    /// rather than a fallback: appending a literal, or ranking a subset of it, is precisely the
+    /// preselection this method exists to remove. Operators who want the old catalog-only screen
+    /// turn <c>MarketData:EnablePseEdgeUniverse</c> off, which is an explicit choice and logged.
+    /// </para>
+    /// </summary>
+    private async Task<IReadOnlyList<PseTickerInfo>> ResolveUniverseAsync(CancellationToken cancellationToken)
+    {
+        if (_companyDirectory is null)
+        {
+            // The explicit operator rollback (MarketData:EnablePseEdgeUniverse=false). It is the
+            // only path left that can rank a compiled list, and it says so out loud.
+            _logger.LogWarning(
+                "Universe discovery is disabled, so this session ranks the curated {Count}-name catalog only. " +
+                "The Top 10 is then bounded by a source file rather than by the tape.",
+                PseTickerCatalog.All.Count);
+
+            return PseTickerCatalog.All;
+        }
+
+        var listings = await _companyDirectory.FetchAsync(cancellationToken);
+
+        if (listings.Count == 0)
+        {
+            // No silent narrowing. Ranking sixty-four curated names and calling it "the Top 10" is
+            // exactly the preselection this endpoint exists to remove: the run fails honestly and
+            // the operator retries when the exchange answers.
+            throw new MarketDataUnavailableException(
+                "The PSE company directory could not be read, so there is no live universe to rank. " +
+                "The desk does not substitute a curated list: a Top 10 must be drawn from the market itself.");
+        }
+
+        var universe = MapListings(listings);
+
+        _logger.LogInformation(
+            "Universe for this session: {Count} listed symbol(s), discovered live from the exchange directory.",
+            universe.Count);
+
+        return universe;
+    }
+
+    /// <summary>
+    /// The universe a single-name research request attributes filings with. Research must keep
+    /// working while the directory is down — the reader asked about one company, not about the
+    /// whole market — so a directory failure falls back to the curated rows instead of a 503. The
+    /// fallback only narrows <em>attribution</em>; the price, plan and verdict still come from the
+    /// live single-name feed.
+    /// </summary>
+    private async Task<IReadOnlyList<PseTickerInfo>> ResolveAttributionUniverseAsync(
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ResolveUniverseAsync(cancellationToken);
+        }
+        catch (MarketDataUnavailableException ex)
+        {
+            _logger.LogWarning(
+                "Filings for this research request were attributed against the curated catalog only ({Reason}).",
+                ex.Message);
+
+            return PseTickerCatalog.All;
+        }
+    }
+
+    /// <summary>
+    /// One name of the universe, read with bounded concurrency. A name discovered from the
+    /// exchange directory is read from the exchange's history directly: Yahoo publishes no PSE
+    /// equity, so probing it first would be a guaranteed 404 per name.
+    /// </summary>
     private async Task<StockMarketData?> FetchStockAsync(
         PseTickerInfo info,
         DateOnly sessionDate,
         Task<IReadOnlyDictionary<string, IReadOnlyList<StockDisclosure>>> disclosuresTask,
         int lookbackDays,
         SemaphoreSlim throttle,
+        bool preferEdgeHistory,
         CancellationToken cancellationToken)
     {
         await throttle.WaitAsync(cancellationToken);
 
         try
         {
-            var chart = await FetchChartAsync(
-                info.YahooSymbol,
-                sessionDate,
-                lookbackDays,
-                cancellationToken,
-                dropZeroVolume: true);
+            var chart = preferEdgeHistory
+                ? ChartFetch.Missing(
+                    "Yahoo Finance is not probed for a name discovered from the exchange directory")
+                : await FetchChartAsync(
+                    info.YahooSymbol,
+                    sessionDate,
+                    lookbackDays,
+                    cancellationToken,
+                    dropZeroVolume: true);
 
             chart = await WithEdgeHistoryAsync(
                 chart,

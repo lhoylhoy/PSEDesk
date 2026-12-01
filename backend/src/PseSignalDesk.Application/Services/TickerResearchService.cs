@@ -48,10 +48,18 @@ public sealed class TickerResearchService
     }
 
     /// <summary>
-    /// The tracked catalog, republished for the UI's company-name search. Read-only metadata:
-    /// the desk still prices every name from the live feed.
+    /// The listed universe, republished for the UI's company-name search. Read-only metadata: the
+    /// desk still prices every name from the live feed, and the list is the same one it ranks.
     /// </summary>
     public IReadOnlyList<CatalogStockDto> GetCatalog() => _marketData.GetCatalog();
+
+    /// <summary>
+    /// The listed universe as metadata, read from the exchange when the caller can wait. This is
+    /// what the terminal searches: every listed equity, not a compiled subset. The sync overload
+    /// exists for name resolution inside a request that is already fetching.
+    /// </summary>
+    public Task<IReadOnlyList<CatalogStockDto>> GetCatalogAsync(CancellationToken cancellationToken = default) =>
+        _marketData.GetCatalogAsync(cancellationToken);
 
     public async Task<TickerResearchDto> ResearchAsync(
         string symbol,
@@ -68,10 +76,10 @@ public sealed class TickerResearchService
         }
 
         // Everyday readers know the company, not the symbol. A direct ticker always wins; an
-        // unambiguous company-name match is resolved from the tracked catalog before any feed
+        // unambiguous company-name match is resolved from the listed universe before any feed
         // call. An ambiguous query is never guessed at — it is passed through so the research
         // fails loudly instead of silently pricing the wrong company.
-        var ticker = ResolveTicker(requested);
+        var ticker = await ResolveTickerAsync(requested, cancellationToken);
 
         var profile = HorizonProfile.For(horizon);
         var asOfDate = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -613,13 +621,16 @@ public sealed class TickerResearchService
 
     /// <summary>
     /// Resolves what the reader typed to a PSE symbol. A direct ticker always wins; otherwise an
-    /// unambiguous company-name match in the tracked catalog is used ("Jollibee Foods
+    /// unambiguous company-name match in the listed universe is used ("Jollibee Foods
     /// Corporation" → JFC). Ambiguity is never guessed at: the raw text is passed through so
     /// the request fails loudly instead of pricing the wrong company.
     /// </summary>
-    private string ResolveTicker(string requested)
+    private async Task<string> ResolveTickerAsync(string requested, CancellationToken cancellationToken)
     {
-        var catalog = _marketData.GetCatalog();
+        // Read the listed universe, not a compiled snapshot: on a cold process the catalog endpoint
+        // may not have been warmed yet, and a company name outside the curated aliases must still
+        // resolve. A directory outage falls back inside the provider, so name search keeps answering.
+        var catalog = await _marketData.GetCatalogAsync(cancellationToken);
         if (catalog.Count == 0)
         {
             return requested.ToUpperInvariant();

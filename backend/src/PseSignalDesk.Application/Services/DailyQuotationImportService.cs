@@ -38,6 +38,7 @@ public sealed class DailyQuotationImportService
     /// suspension disclosures and the deterministic <see cref="StockDailyMetric.QuantPreScore"/>
     /// are recomputed; breadth and prices are left untouched.
     /// </summary>
+
     public async Task<QuotationReportImportResultDto> ApplyAsync(
         DateOnly? tradeDate,
         string fileName,
@@ -46,7 +47,13 @@ public sealed class DailyQuotationImportService
     {
         ArgumentNullException.ThrowIfNull(content);
 
-        var report = _parser.Parse(fileName, content);
+        // The report prints companies, so the parser needs a symbol vocabulary to find the ticker
+        // column. That vocabulary is the stored session's own tickers — names that were themselves
+        // discovered from the exchange directory — never a compiled list, which would silently drop
+        // every name outside it.
+        var listedSymbols = await LoadListedSymbolsAsync(tradeDate, cancellationToken);
+
+        var report = _parser.Parse(fileName, content, listedSymbols);
         if (!report.HasData)
         {
             throw new QuotationReportImportException(
@@ -178,4 +185,40 @@ public sealed class DailyQuotationImportService
         metric.RecentDisclosuresJson = MarketDataMapper.SerializeDisclosures(disclosures);
         return true;
     }
+
+    /// <summary>
+    /// The symbols a report may name: every ticker stored for the session being enriched. Asking the
+    /// store instead of a source file keeps the vocabulary live — a session's tickers are exactly the
+    /// names the exchange listed that day — and guarantees the parser never rejects a row for a name
+    /// the desk already holds. When no session is stored the report cannot be attributed at all, and
+    /// the operator is told to run the pipeline rather than to re-upload.
+    /// </summary>
+    private async Task<IReadOnlySet<string>> LoadListedSymbolsAsync(
+        DateOnly? tradeDate,
+        CancellationToken cancellationToken)
+    {
+        var snapshot = tradeDate is { } requested
+            ? await _repository.GetSnapshotAsync(requested, cancellationToken)
+            : await _repository.GetLatestSnapshotAsync(cancellationToken);
+
+        if (snapshot is null)
+        {
+            throw new MarketSessionNotFoundException(
+                $"No stored market session exists{(tradeDate is { } date ? $" for {date:yyyy-MM-dd}" : string.Empty)}. " +
+                "Run the signal pipeline for that trading day first, then import the quotation report.");
+        }
+
+        var metrics = await _repository.GetMetricsAsync(snapshot.TradeDate, cancellationToken);
+
+        if (metrics.Count == 0)
+        {
+            throw new MarketSessionNotFoundException(
+                $"The stored session for {snapshot.TradeDate:yyyy-MM-dd} has no ticker metrics to enrich.");
+        }
+
+        return metrics
+            .Select(metric => metric.Ticker)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
 }
+

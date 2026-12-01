@@ -2,8 +2,18 @@
 
 **Status snapshot:** 2026-12-01 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
 
-**Latest verification:** **721 backend tests green + 1 skipped (722 total) / 104 frontend tests green**
-(2026-12-01; newest pass is the **probability-engine remediation** in `ProbabilisticEdgeService` — the
+**Latest verification:** **746 backend tests green + 1 skipped (747 total) / 104 frontend tests green**
+(2026-12-01; newest pass is the **strict-universe pass** — after the universe was discovered live, an
+audit of the whole selection path still found five preselection leaks and closed them: the DQR parser's
+compiled 64-name vocabulary, the catalog fallback on a directory failure, the curated-only names appended
+to the discovered universe, filing attribution restricted to the catalog, and a `/api/research/catalog`
+search list that still served the 64. Verified live: catalog **283 rows** including `APX`, and a real
+`run-now` logging `Universe for this session: 283 listed symbol(s), discovered live from the exchange
+directory.` → **177 tickers** stored. Before it, the **universe pass** — the traded universe is now
+discovered live from the
+exchange's own company directory (`companyDirectory/search.ax`: 283 equities on 2026-12-01) instead of
+the compiled 64-name `PseTickerCatalog`, which survives only as naming/metadata. Before it, the
+**probability-engine remediation** in `ProbabilisticEdgeService` — the
 empirical hit rate is shrunk against the effective, non-overlapping sample (`Trials / ForwardWindowBars`),
 and a profitable trailed-stop exit is bucketed as `TrailingExits` rather than an expiry. Before it,
 **token-cost slice 2 — one Ollama call prices all four horizons**: the session prompt prints the tape once,
@@ -19,6 +29,132 @@ batch is **not yet measured**. The audit backlog is empty; what remains for a li
 per-user identity, audit logging and an external spend cap, none of which this repository can supply.
 One reviewed golden moved in Milestone 1: the `YEAR` barrier block in `quantitative_filter_metrics.json`;
 all four `backtest_*.json` files are byte-identical, and every pass since has moved no golden.
+
+## Universe pass (2026-12-01 — the Top 10 comes from the whole exchange, not a compiled list)
+
+The requirement: *"we pick top 10 stocks with buy signals — no hardcoded/preselected."* Tracing the
+selection path showed the ranking was already dynamic and only the **universe** was not.
+
+- **What was already dynamic (verified, not asserted).** Every pick in the live store carries
+  `QuantRank` 1–23, i.e. every one came out of the same session's liquid 25-name candidate list
+  (`SelectCandidates` → PHP 5M average **and** median floor with ≥16 traded sessions → hard-trap
+  exclusion → horizon-adjusted `ComputeRankScore` → top 25). `BuildRun` iterates only
+  `output.Top10`, in the model's order, and discards a ticker outside the candidate set, a pick with
+  no thesis, a resolved prior plan, and a `DAY` plan under a net R:R of 2.0 — it never fills a gap
+  from a list, and there is no quant top-up at all (zero valid picks fails the run).
+- **What was hardcoded: the universe.** `FetchStocksAsync` iterated `PseTickerCatalog.All` — 64 names
+  compiled into the binary. No matter how liquid or how strong, a listed name outside those 64 could
+  never appear in a Top 10.
+- **The fix — discovery, not a longer literal.** New `PseEdgeCompanyDirectory` reads the exchange's own
+  company directory (`GET companyDirectory/search.ax?pageNo=N`; five printed columns; fifty rows a
+  page; `[Total 284]` in the shell), paged until a page adds no new symbol, ETF rows excluded, cached
+  twelve hours, reported through the new `FeedSource.PseEdgeDirectory`. `PseMarketDataProvider`
+  resolved the universe as **directory ∪ catalog**, where the catalog is metadata only (aliases,
+  disclosure-attribution phrases, curated sector); a discovered name it does not know is built from the
+  exchange's row and its sector is mapped into the desk's vocabulary by
+  `PseEdgeCompanyDirectory.NormalizeSector`. *(The union and the failure fallback below were removed by
+  the strict-universe pass: the universe is now the directory and only the directory.)* A discovered name
+  is read **Edge-first** (no doomed Yahoo
+  probe). Rollback: `MarketData:EnablePseEdgeUniverse=false` → catalog-only, zero directory traffic.
+- **Live verification (this machine, real feed, 2026-12-01).** `POST /api/signals/run-now?horizon=DAY`
+  against port 5237:
+
+  ```
+  PSE Edge company directory: 283 listed equity symbol(s) discovered live.
+  Universe for this session: 283 listed symbol(s) from the exchange directory plus 0 curated name(s) it did not list, 283 in total.
+  Market data for 11/27/2026 stored from yahoo-finance+pse-edge (177 tickers, 177 metrics).
+  ```
+
+  284 listings − 1 ETF = **283 equities**, and **0** catalog names the directory did not list — so the
+  64-name list was a strict subset all along. Of the 177 names that cleared the 200-bar history gate,
+  **116 are outside the old catalog** (`AB, ABA, ABG, ABS, ACR, ALTER, APX, AUB, …`), and the model's
+  own live pick list named **APX (Apex Mining)** — a name the catalog never carried — which then
+  reached the desk's `DAY` net-R:R gate. The run itself ended `502` ("did not contain any tradeable
+  ticker… No quant-only picks are added"): all ten model picks were discarded by the pre-existing
+  `DAY` ≥ 2.0 net-R:R gate (1.39–1.88, on a BEARISH tape) after the model burned its 4096-token budget
+  on thinking (`done_reason: length`, 10,648 thinking chars) and had to be retried with thinking off.
+  That is the designed behaviour — an honest failure — and `SignalRuns` stayed at **7**, so no book was
+  written. The 2026-11-27 `StockDailyMetrics` rows did widen from 60 to **177** (same session, wider
+  universe).
+- **Tests: 742 passed + 1 skipped = 743** (was 721+1), `dotnet build` clean. New
+  `PseEdgeCompanyDirectoryTests` (five-column page parse with entity decoding and header/ETF drops, the
+  full sector mapping as a 14-case theory, page-walk-until-a-page-adds-nothing plus cache reuse, and an
+  unreadable directory → no listing + `Failed` feed status) and three
+  `PseMarketDataProviderTests` cases (a directory-only name `ZZZ` is fetched and ranked; `EnablePseEdgeUniverse=false`
+  keeps the catalog universe). *(That pass also added a "a `500` directory falls back to the catalog
+  without failing the run" case; the strict-universe pass inverted it into
+  `FetchAsync_refuses_to_rank_when_the_exchange_directory_cannot_be_read`.)*
+
+## Strict-universe pass (2026-12-01 — "no preselected stocks, everything dynamic")
+
+The follow-up requirement was stricter than "the universe is discovered": *"no preselected stocks,
+everything is dynamic, we choose top 10 of live stock data."* A grep-level audit of the entire selection
+path (candidates, prompt, attribution, import, API) found five remaining places where a compiled list
+still decided an outcome, and all five are now closed:
+
+1. **`PseDailyQuotationParser` rejected any symbol outside the 64.** Its default constructor built the
+   recognised-symbol set from `PseTickerCatalog.All`, and a row whose ticker was not in that set was
+   dropped — so an operator-uploaded official DQR silently contributed foreign flow for 64 of 283 names.
+   The parser is now **stateless** and `IDailyQuotationParser.Parse(fileName, content, listedSymbols)`
+   takes the vocabulary as an argument. Both callers pass live data: the provider passes the session's
+   resolved universe, `DailyQuotationImportService` passes **the stored session's own tickers** (the names
+   the exchange listed that day), so the import can never be narrower than the session it enriches. The
+   whitespace layout now prefers the **longest** listed token (`SMPH` over `SM`, `ACEN` over `AC`), which
+   matters more with 283 symbols than with 64.
+2. **A directory failure fell back to the catalog.** `ResolveUniverseAsync` now throws
+   `MarketDataUnavailableException` ("The desk does not substitute a curated list: a Top 10 must be drawn
+   from the market itself") → `503`. The only catalog path left is the explicit, logged
+   `MarketData:EnablePseEdgeUniverse=false` rollback.
+3. **Curated-only names were appended to the discovered universe.** Removed: a delisted name can no longer
+   keep appearing in a Top 10 forever. The universe is `MapListings(directory)` and nothing else.
+4. **Filing attribution only scored the 64.** `AttributeFilings` now takes the session's universe, so a
+   disclosure about a name outside the old catalog reaches that name's trap screen and thesis. The one
+   universe task is resolved once in `FetchAsync` and shared by the stock fan-out, the Edge pages and the
+   DQR import, so those three views of "the market" are identical within a session.
+5. **The terminal's search list was still the 64.** `IMarketDataProvider.GetCatalogAsync` is new,
+   directory-backed, and `GET /api/research/catalog` is now async and returns the **283 listed rows**;
+   `IsTracked` answers from the same universe, and single-name research takes its company name and sector
+   from the exchange's row instead of falling back to the raw ticker + `"PSE"`. Because the typed
+   `HttpClient` makes the provider **transient**, the discovered list is read back through
+   `MarketDataCache.TryPeek` (the cache is the singleton), which is what makes it survive across requests.
+   `TickerResearchService.ResolveTicker` became `ResolveTickerAsync` for the same reason: name resolution
+   must not read a cold compiled snapshot. (The HTTP route still rejects a non-ticker *shape* with `400` by
+   design, so the UI resolves names client-side from the same 283-row list and then asks for the ticker.)
+
+**Live verification (this machine, real feed, 2026-12-01).**
+
+```
+GET /api/research/catalog            -> 200, 283 rows, APX present
+GET /api/health/feeds                -> PseEdgeDirectory: Ok
+GET /api/research/APX?horizon=DAY     -> Apex Mining Co., Inc. | Mining | inCatalog: true | live
+POST /api/signals/run-now?horizon=DAY ->
+  PSE Edge company directory: 283 listed equity symbol(s) discovered live.
+  Universe for this session: 283 listed symbol(s), discovered live from the exchange directory.
+  Live market data for the 11/27/2026 PSE session: PSEi 0, BEARISH, USD/PHP 63.6000, 177 tickers …
+  Market data for 11/27/2026 stored from yahoo-finance+pse-edge (177 tickers, 177 metrics).
+```
+
+The run then stopped at `400 Ollama Cloud is not configured` because `OLLAMA_API_KEY` is unset in this
+shell — the LLM stage is unrelated to universe selection, and the market-data stage (the part under test)
+completed. Before that stop it proves the strict path end to end: **283 discovered, 0 appended, 177
+scored**.
+
+**Tests: 746 passed + 1 skipped = 747** (was 742+1), `dotnet build` clean. New cases: the DQR parser
+reads a name the compiled catalog never carried and prefers the longest listed symbol (both with an
+explicit `Assert.Null(PseTickerCatalog.Find("APX"))` premise), the provider **never appends a curated name
+the exchange does not list** (`TEL` absent from a 12-row directory page), `GetCatalogAsync` serves the
+listed universe, and the directory-failure case now asserts the refusal. The default test fixtures answer
+the directory URL with the curated rows (which the live directory did list), so every older expectation
+still holds — now discovered rather than compiled. `MarketDataCacheTests` unchanged; the new
+`TryPeek` sits behind `GetCatalog`/`IsTracked`.
+
+**Known, deliberate limits.** A cold session costs roughly 283 symbol-search + company-page + chart
+calls instead of ~64, absorbed by the ten-minute per-URL cache across the four horizons of one session; a
+cold run is slower in exchange requests, not in LLM tokens (the candidate table is still capped at 25).
+`MarketData:IndexProxyConstituents` (twelve heavyweights) still builds the equal-weight PSEi **proxy** when
+the index feed carries no history — it feeds the regime, relative strength and beta, never the universe or
+the score of a candidate, so it is benchmark reconstruction rather than a pick list. The PSEi feed itself
+reports level `0` (unreported) on this tape, which is why the proxy path is what logs `PSEi 0`.
 
 ## Accuracy pass (2026-12-01 — ATR stop floor + endorsed-record split)
 

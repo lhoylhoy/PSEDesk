@@ -35,8 +35,7 @@ public sealed class DailyQuotationImportServiceTests : IDisposable
 
         _repository = new SignalRepository(_db);
         _service = new DailyQuotationImportService(
-            new PseDailyQuotationParser(
-                new HashSet<string>(new[] { "ICT", "TEL", "BDO" }, StringComparer.OrdinalIgnoreCase)),
+            new PseDailyQuotationParser(),
             _repository,
             NullLogger<DailyQuotationImportService>.Instance);
 

@@ -864,6 +864,207 @@ public sealed class PseMarketDataProviderTests
     private static string EmptyDisclosurePage() =>
         "<html><body><div class=\"list\">No records found.</div></body></html>";
 
+    [Fact]
+    public async Task FetchAsync_ranks_names_the_exchange_directory_lists_even_when_the_catalog_never_did()
+    {
+        // The universe used to be a 64-name list compiled into the binary, so a name outside it
+        // could never appear in a Top 10 however liquid or however strong its chart. The screen now
+        // starts from the exchange's own directory: a listed name the catalog has never heard of is
+        // fetched, scored and ranked exactly like any other.
+        var provider = CreateProvider(new StubHandler((request, token) =>
+        {
+            var uri = request.RequestUri?.ToString() ?? string.Empty;
+            var edge = new EdgeFeedHandler(TradeDate);
+
+            if (uri.Contains("companyDirectory/search.ax", StringComparison.Ordinal))
+            {
+                var html = uri.Contains("pageNo=1", StringComparison.Ordinal)
+                    ? DirectoryPageHtml(
+                        PseTickerCatalog.All
+                            .Select(info => DirectoryRow(
+                                info.CompanyName,
+                                info.Ticker,
+                                "Industrial",
+                                "Food, Beverage &amp; Tobacco"))
+                            .Append(DirectoryRow(
+                                "Zynergy Test Holdings, Inc.",
+                                "ZZZ",
+                                "Holding Firms",
+                                "Holding Firms"))
+                            .ToArray())
+                    : DirectoryPageHtml();
+
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(html, Encoding.UTF8, "text/html")
+                });
+            }
+
+            return ServeEdgeOrYahooAsync(request, token, edge, new LiveFeedHandler(TradeDate));
+        }));
+
+        var batch = await provider.FetchAsync(TradeDate);
+
+        Assert.Contains(batch.Stocks, stock => stock.Ticker == "JFC");
+        Assert.Contains(batch.Stocks, stock => stock.Ticker == "ZZZ");
+        Assert.Equal(PseTickerCatalog.All.Count + 1, batch.Stocks.Count);
+    }
+
+    [Fact]
+    public async Task FetchAsync_refuses_to_rank_when_the_exchange_directory_cannot_be_read()
+    {
+        // No silent narrowing. Ranking the curated sixty-four and calling it "the Top 10" is the
+        // preselection this design removes, so an unreadable directory is an honest 503 the operator
+        // retries — never a smaller market presented as the whole one.
+        var provider = CreateProvider(new StubHandler((request, token) =>
+        {
+            var uri = request.RequestUri?.ToString() ?? string.Empty;
+
+            return uri.Contains("companyDirectory/search.ax", StringComparison.Ordinal)
+                ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError))
+                : ServeEdgeOrYahooAsync(request, token, new EdgeFeedHandler(TradeDate), new LiveFeedHandler(TradeDate));
+        }));
+
+        var failure = await Assert.ThrowsAsync<MarketDataUnavailableException>(
+            () => provider.FetchAsync(TradeDate));
+
+        Assert.Contains("does not substitute a curated list", failure.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task FetchAsync_keeps_the_catalog_universe_when_the_directory_is_switched_off()
+    {
+        // The rollback switch: no directory traffic at all, and the universe is the curated list.
+        var provider = CreateProvider(
+            new StubHandler((request, token) =>
+                ServeEdgeOrYahooAsync(request, token, new EdgeFeedHandler(TradeDate), new LiveFeedHandler(TradeDate))),
+            options => options.EnablePseEdgeUniverse = false);
+
+        var batch = await provider.FetchAsync(TradeDate);
+
+        Assert.Equal(PseTickerCatalog.All.Count, batch.Stocks.Count);
+    }
+
+    [Fact]
+    public async Task FetchAsync_never_appends_a_curated_name_the_exchange_does_not_list()
+    {
+        // The universe is the directory and only the directory. Before this rule the provider merged
+        // the curated catalog into the discovered list, so a delisted name would keep appearing in a
+        // Top 10 forever. TEL is curated and deliberately absent from this directory page.
+        Assert.NotNull(PseTickerCatalog.Find("TEL"));
+
+        var listed = new[] { "JFC", "SM", "ICT", "BDO", "ALI", "MER", "AC", "GLO", "URC", "SMPH", "MBT", "BPI" };
+
+        var provider = CreateProvider(new StubHandler((request, token) =>
+        {
+            var uri = request.RequestUri?.ToString() ?? string.Empty;
+
+            if (uri.Contains("companyDirectory/search.ax", StringComparison.Ordinal))
+            {
+                var html = uri.Contains("pageNo=1", StringComparison.Ordinal)
+                    ? DirectoryPageHtml(listed
+                        .Select(ticker => DirectoryRow(
+                            PseTickerCatalog.Find(ticker)!.CompanyName,
+                            ticker,
+                            "Industrial",
+                            "Food, Beverage &amp; Tobacco"))
+                        .ToArray())
+                    : DirectoryPageHtml();
+
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(html, Encoding.UTF8, "text/html")
+                });
+            }
+
+            return ServeEdgeOrYahooAsync(request, token, new EdgeFeedHandler(TradeDate), new LiveFeedHandler(TradeDate));
+        }));
+
+        var batch = await provider.FetchAsync(TradeDate);
+
+        Assert.DoesNotContain(batch.Stocks, stock => stock.Ticker == "TEL");
+        Assert.Equal(listed.Length, batch.Stocks.Count);
+    }
+
+    [Fact]
+    public async Task GetCatalogAsync_serves_the_listed_universe_rather_than_the_compiled_catalog()
+    {
+        // The terminal's search box reads this list, so it must cover the market the screen ranks —
+        // otherwise the UI would still advertise a compiled sixty-four.
+        var provider = CreateProvider(new StubHandler((request, _) =>
+        {
+            var uri = request.RequestUri?.ToString() ?? string.Empty;
+
+            var html = uri.Contains("pageNo=1", StringComparison.Ordinal)
+                ? DirectoryPageHtml(
+                    DirectoryRow("Zynergy Test Holdings, Inc.", "ZZZ", "Holding Firms", "Holding Firms"),
+                    DirectoryRow("Jollibee Foods Corporation", "JFC", "Industrial", "Food, Beverage &amp; Tobacco"))
+                : DirectoryPageHtml();
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(html, Encoding.UTF8, "text/html")
+            });
+        }));
+
+        var catalog = await provider.GetCatalogAsync();
+
+        Assert.Equal(2, catalog.Count);
+        Assert.Contains(catalog, stock => stock.Ticker == "ZZZ");
+        Assert.Contains(catalog, stock => stock.Ticker == "JFC" && stock.CompanyName.Contains("Jollibee"));
+        Assert.DoesNotContain(catalog, stock => stock.Ticker == "TEL");
+    }
+
+    /// <summary>Every non-directory request: PSE Edge answers the exchange calls, Yahoo 404s on <c>.PS</c>.</summary>
+    private static Task<HttpResponseMessage> ServeEdgeOrYahooAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken,
+        EdgeFeedHandler edge,
+        LiveFeedHandler live)
+    {
+        var uri = request.RequestUri?.ToString() ?? string.Empty;
+
+        if (uri.Contains("edge.pse.com.ph", StringComparison.Ordinal))
+        {
+            return edge.RespondAsync(request, cancellationToken);
+        }
+
+        return uri.Contains(".PS", StringComparison.Ordinal)
+            ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))
+            : live.RespondAsync(request, cancellationToken);
+    }
+
+    /// <summary>One directory page in the exchange's own five-column shape.</summary>
+    private static string DirectoryPageHtml(params string[] rows) =>
+        "<html><body><table><tbody>" +
+        "<tr><th>Company Name</th><th>Stock Symbol</th><th>Sector</th><th>Subsector</th><th>Listing Date</th></tr>" +
+        string.Concat(rows) +
+        "</tbody></table></body></html>";
+
+    /// <summary>
+    /// The exchange's directory as the live feed lists it: every curated name on page one, an empty
+    /// page after that, which is exactly how the pager behaves (and how the walk learns to stop).
+    /// Verified live on 2026-12-01: the compiled catalog was a strict subset of the directory.
+    /// </summary>
+    private static string CatalogDirectoryPage(string uri)
+    {
+        if (!uri.Contains("pageNo=1", StringComparison.Ordinal))
+        {
+            return DirectoryPageHtml();
+        }
+
+        return DirectoryPageHtml(PseTickerCatalog.All
+            .Select(info => DirectoryRow(
+                info.CompanyName,
+                info.Ticker,
+                "Industrial",
+                "Food, Beverage &amp; Tobacco"))
+            .ToArray());
+    }
+
+    private static string DirectoryRow(string company, string symbol, string sector, string subsector) =>
+        $"<tr><td>{company}</td><td>{symbol}</td><td>{sector}</td><td>{subsector}</td><td>Jan 08, 1948</td></tr>";
+
     /// <summary>A filing that names a tracked issuer, so attribution succeeds.</summary>
     private static string PlainDisclosurePage() =>
         "<html><body><a href=\"#\">SM Investments Corporation declares cash dividend</a></body></html>";
@@ -1018,6 +1219,13 @@ public sealed class PseMarketDataProviderTests
             Interlocked.Increment(ref _requests);
 
             var uri = request.RequestUri?.ToString() ?? string.Empty;
+
+            if (uri.Contains("companyDirectory/search.ax", StringComparison.Ordinal))
+            {
+                // The exchange lists every curated name, so the default fixtures rank the same names
+                // they always did — now discovered instead of compiled.
+                return Html(CatalogDirectoryPage(uri));
+            }
 
             if (uri.Contains("searchCompanyNameSymbol.ax", StringComparison.Ordinal))
             {
@@ -1203,6 +1411,15 @@ public sealed class PseMarketDataProviderTests
 
             if (uri.Contains("edge.pse.com.ph", StringComparison.Ordinal))
             {
+                // The directory answers the listing page, everything else is the announcements page.
+                if (uri.Contains("companyDirectory/search.ax", StringComparison.Ordinal))
+                {
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(CatalogDirectoryPage(uri), Encoding.UTF8, "text/html")
+                    });
+                }
+
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(_edgeHtml, Encoding.UTF8, "text/html")

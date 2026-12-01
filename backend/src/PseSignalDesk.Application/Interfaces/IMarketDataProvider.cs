@@ -42,19 +42,27 @@ public interface IMarketDataProvider
             $"{GetType().Name} does not support single-symbol research fetches.");
 
     /// <summary>
-    /// Whether the symbol belongs to the desk's tracked catalog, as opposed to a name that
-    /// is only reachable through an on-demand research fetch. Providers that keep no
-    /// catalog answer false, which is the honest "not confirmed" reply for the UI.
+    /// Whether the symbol is part of the live listed universe, as opposed to a name that is only
+    /// reachable through an on-demand research fetch. Providers that discover no universe answer
+    /// false, which is the honest "not confirmed" reply for the UI.
     /// </summary>
     bool IsTracked(string symbol) => false;
 
     /// <summary>
-    /// The tracked catalog (ticker, company name, sector) so the research endpoint can resolve
-    /// a familiar company name to its PSE symbol and the UI can offer company-name search. It
-    /// is static metadata — never a price, size or probability. Providers that keep no catalog
-    /// return an empty list and research stays ticker-only.
+    /// The listed universe (ticker, company name, sector) so the research endpoint can resolve a
+    /// familiar company name to its PSE symbol and the UI can offer company-name search. It is
+    /// metadata — never a price, size or probability — and it is discovered from the exchange rather
+    /// than compiled, so the search box and the traded universe are the same list. Providers that
+    /// discover no universe return an empty list and research stays ticker-only.
     /// </summary>
     IReadOnlyList<CatalogStockDto> GetCatalog() => Array.Empty<CatalogStockDto>();
+
+    /// <summary>
+    /// The same universe, read on demand. Providers that can reach a live listing source override
+    /// this; the default simply republishes <see cref="GetCatalog"/>.
+    /// </summary>
+    Task<IReadOnlyList<CatalogStockDto>> GetCatalogAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(GetCatalog());
 
     /// <summary>
     /// The PSEi session series, so single-name research can price relative strength and beta

@@ -37,14 +37,20 @@ public sealed class ResearchController : ControllerBase
     }
 
     /// <summary>
-    /// The tracked catalog: ticker, company name and sector, never a price. It is static
-    /// metadata, so the browser may hold it for an hour — a reload of the desk should not
-    /// re-download a list that only changes when the build changes.
+    /// The listed universe: ticker, company name and sector, never a price. Discovered from the
+    /// exchange's own directory, so the browser's search box covers every listed equity instead of
+    /// a compiled list. It is metadata that changes a few times a year, so the browser may hold it
+    /// for an hour.
     /// </summary>
     [HttpGet("catalog")]
     [ResponseCache(Duration = 3600, Location = ResponseCacheLocation.Client)]
-    public ActionResult<IReadOnlyList<CatalogStockDto>> GetCatalog() =>
-        Ok(_research.GetCatalog());
+    public async Task<ActionResult<IReadOnlyList<CatalogStockDto>>> GetCatalog(
+        CancellationToken cancellationToken)
+    {
+        var catalog = await _research.GetCatalogAsync(cancellationToken);
+
+        return Ok(catalog);
+    }
 
     /// <summary>
     /// Tier 2 interactive Valuation &amp; Factor Comps Screener universe for a stored session.

@@ -38,6 +38,13 @@ public enum FeedSource
     /// <summary>The official PSE Daily Quotation Report. Operator-configured, optional.</summary>
     QuotationReport,
 
+    /// <summary>
+    /// PSE Edge company directory — the exchange's own list of listed companies, which is where a
+    /// run discovers its traded universe. Load-bearing for breadth: when it cannot be read the
+    /// screen falls back to the curated catalog and ranks a smaller market.
+    /// </summary>
+    PseEdgeDirectory,
+
     /// <summary>The Ollama embeddings endpoint used by retrieval. Optional.</summary>
     Embeddings
 }

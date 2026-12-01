@@ -10,9 +10,11 @@ namespace PseSignalDesk.Infrastructure.MarketData;
 
 /// <summary>
 /// Deterministic parser for the official PSE Daily Quotation Report. It accepts the exchange's
-/// PDF, a CSV export of it, or a tab-delimited text dump, and only reports tickers the desk
-/// tracks. Anything that cannot be recognized yields an empty report: a missing foreign-flow
-/// figure must stay "unreported" rather than become a fabricated zero.
+/// PDF, a CSV export of it, or a tab-delimited text dump, and only reports tickers from the
+/// vocabulary its caller supplies — the session's live universe, discovered from the exchange.
+/// Nothing here holds a compiled list: a fixed set would silently drop every listing outside it.
+/// Anything that cannot be recognized yields an empty report: a missing foreign-flow figure must
+/// stay "unreported" rather than become a fabricated zero.
 /// <para>
 /// Number parsing follows accounting convention: <c>(1,234.50)</c> is <c>-1234.50</c>. The PDF
 /// path reconstructs text lines from word bounding boxes, because the report is a table whose
@@ -44,22 +46,13 @@ public sealed class PseDailyQuotationParser : IDailyQuotationParser
     private static readonly string[] ValueHeaderNames = { "value", "turnover", "amount" };
     private static readonly string[] StatusHeaderNames = { "status", "remarks", "note", "trading status" };
 
-    private readonly IReadOnlySet<string> _trackedTickers;
-
-    /// <summary>Default parser, restricted to the desk's tracked PSE catalog.</summary>
-    public PseDailyQuotationParser()
-        : this(PseTickerCatalog.All.Select(info => info.Ticker).ToHashSet(StringComparer.OrdinalIgnoreCase))
+    public ParsedDailyQuotationReport Parse(
+        string fileName,
+        byte[] content,
+        IReadOnlySet<string> listedSymbols)
     {
-    }
+        ArgumentNullException.ThrowIfNull(listedSymbols);
 
-    /// <summary>Test seam: restricts parsing to an explicit ticker universe.</summary>
-    public PseDailyQuotationParser(IReadOnlySet<string> trackedTickers)
-    {
-        _trackedTickers = trackedTickers ?? throw new ArgumentNullException(nameof(trackedTickers));
-    }
-
-    public ParsedDailyQuotationReport Parse(string fileName, byte[] content)
-    {
         if (content is null || content.Length == 0)
         {
             return ParsedDailyQuotationReport.Empty;
@@ -72,12 +65,12 @@ public sealed class PseDailyQuotationParser : IDailyQuotationParser
 
             if (isPdf)
             {
-                return ParseLines(ExtractPdfLines(content));
+                return ParseLines(ExtractPdfLines(content), listedSymbols);
             }
 
             var text = DecodeText(content);
-            var delimited = TryParseDelimited(text);
-            return delimited ?? ParseLines(SplitLines(text));
+            var delimited = TryParseDelimited(text, listedSymbols);
+            return delimited ?? ParseLines(SplitLines(text), listedSymbols);
         }
         catch (Exception)
         {
@@ -188,7 +181,9 @@ public sealed class PseDailyQuotationParser : IDailyQuotationParser
     /// the net foreign figure and the second-to-last is the peso value turnover. The suspended
     /// block is a separate text-only section, so its rows carry no numbers.
     /// </summary>
-    private ParsedDailyQuotationReport ParseLines(IReadOnlyList<string> lines)
+    private ParsedDailyQuotationReport ParseLines(
+        IReadOnlyList<string> lines,
+        IReadOnlySet<string> listedSymbols)
     {
         var byTicker = new Dictionary<string, PseForeignFlowQuote>(StringComparer.OrdinalIgnoreCase);
         var suspended = new List<string>();
@@ -203,7 +198,7 @@ public sealed class PseDailyQuotationParser : IDailyQuotationParser
             var tokens = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var hasNumbers = tokens.Any(token => TryParseNumber(token, out _));
 
-            if (IsTotalLine(tokens))
+            if (IsTotalLine(tokens, listedSymbols))
             {
                 var numbers = tokens
                     .Select(token => TryParseNumber(token, out var value) ? value : (decimal?)null)
@@ -222,7 +217,7 @@ public sealed class PseDailyQuotationParser : IDailyQuotationParser
 
             if (line.Contains("SUSPEND", StringComparison.OrdinalIgnoreCase))
             {
-                AddSuspendedTokens(tokens, suspended);
+                AddSuspendedTokens(tokens, suspended, listedSymbols);
 
                 if (!hasNumbers)
                 {
@@ -235,20 +230,29 @@ public sealed class PseDailyQuotationParser : IDailyQuotationParser
             {
                 if (!hasNumbers)
                 {
-                    AddSuspendedTokens(tokens, suspended);
+                    AddSuspendedTokens(tokens, suspended, listedSymbols);
                     continue;
                 }
 
                 suspendedSection = false;
             }
 
-            TryAddRow(tokens, byTicker);
+            TryAddRow(tokens, byTicker, listedSymbols);
         }
 
         return new ParsedDailyQuotationReport(reportDate, marketFlow, byTicker, suspended);
     }
 
-    private bool TryAddRow(IReadOnlyList<string> tokens, IDictionary<string, PseForeignFlowQuote> byTicker)
+    /// <summary>
+    /// Adds one whitespace-layout row. The symbol is the longest token that names a listed security:
+    /// preferring length keeps <c>SMPH</c> from being read as <c>SM</c> and <c>ACEN</c> from being
+    /// read as <c>AC</c>, which matters more as the vocabulary grows from a hand-written list to the
+    /// whole exchange.
+    /// </summary>
+    private bool TryAddRow(
+        IReadOnlyList<string> tokens,
+        IDictionary<string, PseForeignFlowQuote> byTicker,
+        IReadOnlySet<string> listedSymbols)
     {
         string? ticker = null;
         var symbolIndex = -1;
@@ -256,11 +260,16 @@ public sealed class PseDailyQuotationParser : IDailyQuotationParser
         for (var index = 0; index < tokens.Count; index++)
         {
             var candidate = NormalizeTicker(tokens[index]);
-            if (candidate is not null && _trackedTickers.Contains(candidate))
+
+            if (candidate is null || !listedSymbols.Contains(candidate))
+            {
+                continue;
+            }
+
+            if (ticker is null || candidate.Length > ticker.Length)
             {
                 ticker = candidate;
                 symbolIndex = index;
-                break;
             }
         }
 
@@ -331,7 +340,7 @@ public sealed class PseDailyQuotationParser : IDailyQuotationParser
                text is "-" or "--" or "—" or "–" or "n/a" or "N/A" or "na" or "NA" or "nil" or "NIL";
     }
 
-    private bool IsTotalLine(IReadOnlyList<string> tokens)
+    private static bool IsTotalLine(IReadOnlyList<string> tokens, IReadOnlySet<string> listedSymbols)
     {
         var text = string.Join(' ', tokens);
 
@@ -343,19 +352,22 @@ public sealed class PseDailyQuotationParser : IDailyQuotationParser
         }
 
         // A company name could contain "Total" (e.g. "Total Philippines"); a real total row has
-        // no tracked ticker of its own.
+        // no listed ticker of its own.
         return !tokens.Any(token =>
-            NormalizeTicker(token) is { } ticker && _trackedTickers.Contains(ticker));
+            NormalizeTicker(token) is { } ticker && listedSymbols.Contains(ticker));
     }
 
 
-    private void AddSuspendedTokens(IReadOnlyList<string> tokens, ICollection<string> suspended)
+    private static void AddSuspendedTokens(
+        IReadOnlyList<string> tokens,
+        ICollection<string> suspended,
+        IReadOnlySet<string> listedSymbols)
     {
         foreach (var token in tokens)
         {
             var ticker = NormalizeTicker(token);
 
-            if (ticker is null || !_trackedTickers.Contains(ticker))
+            if (ticker is null || !listedSymbols.Contains(ticker))
             {
                 continue;
             }
@@ -493,7 +505,9 @@ public sealed class PseDailyQuotationParser : IDailyQuotationParser
     /// explicit, so column order does not matter. Returns null when no header is recognizable,
     /// which lets the whitespace parser try instead.
     /// </summary>
-    private ParsedDailyQuotationReport? TryParseDelimited(string text)
+    private ParsedDailyQuotationReport? TryParseDelimited(
+        string text,
+        IReadOnlySet<string> listedSymbols)
     {
         var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n')
@@ -566,7 +580,7 @@ public sealed class PseDailyQuotationParser : IDailyQuotationParser
                 }
 
                 var ticker = NormalizeTicker(tickerColumn < cells.Count ? cells[tickerColumn] : null);
-                if (ticker is null || !_trackedTickers.Contains(ticker))
+                if (ticker is null || !listedSymbols.Contains(ticker))
                 {
                     continue;
                 }
