@@ -122,7 +122,8 @@ public static class SignalRunMapper
                     fundamentals,
                     insiders,
                     foreignStreak,
-                    researchNotes);
+                    researchNotes,
+                    item.OutcomeCause.ToString());
             })
             .ToList();
 

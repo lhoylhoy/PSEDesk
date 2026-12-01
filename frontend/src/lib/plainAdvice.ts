@@ -9,6 +9,7 @@ import type {
   MarketRegime,
   PositionAdvice,
   SignalItem,
+  SignalOutcomeCause,
   SignalOutcomeStatus,
   StockFundamentals,
   TechnicalMetrics,
@@ -502,6 +503,70 @@ export function describeOutcomeStatus(status: SignalOutcomeStatus | string): str
       return 'Entry never filled';
     default:
       return status.replaceAll('_', ' ').toLowerCase();
+  }
+}
+
+/**
+ * Friendly label for the server's diagnosis of *why* a pick ended the way it did. The label is a
+ * phrase a reader can act on ("Stop was too tight", "Gapped through the stop") rather than the raw
+ * enum, because the whole point of the diagnosis is that it teaches something.
+ */
+export function describeOutcomeCause(cause: SignalOutcomeCause | string): string {
+  switch (cause) {
+    case 'TARGET_HIT':
+      return 'Hit target';
+    case 'TRAIL_EXIT_PROFIT':
+      return 'Trailed out in profit';
+    case 'EXPIRY_PROFIT':
+      return 'Closed higher at horizon';
+    case 'STOP_BREACH':
+      return 'Ordinary stop-out';
+    case 'GAP_THROUGH_STOP':
+      return 'Gapped through the stop';
+    case 'STOP_TOO_TIGHT':
+      return 'Stop was too tight';
+    case 'TRAP_FILED_AFTER_ENTRY':
+      return 'Trap filed after entry';
+    case 'SECTOR_DRAWDOWN':
+      return 'Sector fell with it';
+    case 'EXPIRY_LOSS':
+      return 'Closed lower at horizon';
+    case 'UNFILLED':
+      return 'Entry never filled';
+    case 'NONE':
+      return 'Not diagnosed';
+    default:
+      return cause.replaceAll('_', ' ').toLowerCase();
+  }
+}
+
+/** Longer explanation of a diagnosis, for the hover/expanded read. */
+export function explainOutcomeCause(cause: SignalOutcomeCause | string): string {
+  switch (cause) {
+    case 'TARGET_HIT':
+      return 'The target was touched first: the plan worked exactly as written.';
+    case 'TRAIL_EXIT_PROFIT':
+      return 'The stop was ratcheted above the fee-paid break-even and later taken out, so the trade paid without reaching the target.';
+    case 'EXPIRY_PROFIT':
+      return 'The holding window ended with the position above its fee-paid break-even; the target was never reached.';
+    case 'STOP_BREACH':
+      return 'The stop was hit at its own price — an ordinary loss, not a gap and not a stop that sat too close.';
+    case 'GAP_THROUGH_STOP':
+      return 'A session opened through the stop, so the fill was worse than the risk the plan was sized for.';
+    case 'STOP_TOO_TIGHT':
+      return 'The published stop sat inside this horizon’s ATR floor, so ordinary noise could take it out. The defect is the sizing, not the thesis.';
+    case 'TRAP_FILED_AFTER_ENTRY':
+      return 'A rights offer, tender pin or trading halt was disclosed after the desk was already in the position — a screening gap.';
+    case 'SECTOR_DRAWDOWN':
+      return 'The whole sector fell over the holding window and this name tracked it. That is a cluster bet, not a broken thesis.';
+    case 'EXPIRY_LOSS':
+      return 'The holding window ended below the fee-paid break-even.';
+    case 'UNFILLED':
+      return 'The limit entry never traded inside its entry window, so no position was ever held.';
+    case 'NONE':
+      return 'No diagnosis recorded for this pick — it either has not resolved yet or was graded before the diagnosis existed.';
+    default:
+      return describeOutcomeCause(cause);
   }
 }
 

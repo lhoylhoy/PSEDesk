@@ -151,6 +151,9 @@ public class PseSignalDbContext : DbContext
             entity.Property(e => e.EdgeVerdict).HasConversion<string>().HasMaxLength(16).IsRequired();
             entity.Property(e => e.BearCase).HasMaxLength(400).IsRequired();
             entity.Property(e => e.OutcomeStatus).HasConversion<string>().HasMaxLength(16).IsRequired();
+            // The longest diagnosis name (TRAP_FILED_AFTER_ENTRY) is 22 characters, so 32 leaves
+            // room for a future cause without another migration's width argument.
+            entity.Property(e => e.OutcomeCause).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.HasIndex(e => new { e.SignalRunId, e.Rank }).IsUnique();
             entity.HasIndex(e => e.Ticker);
             entity.HasIndex(e => e.OutcomeStatus);

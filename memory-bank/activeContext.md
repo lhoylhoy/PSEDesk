@@ -1,8 +1,81 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-12-01 (eleventh pass — owner asked to *confirm the LLM is actually used*: verified from `SignalRuns` provenance (18–25k prompt tokens, 2.2–2.4k completion, 30 s latency, `deepseek-v4.1-flash`) **and** from a live `run-now` that made three `POST https://ollama.com/api/chat` calls, all `200`, then failed honestly at the `DAY` R:R gate. Two facts recorded: user-secrets load only in `Development` (my earlier `--no-launch-profile` run caused a misleading `400`), and `/api/embed` answers `401` so RAG rides the lexical fallback. Backend **746 passed + 1 skipped = 747**, frontend **104/104**)
+**Last updated:** 2026-12-01 (twelfth pass — the **calibration-semantics fix** plus the **loss/gain taxonomy**: `WinProbability` is now graded only against "profitable after fees" through the single new `SignalOutcomeSemantics` seam, the scorecard publishes the profit Brier *and* the narrower target-hit Brier with a 95% Wilson band and an ECE, and every resolution now records a deterministic `SignalOutcomeCause` — so the book can be read as "what actually kills it". Backend **773 passed + 1 skipped = 774**, frontend **104/104**, `npm run build` clean, no golden moved)
 **Last feature pass:** 2026-12-01 (live universe discovery — `PseEdgeCompanyDirectory` + `ResolveUniverseAsync`; strict follow-up removed every compiled-list fallback)
-**Current task:** Milestone 2 — Phase C. C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration). The audit backlog is **empty**: A-01 … A-14 are all fixed and documented. On the cost side, **both token-plan slices are done**: slice 1 made a stored book free to re-read and added `run-all`, slice 2 ranks the whole session in one model call. What is left there is measurement, not code — the real token saving needs one live `run-all` with the key loaded (the key exists in user-secrets; run the API in `Development`). The **universe pass** and its **strict follow-up** are done and verified live: nothing compiled decides who can be ranked, who gets attributed, or what the terminal can search. The **LLM is confirmed live** (eleventh pass): the ranking is model-produced, and the only open item on that path is the `401` from `/api/embed`.
+**Current task:** make the adviser *genuinely* progressive. The first slice of the ranked learning roadmap landed in the twelfth pass — the forecast is graded against the event it names and every resolution carries a deterministic cause. The next two slices are still open: train on the desk's own ledger instead of a 5-year simulation (`MoneyManagerTrainingService.BuildTrials`), and persist rejected/non-pick candidates so the trap pillar and the R:R gate can be graded. Milestone 2 — Phase C: C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration). The audit backlog is **empty**: A-01 … A-14 are all fixed and documented. On the cost side, **both token-plan slices are done**: slice 1 made a stored book free to re-read and added `run-all`, slice 2 ranks the whole session in one model call. What is left there is measurement, not code — the real token saving needs one live `run-all` with the key loaded (the key exists in user-secrets; run the API in `Development`). The **universe pass** and its **strict follow-up** are done and verified live: nothing compiled decides who can be ranked, who gets attributed, or what the terminal can search. The **LLM is confirmed live** (eleventh pass): the ranking is model-produced, and the only open item on that path is the `401` from `/api/embed`.
+## Session note (2026-12-01, twelfth pass) — the forecast is now graded against the event it names, and every loss has a cause
+
+Owner asked to make the adviser *genuinely* progressive. First slice = the two items on the ranked
+learning roadmap that make every later slice measurable: (1) the calibration semantics defect, (3) a
+deterministic loss/gain taxonomy.
+
+**The defect.** `WinProbability` is produced by `ProbabilisticEdgeService` as the probability that a
+filled pick ends **profitable after fees under the desk's exit ladder** — its base rate is
+`targetHits + profitTrailExits + profitExpiries` over filled trials. But every grading path tested
+`OutcomeStatus is WIN_TARGET or EXPIRED_WIN`, i.e. it scored a *managed exit* as if the desk had claimed
+a target hit. The two events differ by the whole trailed/expiry profit share, so the Brier score and the
+calibration offset were measuring the wrong thing — a book that wins on trailed stops was punished for
+being right.
+
+- **One seam** — `Domain/Services/SignalOutcomeSemantics.cs`: `IsProfitable` (the graded event),
+  `IsTargetHit` (the narrow diagnostic), `IsBarrierResolved` (target or stop only — a managed exit is
+  *censored* with respect to the target), `IsGraded` (not OPEN/UNFILLED **and** carries a realized R).
+  Every predicate now lives here: `SignalOutcomeService` (scorecard, per-verdict rows, endorsement
+  record, live-drift, calibration offset, desk memory, sector memory) and `PromptEvalService`'s cohort
+  summariser. No `WIN_TARGET or EXPIRED_WIN` literal is left in the Application layer.
+- **UNFILLED is not a loss and not a data point.** `IsGraded` excludes it structurally, so a limit that
+  never traded can never enter a win rate, a Brier score or a calibration bucket.
+- **`ForecastReliabilityDto`** answers "does the number mean what it says": `ProfitBrierScore` (the
+  published event), `TargetBrierScore` on the barrier-resolved subset only, `ExpectedCalibrationErrorPct`
+  (sample-weighted, five buckets), the realized rate with its **95% Wilson band**, and
+  `ManagedExitSharePct` — the share of wins that never reached the target. `CalibrationBucketDto` gained
+  `LowerBoundPct`/`UpperBoundPct` for the same reason: at DAY n≈70 / WEEK n≈21 / MONTH n≈5 / YEAR n≈2 the
+  interval is the honest read, and it is usually wider than the gap being claimed.
+- **`SignalOutcomeCause`** (`Domain/Enums/EdgeTypes.cs`): `TARGET_HIT`, `TRAIL_EXIT_PROFIT`,
+  `EXPIRY_PROFIT`, `STOP_BREACH`, `GAP_THROUGH_STOP`, `STOP_TOO_TIGHT`, `TRAP_FILED_AFTER_ENTRY`,
+  `SECTOR_DRAWDOWN`, `EXPIRY_LOSS`, `UNFILLED`, `NONE`. The classifier
+  (`Application/Services/SignalOutcomeDiagnosis.cs`) is a **pure function** of a facts record, so every
+  rule is unit-testable and a loss can be re-explained from stored data alone. Rule order is the
+  contract: gap → trap → too-tight → sector → plain breach. Two design points worth remembering:
+  - **`GappedThroughStop` is passed in, not inferred.** Only the resolver knows whether the fill came
+    from a session that opened through the resting stop; the diagnosis never guesses it from prices. The
+    "too tight" test uses the **published** stop (issuance is what was defective) while the gap test
+    compares against the stop that was actually resting on that bar.
+  - **Sector conformity is two-sided** (`|ticker − sector| ≤ 2pp` with the sector down ≥3pp). A one-sided
+    test would call a name that fell 12% while its sector fell 4% a "sector move" — excusing exactly the
+    failures the desk must learn from.
+- **Resolver wiring.** `ResolveItem` takes an optional `SignalDiagnosisContext` (ATR as of the run date,
+  the horizon's own ATR stop multiple, hard-trap filing dates **after** the run, and a sector-return
+  lookup built from an equal-weight average of every stored close per sector).
+  `ResolveOpenSignalsAsync` builds it from the tape it already loaded — no extra query. A profitable
+  trailed stop short-circuits to `TRAIL_EXIT_PROFIT`; an expiry never claims a trail exit it did not take.
+- **Where it surfaces.** `SignalItem.OutcomeCause` (new column, `string`-converted, migration
+  `20261201090032_AddSignalOutcomeCause`, backfilled as `NONE` — an empty string will not deserialize);
+  `SignalItemDto`/`ResolvedSignalDto` carry it; `OutcomeCauseBreakdownDto[]` on the scorecard (grouped,
+  worst total realized R first) and `DeskMemorySummary.RecentStopOuts[].Cause`; the prompt prints
+  `RECENT_STOP_OUTS … | cause GAP_THROUGH_STOP`, so the model learns the mechanism rather than guessing
+  at it. The terminal shows a *"What actually ends these picks?"* panel with plain-language labels +
+  explanations (`describeOutcomeCause`/`explainOutcomeCause`), the Wilson band column, and the
+  reliability strip; the `winProbability` doc comment no longer says "probability of touching the target".
+- **Verification:** `dotnet build` clean (0 warnings), `dotnet test` → **773 passed, 1 skipped (774)**,
+  `npx tsc --noEmit` clean, `npm test` → **104/104**, `npm run build` clean. **No golden snapshot moved**
+  — the goldens pin the replay/backtest and quant metrics, neither of which reads the scorecard. New
+  coverage: `SignalOutcomeSemanticsTests` (9), `SignalOutcomeDiagnosisTests` (12, including the two-sided
+  sector rule and the missing-evidence case), five new `SignalOutcomeServiceTests` (a cause for each
+  resolution path, the tight stop, the post-entry trap, and a scorecard test that pins the profit Brier
+  0.2042, the target Brier 0.205 on n=2 barrier picks, ECE 15.0 points and a 50% managed-exit share),
+  and a prompt test that a legacy row prints **no** cause rather than `NONE`.
+- **Not backfilled.** Picks graded before this pass keep `NONE` and are omitted from the cause table:
+  their ATR-at-issuance and filing windows are not stored, so re-deriving a cause would be a guess. The
+  table fills as new picks resolve.
+- **Second bug caught during verification, worth remembering:** `SignalRepository.UpdateResolvedOutcomesAsync`
+  copies the grade **field by field** onto the tracked entity rather than saving the passed entity, so any
+  new outcome column is silently dropped. `entity.OutcomeCause = item.OutcomeCause` was added, and
+  `SqliteSignalOutcomePersistenceTests` now pins the whole write path against real SQLite (row starts
+  `NONE`, resolves to `GAP_THROUGH_STOP`, reads back through the enum-string conversion). Next slice of the
+  roadmap (still open): train on the desk's own ledger rather than a 5-year simulation, and persist
+  rejected/non-pick candidates so the trap pillar and the R:R gate can be graded.
+
 ## Session note (2026-12-01, eleventh pass) — the LLM is confirmed live, and two facts about it
 
 Owner: *"confirm that we are utilizing LLM."* Answered from the store and a real call, not from the wiring.

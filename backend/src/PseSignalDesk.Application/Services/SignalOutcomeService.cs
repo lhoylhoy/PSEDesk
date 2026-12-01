@@ -53,6 +53,10 @@ public sealed class SignalOutcomeService
 
         var resolved = new List<SignalItem>();
 
+        // Sector prices are averaged once up front: attributing a loss to its cluster needs the
+        // sector's own move over the holding window, and the tape already has every peer's close.
+        var sectorCloses = BuildSectorCloseIndex(metrics);
+
         foreach (var (run, item) in open)
         {
             if (!seriesByTicker.TryGetValue(item.Ticker, out var series))
@@ -71,7 +75,8 @@ public sealed class SignalOutcomeService
                     forward,
                     profile.ForwardWindowBars,
                     maxEntryWaitBars: profile.MaxEntryWaitBars,
-                    useSma50Trail: profile.UsesSma50Trail))
+                    useSma50Trail: profile.UsesSma50Trail,
+                    diagnosis: BuildDiagnosisContext(series, run, sectorCloses, profile)))
             {
                 resolved.Add(item);
             }
@@ -87,18 +92,115 @@ public sealed class SignalOutcomeService
     }
 
     /// <summary>
+    /// Average close of every sector on every stored session, so a loss can be told apart from a
+    /// sector-wide move. Tickers with no sector are pooled under <c>PSE</c>: an unknown sector
+    /// still gets a market-wide baseline rather than a free pass.
+    /// </summary>
+    private static Dictionary<string, Dictionary<DateOnly, decimal>> BuildSectorCloseIndex(
+        IReadOnlyList<StockDailyMetric> metrics)
+    {
+        var buckets = new Dictionary<string, Dictionary<DateOnly, (decimal Sum, int Count)>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var metric in metrics)
+        {
+            if (metric.ClosePrice <= 0m)
+            {
+                continue;
+            }
+
+            var sector = string.IsNullOrWhiteSpace(metric.Sector) ? "PSE" : metric.Sector.Trim();
+
+            if (!buckets.TryGetValue(sector, out var byDate))
+            {
+                byDate = [];
+                buckets[sector] = byDate;
+            }
+
+            byDate.TryGetValue(metric.TradeDate, out var running);
+            byDate[metric.TradeDate] = (running.Sum + metric.ClosePrice, running.Count + 1);
+        }
+
+        return buckets.ToDictionary(
+            bucket => bucket.Key,
+            bucket => bucket.Value.ToDictionary(
+                day => day.Key,
+                day => day.Value.Sum / day.Value.Count),
+            StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The point-in-time evidence the diagnosis needs but the plan does not carry: the ATR the stop
+    /// had to respect at issuance (read as of the run date, never from later bars), the sessions a
+    /// hard trap was filed after the run, and a sector-return lookup over the holding window.
+    /// </summary>
+    private static SignalDiagnosisContext BuildDiagnosisContext(
+        IReadOnlyList<StockDailyMetric> series,
+        SignalRun run,
+        Dictionary<string, Dictionary<DateOnly, decimal>> sectorCloses,
+        HorizonProfile profile)
+    {
+        var asOf = series.LastOrDefault(metric => metric.TradeDate <= run.RunDate);
+        var sector = asOf?.Sector;
+
+        var trapDates = new List<DateOnly>();
+        foreach (var metric in series.Where(metric => metric.TradeDate > run.RunDate))
+        {
+            var disclosures = MarketDataMapper.DeserializeDisclosures(metric.RecentDisclosuresJson);
+            if (disclosures.Any(disclosure => PseDisclosureClassifier.IsHardDisqualifier(
+                    PseDisclosureClassifier.Classify(disclosure.Headline).TrapFlag)))
+            {
+                trapDates.Add(metric.TradeDate);
+            }
+        }
+
+        return new SignalDiagnosisContext(
+            AtrAtIssue: asOf?.Atr14 ?? 0m,
+            AtrStopMultiplier: profile.AtrStopMultiplier,
+            HardTrapFilingDates: trapDates,
+            SectorReturnBetween: string.IsNullOrWhiteSpace(sector) || !sectorCloses.ContainsKey(sector)
+                ? null
+                : (from, to) => SectorReturnBetween(sectorCloses, sector, from, to));
+    }
+
+    /// <summary>Percentage move of the sector's average close between two sessions, if both exist.</summary>
+    private static decimal? SectorReturnBetween(
+        Dictionary<string, Dictionary<DateOnly, decimal>> sectorCloses,
+        string sector,
+        DateOnly from,
+        DateOnly to)
+    {
+        if (!sectorCloses.TryGetValue(sector, out var closes) ||
+            !closes.TryGetValue(from, out var start) ||
+            !closes.TryGetValue(to, out var end) ||
+            start <= 0m ||
+            end <= 0m)
+        {
+            return null;
+        }
+
+        return decimal.Round((end - start) / start * 100m, 4, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
     /// Grades one pick against its forward sessions. Returns true when the item changed.
     /// The entry is a limit order, so nothing is graded until the tape actually trades at or
     /// through it. Once filled, the stop is checked before the target on every bar: with daily
     /// OHLC a session that touched both cannot be ordered, and the conservative accounting
-    /// assumes the loss filled first.
+    /// assumes the loss filled first. Every resolution also records a
+    /// <see cref="SignalItem.OutcomeCause"/> — the deterministic reason the pick ended that way.
     /// </summary>
+    /// <param name="diagnosis">
+    /// The evidence the diagnosis needs beyond the plan: ATR at issuance, hard-trap filings after
+    /// the run, and a sector-return lookup. Omit it (tests, replays) and the cause still describes
+    /// the exit mechanics — it just cannot call a stop "too tight" or a loss a sector move.
+    /// </param>
     public static bool ResolveItem(
         SignalItem item,
         IReadOnlyList<StockDailyMetric> forwardSessions,
         int forwardWindowBars,
         int? maxEntryWaitBars = null,
-        bool useSma50Trail = false)
+        bool useSma50Trail = false,
+        SignalDiagnosisContext? diagnosis = null)
     {
         if (item.TargetPrice <= item.EntryPrice ||
             item.StopLoss >= item.EntryPrice ||
@@ -151,7 +253,8 @@ public sealed class SignalOutcomeService
                 window[entryWaitLimit - 1].TradeDate,
                 exitPrice: null,
                 realizedNetR: null,
-                barsHeld: entryWaitLimit);
+                barsHeld: entryWaitLimit,
+                cause: SignalOutcomeCause.UNFILLED);
 
             return true;
         }
@@ -194,13 +297,40 @@ public sealed class SignalOutcomeService
             if (stopFill is decimal stopExitPrice)
             {
                 var stopR = NetRealizedR(item.EntryPrice, stopExitPrice, netRiskPerShare, session.TradeDate);
-                ApplyResolution(
-                    item,
-                    stopR > 0m ? SignalOutcomeStatus.EXPIRED_WIN : SignalOutcomeStatus.LOSS_STOP,
-                    session.TradeDate,
-                    stopExitPrice,
-                    stopR,
-                    index + 1);
+
+                // A stop that settles above the fee-paid break-even is a managed win whichever stop
+                // produced the fill, so it never enters the loss diagnosis.
+                if (stopR > 0m)
+                {
+                    ApplyResolution(
+                        item,
+                        SignalOutcomeStatus.EXPIRED_WIN,
+                        session.TradeDate,
+                        stopExitPrice,
+                        stopR,
+                        index + 1,
+                        SignalOutcomeCause.TRAIL_EXIT_PROFIT);
+                }
+                else
+                {
+                    ApplyResolution(
+                        item,
+                        SignalOutcomeStatus.LOSS_STOP,
+                        session.TradeDate,
+                        stopExitPrice,
+                        stopR,
+                        index + 1,
+                        DiagnoseStopOut(
+                            item,
+                            exitPrice: stopExitPrice,
+                            // Only the resolver can tell an opening gap from a resting-stop fill.
+                            gappedThroughStop: stopExitPrice < currentStop,
+                            trailedStopUsed: currentStop != item.StopLoss,
+                            entrySessionDate,
+                            session.TradeDate,
+                            diagnosis));
+                }
+
                 return true;
             }
 
@@ -215,7 +345,8 @@ public sealed class SignalOutcomeService
                     session.TradeDate,
                     item.TargetPrice,
                     NetRealizedR(item.EntryPrice, item.TargetPrice, netRiskPerShare, session.TradeDate),
-                    index + 1);
+                    index + 1,
+                    SignalOutcomeCause.TARGET_HIT);
                 return true;
             }
 
@@ -255,9 +386,43 @@ public sealed class SignalOutcomeService
             last.TradeDate,
             last.ClosePrice,
             expiryR,
-            window.Count);
+            window.Count,
+            // Nothing was trailed out here: the horizon's own close is the exit, so a ratcheted
+            // stop that was never touched does not turn this into a trail exit.
+            expiryR > 0m ? SignalOutcomeCause.EXPIRY_PROFIT : SignalOutcomeCause.EXPIRY_LOSS);
 
         return true;
+    }
+
+    /// <summary>
+    /// Names why a stop-out happened. The resolver is the only place that knows whether the fill
+    /// came from an opening gap or from the resting stop, so it passes that fact in rather than
+    /// letting the diagnosis infer it from prices.
+    /// </summary>
+    private static SignalOutcomeCause DiagnoseStopOut(
+        SignalItem item,
+        decimal exitPrice,
+        bool gappedThroughStop,
+        bool trailedStopUsed,
+        DateOnly entrySessionDate,
+        DateOnly outcomeDate,
+        SignalDiagnosisContext? diagnosis)
+    {
+        var facts = new SignalDiagnosisFacts(
+            SignalOutcomeStatus.LOSS_STOP,
+            item.EntryPrice,
+            // The published stop, not the ratcheted one: "too tight" is a statement about issuance.
+            item.StopLoss,
+            exitPrice,
+            diagnosis?.AtrAtIssue ?? 0m,
+            diagnosis?.AtrStopMultiplier ?? 0m,
+            TrailedStopUsed: trailedStopUsed,
+            GappedThroughStop: gappedThroughStop,
+            TickerReturnPct: SignalOutcomeDiagnosis.TickerReturnPct(item.EntryPrice, exitPrice),
+            SectorAverageReturnPct: diagnosis?.SectorReturnBetween?.Invoke(entrySessionDate, outcomeDate),
+            HardTrapFiledAfterEntry: diagnosis?.HasHardTrapBetween(entrySessionDate, outcomeDate) ?? false);
+
+        return SignalOutcomeDiagnosis.Classify(facts);
     }
 
     private static void ApplyResolution(
@@ -266,13 +431,15 @@ public sealed class SignalOutcomeService
         DateOnly outcomeDate,
         decimal? exitPrice,
         decimal? realizedNetR,
-        int barsHeld)
+        int barsHeld,
+        SignalOutcomeCause cause)
     {
         item.OutcomeStatus = status;
         item.OutcomeDate = outcomeDate;
         item.OutcomeExitPrice = exitPrice;
         item.RealizedNetR = realizedNetR;
         item.BarsHeld = barsHeld;
+        item.OutcomeCause = cause;
     }
 
     /// <summary>
@@ -327,7 +494,7 @@ public sealed class SignalOutcomeService
         var openCount = entries.Count(entry => entry.Item.OutcomeStatus == SignalOutcomeStatus.OPEN);
         var realizedR = resolved.Select(entry => entry.Item.RealizedNetR!.Value).ToList();
         var wins = resolved
-            .Where(entry => entry.Item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN)
+            .Where(entry => SignalOutcomeSemantics.IsProfitable(entry.Item.OutcomeStatus))
             .ToList();
 
         var winRate = resolved.Count == 0
@@ -369,25 +536,24 @@ public sealed class SignalOutcomeService
             }
 
             var predicted = members.Average(entry => entry.Item.WinProbability);
-            var actualWins = members.Count(entry =>
-                entry.Item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN);
+            var actualWins = members.Count(entry => SignalOutcomeSemantics.IsProfitable(entry.Item.OutcomeStatus));
+            var (lower, upper) = WilsonIntervalPct(actualWins, members.Count);
 
             calibration.Add(new CalibrationBucketDto(
                 $"{bucket * 20}-{(bucket + 1) * 20}%",
                 decimal.Round(predicted * 100m, 1, MidpointRounding.AwayFromZero),
                 decimal.Round((decimal)actualWins / members.Count * 100m, 1, MidpointRounding.AwayFromZero),
-                members.Count));
+                members.Count,
+                lower,
+                upper));
         }
-
-
 
         var verdicts = new List<VerdictBreakdownDto>();
         foreach (var verdict in Enum.GetValues<EdgeVerdict>())
         {
             var group = entries.Where(entry => entry.Item.EdgeVerdict == verdict).ToList();
             var groupResolved = group.Where(entry => entry.Item.RealizedNetR is decimal).ToList();
-            var groupWins = groupResolved.Count(entry =>
-                entry.Item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN);
+            var groupWins = groupResolved.Count(entry => SignalOutcomeSemantics.IsProfitable(entry.Item.OutcomeStatus));
             var groupR = groupResolved.Select(entry => entry.Item.RealizedNetR!.Value).ToList();
 
             verdicts.Add(new VerdictBreakdownDto(
@@ -452,7 +618,8 @@ public sealed class SignalOutcomeService
                 entry.Item.TargetPrice,
                 entry.Item.OutcomeExitPrice,
                 entry.Item.RealizedNetR,
-                entry.Item.BarsHeld))
+                entry.Item.BarsHeld,
+                entry.Item.OutcomeCause.ToString()))
             .ToList();
 
         return new SignalScorecardDto(
@@ -469,7 +636,9 @@ public sealed class SignalOutcomeService
             verdicts,
             recentResolved,
             BuildRankingQuality(runs, resolved),
-            actionableRecord);
+            actionableRecord,
+            BuildReliability(forecasted),
+            BuildCauseBreakdown(resolved));
     }
 
     /// <summary>
@@ -546,15 +715,18 @@ public sealed class SignalOutcomeService
 
     private static decimal WinRateOf(IReadOnlyList<(SignalRun Run, SignalItem Item)> picks)
     {
-        if (picks.Count == 0)
+        var graded = picks
+            .Where(entry => SignalOutcomeSemantics.IsGraded(entry.Item.OutcomeStatus, entry.Item.RealizedNetR))
+            .ToList();
+
+        if (graded.Count == 0)
         {
             return 0m;
         }
 
-        var wins = picks.Count(entry =>
-            entry.Item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN);
+        var wins = graded.Count(entry => SignalOutcomeSemantics.IsProfitable(entry.Item.OutcomeStatus));
 
-        return decimal.Round((decimal)wins / picks.Count, 4, MidpointRounding.AwayFromZero);
+        return decimal.Round((decimal)wins / graded.Count, 4, MidpointRounding.AwayFromZero);
     }
 
     private static decimal AverageRealizedROf(IReadOnlyList<(SignalRun Run, SignalItem Item)> picks)
@@ -596,29 +768,193 @@ public sealed class SignalOutcomeService
     }
 
     /// <summary>
-    /// Mean squared error of the forecast win probability against the realized 0/1 outcome. 0.25 is
-    /// the score of a permanent 50/50 guess, so anything below it means the forecast carries
-    /// information. An empty sample reports 0 because nothing forecasted has been graded yet, which
-    /// every caller renders as "—" rather than as a flattering perfect score.
+    /// Mean squared error of the forecast win probability against the realized 0/1 outcome, where
+    /// the outcome is <b>profitable after fees</b> — the exact event the published probability
+    /// describes (see <see cref="SignalOutcomeSemantics"/>). 0.25 is the score of a permanent 50/50
+    /// guess, so anything below it means the forecast carries information. An empty sample reports
+    /// 0 because nothing forecasted has been graded yet, which every caller renders as "—" rather
+    /// than as a flattering perfect score.
     /// </summary>
     private static decimal BrierScoreOf(IReadOnlyList<(SignalRun Run, SignalItem Item)> forecasted)
+    {
+        var graded = forecasted
+            .Where(entry => SignalOutcomeSemantics.IsGraded(entry.Item.OutcomeStatus, entry.Item.RealizedNetR))
+            .ToList();
+
+        return graded.Count == 0
+            ? 0m
+            : BrierAgainst(graded, SignalOutcomeSemantics.IsProfitable);
+    }
+
+    /// <summary>
+    /// Brier score of the stored forecast against an arbitrary 0/1 event. The scorecard runs it
+    /// twice: once against <see cref="SignalOutcomeSemantics.IsProfitable"/> (what the number is
+    /// published as) and once against <see cref="SignalOutcomeSemantics.IsTargetHit"/> on the
+    /// barrier-resolved subset, so the gap between the two is visible instead of hidden.
+    /// </summary>
+    private static decimal BrierAgainst(
+        IReadOnlyList<(SignalRun Run, SignalItem Item)> picks,
+        Func<SignalOutcomeStatus, bool> isEvent)
+    {
+        if (picks.Count == 0)
+        {
+            return 0m;
+        }
+
+        var sum = 0m;
+        foreach (var entry in picks)
+        {
+            var outcome = isEvent(entry.Item.OutcomeStatus) ? 1m : 0m;
+            var difference = entry.Item.WinProbability - outcome;
+            sum += difference * difference;
+        }
+
+        return decimal.Round(sum / picks.Count, 4, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Does the printed probability mean what it says? The profit Brier grades the published number
+    /// against the event it actually names; the target Brier grades the same forecasts against the
+    /// narrower barrier event on the picks a barrier actually decided. <c>ManagedExitSharePct</c> is
+    /// the share of wins that never reached the target — the honest size of the desk's "we win, but
+    /// not the way the plan says" record.
+    /// </summary>
+    private static ForecastReliabilityDto? BuildReliability(
+        IReadOnlyList<(SignalRun Run, SignalItem Item)> forecasted)
+    {
+        var graded = forecasted
+            .Where(entry => SignalOutcomeSemantics.IsGraded(entry.Item.OutcomeStatus, entry.Item.RealizedNetR))
+            .ToList();
+
+        if (graded.Count == 0)
+        {
+            return null;
+        }
+
+        var wins = graded.Count(entry => SignalOutcomeSemantics.IsProfitable(entry.Item.OutcomeStatus));
+        var (lower, upper) = WilsonIntervalPct(wins, graded.Count);
+
+        // A managed exit is censored with respect to the target, so it cannot answer "would the
+        // target have been touched?" — only the barrier-resolved picks can.
+        var barrierResolved = graded
+            .Where(entry => SignalOutcomeSemantics.IsBarrierResolved(entry.Item.OutcomeStatus))
+            .ToList();
+
+        var targetHits = graded.Count(entry => SignalOutcomeSemantics.IsTargetHit(entry.Item.OutcomeStatus));
+        var managedWins = wins - targetHits;
+
+        return new ForecastReliabilityDto(
+            graded.Count,
+            BrierAgainst(graded, SignalOutcomeSemantics.IsProfitable),
+            barrierResolved.Count,
+            barrierResolved.Count == 0
+                ? null
+                : BrierAgainst(barrierResolved, SignalOutcomeSemantics.IsTargetHit),
+            ExpectedCalibrationErrorPct(graded),
+            decimal.Round((decimal)wins / graded.Count, 4, MidpointRounding.AwayFromZero),
+            lower,
+            upper,
+            wins == 0
+                ? 0m
+                : decimal.Round((decimal)managedWins / wins * 100m, 1, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>
+    /// Sample-weighted mean gap between predicted and realized across the same five buckets the
+    /// calibration table prints, in probability points. Unlike the table, empty buckets contribute
+    /// nothing rather than a zero row.
+    /// </summary>
+    private static decimal ExpectedCalibrationErrorPct(
+        IReadOnlyList<(SignalRun Run, SignalItem Item)> forecasted)
     {
         if (forecasted.Count == 0)
         {
             return 0m;
         }
 
-        var sum = 0m;
-        foreach (var entry in forecasted)
+        var weightedGap = 0m;
+        for (var bucket = 0; bucket < 5; bucket++)
         {
-            var outcome = entry.Item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN
-                ? 1m
-                : 0m;
-            var difference = entry.Item.WinProbability - outcome;
-            sum += difference * difference;
+            var low = bucket * 0.20m;
+            var high = low + 0.20m;
+            var members = forecasted
+                .Where(entry =>
+                {
+                    var probability = entry.Item.WinProbability;
+                    return probability >= low && (bucket == 4 ? probability <= high : probability < high);
+                })
+                .ToList();
+
+            if (members.Count == 0)
+            {
+                continue;
+            }
+
+            var predicted = members.Average(entry => entry.Item.WinProbability);
+            var actual = (decimal)members.Count(entry => SignalOutcomeSemantics.IsProfitable(entry.Item.OutcomeStatus))
+                         / members.Count;
+
+            weightedGap += Math.Abs(actual - predicted) * members.Count;
         }
 
-        return decimal.Round(sum / forecasted.Count, 4, MidpointRounding.AwayFromZero);
+        return decimal.Round(weightedGap / forecasted.Count * 100m, 2, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// 95% Wilson score interval for a realized rate, in percent. The ledger's own sample sizes are
+    /// small enough that a raw rate reads as far more certain than it is; the interval is the
+    /// antidote, and it is why the scorecard prints a band rather than a point.
+    /// </summary>
+    private static (decimal LowerPct, decimal UpperPct) WilsonIntervalPct(int wins, int total)
+    {
+        if (total <= 0)
+        {
+            return (0m, 100m);
+        }
+
+        const decimal z = 1.96m;
+        var n = (decimal)total;
+        var p = (decimal)wins / n;
+        var denominator = 1m + (z * z) / n;
+        var centre = (p + (z * z) / (2m * n)) / denominator;
+        var margin = z * (decimal)Math.Sqrt((double)((p * (1m - p) / n) + (z * z) / (4m * n * n))) / denominator;
+
+        return (
+            decimal.Round(Math.Clamp(centre - margin, 0m, 1m) * 100m, 1, MidpointRounding.AwayFromZero),
+            decimal.Round(Math.Clamp(centre + margin, 0m, 1m) * 100m, 1, MidpointRounding.AwayFromZero));
+    }
+
+    /// <summary>
+    /// Groups the graded book by diagnosed cause: how often each mechanism occurred and what it
+    /// paid in realized R, ordered worst-total first. This is the table that turns "the book loses
+    /// money" into "the book loses money to gaps and to stops inside their own ATR floor".
+    /// </summary>
+    private static IReadOnlyList<OutcomeCauseBreakdownDto> BuildCauseBreakdown(
+        IReadOnlyList<(SignalRun Run, SignalItem Item)> resolved)
+    {
+        return resolved
+            .Where(entry => entry.Item.OutcomeCause != SignalOutcomeCause.NONE)
+            .GroupBy(entry => entry.Item.OutcomeCause)
+            .Select(group =>
+            {
+                var realized = group
+                    .Where(entry => entry.Item.RealizedNetR is decimal)
+                    .Select(entry => entry.Item.RealizedNetR!.Value)
+                    .ToList();
+
+                return new OutcomeCauseBreakdownDto(
+                    group.Key.ToString(),
+                    group.Count(),
+                    realized.Count,
+                    realized.Count == 0
+                        ? 0m
+                        : decimal.Round(realized.Average(), 4, MidpointRounding.AwayFromZero),
+                    decimal.Round(realized.Sum(), 4, MidpointRounding.AwayFromZero));
+            })
+            .OrderBy(row => row.TotalRealizedNetR)
+            .ThenByDescending(row => row.Count)
+            .ThenBy(row => row.Cause, StringComparer.Ordinal)
+            .ToList();
     }
 
     /// <summary>Minimum graded forecasts before the ledger may nudge the live odds.</summary>
@@ -659,8 +995,7 @@ public sealed class SignalOutcomeService
             return LiveDriftSnapshot.Stable();
         }
 
-        var wins = graded.Count(item =>
-            item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN);
+        var wins = graded.Count(item => SignalOutcomeSemantics.IsProfitable(item.OutcomeStatus));
         var realizedWinRate = decimal.Round((decimal)wins / graded.Count, 4, MidpointRounding.AwayFromZero);
         var rollingExpectancyR = decimal.Round(
             graded.Average(item => item.RealizedNetR!.Value),
@@ -733,8 +1068,9 @@ public sealed class SignalOutcomeService
 
         var graded = runs
             .SelectMany(run => run.Items)
-            .Where(item => item.OutcomeStatus != SignalOutcomeStatus.OPEN &&
-                           item.RealizedNetR is decimal &&
+            // Graded only: an UNFILLED pick never held a position, so it cannot testify about the
+            // odds the desk published.
+            .Where(item => SignalOutcomeSemantics.IsGraded(item.OutcomeStatus, item.RealizedNetR) &&
                            item.WinProbability > 0m)
             .ToList();
 
@@ -743,8 +1079,7 @@ public sealed class SignalOutcomeService
             return 0m;
         }
 
-        var wins = graded.Count(item =>
-            item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN);
+        var wins = graded.Count(item => SignalOutcomeSemantics.IsProfitable(item.OutcomeStatus));
         var actual = (decimal)wins / graded.Count;
         var predicted = graded.Average(item => item.WinProbability);
         var weight = (decimal)graded.Count / (graded.Count + CalibrationPseudoSamples);
@@ -779,12 +1114,10 @@ public sealed class SignalOutcomeService
         }
 
         var resolved = entries
-            .Where(entry => entry.Item.OutcomeStatus != SignalOutcomeStatus.OPEN &&
-                            entry.Item.RealizedNetR is decimal)
+            .Where(entry => SignalOutcomeSemantics.IsGraded(entry.Item.OutcomeStatus, entry.Item.RealizedNetR))
             .ToList();
         var realizedR = resolved.Select(entry => entry.Item.RealizedNetR!.Value).ToList();
-        var wins = resolved.Count(entry =>
-            entry.Item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN);
+        var wins = resolved.Count(entry => SignalOutcomeSemantics.IsProfitable(entry.Item.OutcomeStatus));
 
         var winRate = resolved.Count == 0
             ? 0m
@@ -794,18 +1127,9 @@ public sealed class SignalOutcomeService
             : decimal.Round(realizedR.Average(), 4, MidpointRounding.AwayFromZero);
 
         var forecasted = resolved.Where(entry => entry.Item.WinProbability > 0m).ToList();
-        var brierSum = forecasted.Sum(entry =>
-        {
-            var outcome = entry.Item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN
-                ? 1m
-                : 0m;
-            var difference = entry.Item.WinProbability - outcome;
-
-            return difference * difference;
-        });
         var brier = forecasted.Count == 0
             ? 0m
-            : decimal.Round(brierSum / forecasted.Count, 4, MidpointRounding.AwayFromZero);
+            : BrierAgainst(forecasted, SignalOutcomeSemantics.IsProfitable);
         var bias = forecasted.Count == 0
             ? 0m
             : decimal.Round(
@@ -828,11 +1152,14 @@ public sealed class SignalOutcomeService
                 entry.Item.RealizedNetR!.Value,
                 entry.Item.BarsHeld ?? 0,
                 string.IsNullOrWhiteSpace(entry.Item.Thesis) ? null : entry.Item.Thesis.Trim(),
-                string.IsNullOrWhiteSpace(entry.Item.BearCase) ? null : entry.Item.BearCase.Trim()))
+                string.IsNullOrWhiteSpace(entry.Item.BearCase) ? null : entry.Item.BearCase.Trim(),
+                entry.Item.OutcomeCause == SignalOutcomeCause.NONE
+                    ? null
+                    : entry.Item.OutcomeCause.ToString()))
             .ToList();
 
         var recentWinners = resolved
-            .Where(entry => entry.Item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN &&
+            .Where(entry => SignalOutcomeSemantics.IsProfitable(entry.Item.OutcomeStatus) &&
                             entry.Item.RealizedNetR is decimal netR &&
                             netR > 0m)
             .OrderByDescending(entry => entry.Item.OutcomeDate ?? entry.Run.RunDate)
@@ -890,8 +1217,7 @@ public sealed class SignalOutcomeService
                 group.Key,
                 group.Count(),
                 decimal.Round(
-                    (decimal)group.Count(entry =>
-                        entry.Item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN) /
+                    (decimal)group.Count(entry => SignalOutcomeSemantics.IsProfitable(entry.Item.OutcomeStatus)) /
                     group.Count(),
                     4,
                     MidpointRounding.AwayFromZero),

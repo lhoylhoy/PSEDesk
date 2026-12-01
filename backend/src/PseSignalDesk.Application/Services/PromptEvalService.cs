@@ -497,17 +497,14 @@ public sealed class PromptEvalService
     private static PromptEvalCohortSummaryDto SummarizeCohort(IReadOnlyList<SignalItem> items)
     {
         var filled = items
-            .Where(item => item.OutcomeStatus != SignalOutcomeStatus.OPEN &&
-                           item.OutcomeStatus != SignalOutcomeStatus.UNFILLED &&
-                           item.RealizedNetR is decimal)
+            .Where(item => SignalOutcomeSemantics.IsGraded(item.OutcomeStatus, item.RealizedNetR))
             .ToList();
         var unfilledCount = items.Count(item => item.OutcomeStatus == SignalOutcomeStatus.UNFILLED);
         var fillRate = items.Count == 0
             ? 0m
             : decimal.Round((decimal)filled.Count / items.Count, 4, MidpointRounding.AwayFromZero);
 
-        var wins = filled.Count(item =>
-            item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN);
+        var wins = filled.Count(item => SignalOutcomeSemantics.IsProfitable(item.OutcomeStatus));
         var winRate = filled.Count == 0
             ? 0m
             : decimal.Round((decimal)wins / filled.Count, 4, MidpointRounding.AwayFromZero);
@@ -529,9 +526,9 @@ public sealed class PromptEvalService
         {
             var sum = forecasted.Sum(item =>
             {
-                var y = item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN
-                    ? 1m
-                    : 0m;
+                // The cohort's Brier grades the same event the scorecard does: profitable after
+                // fees, not "target touched".
+                var y = SignalOutcomeSemantics.IsProfitable(item.OutcomeStatus) ? 1m : 0m;
                 var diff = item.WinProbability - y;
                 return diff * diff;
             });
@@ -539,8 +536,7 @@ public sealed class PromptEvalService
         }
 
         var top3 = filled.Where(item => item.Rank <= 3).ToList();
-        var top3Wins = top3.Count(item =>
-            item.OutcomeStatus is SignalOutcomeStatus.WIN_TARGET or SignalOutcomeStatus.EXPIRED_WIN);
+        var top3Wins = top3.Count(item => SignalOutcomeSemantics.IsProfitable(item.OutcomeStatus));
         var top3WinRate = top3.Count == 0
             ? 0m
             : decimal.Round((decimal)top3Wins / top3.Count, 4, MidpointRounding.AwayFromZero);

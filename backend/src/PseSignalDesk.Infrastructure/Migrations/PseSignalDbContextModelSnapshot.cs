@@ -641,6 +641,11 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.Property<decimal>("NetRiskRewardRatio")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("OutcomeCause")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateOnly?>("OutcomeDate")
                         .HasColumnType("TEXT");
 

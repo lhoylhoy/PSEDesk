@@ -806,6 +806,168 @@ public sealed class SignalOutcomeServiceTests
         Assert.True(trailingItem.RealizedNetR > 0.5m, $"Expected positive trailed R, got {trailingItem.RealizedNetR}");
     }
 
+    [Fact]
+    public void ResolveItem_records_a_deterministic_cause_for_every_resolution()
+    {
+        var target = BuildItem();
+        Assert.True(SignalOutcomeService.ResolveItem(
+            target,
+            new[]
+            {
+                BuildSession(RunDate.AddDays(1), close: 101m, high: 101.5m, low: 99.8m),
+                BuildSession(RunDate.AddDays(2), close: 110m, high: 111m, low: 105m)
+            },
+            forwardWindowBars: 10));
+        Assert.Equal(SignalOutcomeCause.TARGET_HIT, target.OutcomeCause);
+
+        var unfilled = BuildItem();
+        Assert.True(SignalOutcomeService.ResolveItem(
+            unfilled,
+            new[] { BuildSession(RunDate.AddDays(1), close: 105m, high: 106m, low: 103m) },
+            forwardWindowBars: 2,
+            maxEntryWaitBars: 1));
+        Assert.Equal(SignalOutcomeCause.UNFILLED, unfilled.OutcomeCause);
+
+        var expiry = BuildItem();
+        Assert.True(SignalOutcomeService.ResolveItem(
+            expiry,
+            Enumerable.Range(1, 3)
+                .Select(offset => BuildSession(RunDate.AddDays(offset), close: 101m, high: 101.5m, low: 99.8m))
+                .ToList(),
+            forwardWindowBars: 3));
+        Assert.Equal(SignalOutcomeCause.EXPIRY_PROFIT, expiry.OutcomeCause);
+
+        var gap = BuildItem();
+        Assert.True(SignalOutcomeService.ResolveItem(
+            gap,
+            new[]
+            {
+                BuildSession(RunDate.AddDays(1), close: 101m, high: 101.5m, low: 99.8m),
+                new StockDailyMetric
+                {
+                    TradeDate = RunDate.AddDays(2),
+                    Ticker = "ICT",
+                    OpenPrice = 91m,
+                    HighPrice = 92m,
+                    LowPrice = 90m,
+                    ClosePrice = 91m
+                }
+            },
+            forwardWindowBars: 10));
+        Assert.Equal(SignalOutcomeCause.GAP_THROUGH_STOP, gap.OutcomeCause);
+    }
+
+    [Fact]
+    public void ResolveItem_calls_a_stop_inside_the_horizons_atr_floor_too_tight()
+    {
+        // Stop 98.00 puts only PHP 2.00 at risk where the WEEK profile's 2.0 × ATR14 floor wants
+        // PHP 5.00: ordinary noise could take this stop out, and the resolver says so.
+        var item = BuildItem();
+        item.StopLoss = 98m;
+
+        // The session opens above the stop and dips through it, so the fill is the stop's own price
+        // and the loss is not a gap — which is what lets the sizing rule speak.
+        var day2 = BuildSession(RunDate.AddDays(2), close: 97m, high: 99m, low: 96.8m);
+        day2.OpenPrice = 99m;
+
+        var resolved = SignalOutcomeService.ResolveItem(
+            item,
+            new[] { BuildSession(RunDate.AddDays(1), close: 100.5m, high: 101m, low: 99.5m), day2 },
+            forwardWindowBars: 10,
+            diagnosis: new SignalDiagnosisContext(AtrAtIssue: 2.5m, AtrStopMultiplier: 2.0m));
+
+        Assert.True(resolved);
+        Assert.Equal(SignalOutcomeStatus.LOSS_STOP, item.OutcomeStatus);
+        Assert.Equal(SignalOutcomeCause.STOP_TOO_TIGHT, item.OutcomeCause);
+    }
+
+    [Fact]
+    public void ResolveItem_calls_a_trap_filed_after_entry_a_screening_miss()
+    {
+        var item = BuildItem();
+
+        // Opens above the stop and closes through it: a stop-out, not a gap, so the trap rule runs.
+        var day2 = BuildSession(RunDate.AddDays(2), close: 94.5m, high: 99.5m, low: 94m);
+        day2.OpenPrice = 99m;
+
+        var resolved = SignalOutcomeService.ResolveItem(
+            item,
+            new[] { BuildSession(RunDate.AddDays(1), close: 100.5m, high: 101m, low: 99.5m), day2 },
+            forwardWindowBars: 10,
+            diagnosis: new SignalDiagnosisContext(HardTrapFilingDates: new[] { RunDate.AddDays(2) }));
+
+        Assert.True(resolved);
+        Assert.Equal(SignalOutcomeStatus.LOSS_STOP, item.OutcomeStatus);
+        Assert.Equal(SignalOutcomeCause.TRAP_FILED_AFTER_ENTRY, item.OutcomeCause);
+    }
+
+    [Fact]
+    public async Task BuildScorecardAsync_reads_the_book_as_causes_and_grades_the_forecast_against_profitability()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Runs.Add(new SignalRun
+        {
+            Id = 1,
+            RunDate = RunDate,
+            Horizon = SignalHorizon.WEEK,
+            CreatedAtUtc = DateTime.UtcNow,
+            Items = new List<SignalItem>
+            {
+                WithCause(
+                    BuildGradedItem("WON", 0.60m, SignalOutcomeStatus.WIN_TARGET, 1.94m, EdgeVerdict.TRADE, RunDate.AddDays(2)),
+                    SignalOutcomeCause.TARGET_HIT),
+                // A managed exit: it paid, so the forecast was right — but it never touched the target.
+                WithCause(
+                    BuildGradedItem("TRAIL", 0.55m, SignalOutcomeStatus.EXPIRED_WIN, 0.40m, EdgeVerdict.TRADE, RunDate.AddDays(3)),
+                    SignalOutcomeCause.TRAIL_EXIT_PROFIT),
+                WithCause(
+                    BuildGradedItem("GAP", 0.50m, SignalOutcomeStatus.LOSS_STOP, -1.40m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(4)),
+                    SignalOutcomeCause.GAP_THROUGH_STOP),
+                // Never filled: no realized R, so it must appear in no statistic at all.
+                BuildUnfilledItem("NEVER", 0.50m, EdgeVerdict.TRADE, RunDate.AddDays(3))
+            }
+        });
+
+        var scorecard = await new SignalOutcomeService(repository).BuildScorecardAsync(SignalHorizon.WEEK);
+
+        Assert.Equal(4, scorecard.TotalPicks);
+        Assert.Equal(3, scorecard.ResolvedCount);
+        Assert.Equal(0.6667m, scorecard.WinRate);
+
+        var causes = scorecard.OutcomeCauses;
+        Assert.NotNull(causes);
+        Assert.Equal(3, causes!.Count);
+        // Worst total realized R first: the gap is the biggest destroyer in this book.
+        Assert.Equal(nameof(SignalOutcomeCause.GAP_THROUGH_STOP), causes[0].Cause);
+        Assert.Equal(-1.40m, causes[0].TotalRealizedNetR);
+        Assert.Equal(nameof(SignalOutcomeCause.TARGET_HIT), causes[2].Cause);
+
+        var reliability = scorecard.Reliability;
+        Assert.NotNull(reliability);
+        Assert.Equal(3, reliability!.ForecastedCount);
+
+        // (0.6−1)² + (0.55−1)² + (0.5−0)² over three picks.
+        Assert.Equal(0.2042m, reliability.ProfitBrierScore);
+
+        // Only the target hit and the stop-out were decided by a barrier; the managed exit is censored.
+        Assert.Equal(2, reliability.BarrierResolvedCount);
+        Assert.Equal(0.205m, reliability.TargetBrierScore);
+
+        Assert.Equal(15m, reliability.ExpectedCalibrationErrorPct);
+        Assert.Equal(0.6667m, reliability.RealizedWinRate);
+        Assert.InRange(reliability.RealizedWinRateLowerBoundPct, 20m, 21m);
+        Assert.InRange(reliability.RealizedWinRateUpperBoundPct, 93m, 94.5m);
+
+        // One of the two wins never reached the target.
+        Assert.Equal(50m, reliability.ManagedExitSharePct);
+    }
+
+    private static SignalItem WithCause(SignalItem item, SignalOutcomeCause cause)
+    {
+        item.OutcomeCause = cause;
+        return item;
+    }
+
     private static SignalItem BuildQuantItem(
         string ticker,
         int rank,

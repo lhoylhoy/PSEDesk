@@ -793,6 +793,47 @@ public sealed class OllamaPromptBuilderTests
     }
 
 
+    [Fact]
+    public void BuildUserPrompt_carries_the_servers_own_diagnosis_into_the_stop_out_post_mortems()
+    {
+        var request = BuildRequest(marketFlow: null, candidateFlow: null) with
+        {
+            DeskMemory = new DeskMemorySummary(
+                "WEEK", 3, 0.3333m, -0.35m, 0.30m, -5.0m,
+                Array.Empty<SectorMemoryDto>(),
+                Array.Empty<SectorMemoryDto>(),
+                Array.Empty<LearnedFactorWeightDto>(),
+                new[]
+                {
+                    new LossPostMortemDto(
+                        "GAPCO", TradeDate.AddDays(-6), 100m, 95m, -1.4m, 2,
+                        "Breakout claim", "Loses 95", "GAP_THROUGH_STOP"),
+                    new LossPostMortemDto(
+                        "TIGHT", TradeDate.AddDays(-4), 50m, 48.5m, -1m, 3,
+                        "Base claim", "Loses 48.5", "STOP_TOO_TIGHT"),
+                    new LossPostMortemDto(
+                        "LEGACY", TradeDate.AddDays(-2), 20m, 19m, -1m, 3,
+                        "Old claim", "Loses 19")
+                },
+                Array.Empty<WinPostMortemDto>())
+        };
+
+        var prompt = OllamaPromptBuilder.BuildUserPrompt(request);
+
+        // The mechanism the resolver diagnosed travels with the line, so the model learns why the
+        // trade died rather than inferring a cause from the price move.
+        Assert.Contains("cause GAP_THROUGH_STOP", prompt, StringComparison.Ordinal);
+        Assert.Contains("cause STOP_TOO_TIGHT", prompt, StringComparison.Ordinal);
+
+        // A row graded before the diagnosis existed prints no cause at all rather than "NONE".
+        // The three post-mortems share one RECENT_STOP_OUTS line, so the segment is what must be
+        // checked — not the line.
+        var legacySegment = prompt
+            .Split(" ; ", StringSplitOptions.None)
+            .Single(segment => segment.Contains("LEGACY on", StringComparison.Ordinal));
+        Assert.DoesNotContain(" | cause ", legacySegment, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static OllamaSignalRequest BuildRequest(decimal? marketFlow, decimal? candidateFlow) =>
         new(
             TradeDate,

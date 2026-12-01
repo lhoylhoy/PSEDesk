@@ -2,7 +2,52 @@
 
 **Status snapshot:** 2026-12-01 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
 
-**Latest verification:** **746 backend tests green + 1 skipped (747 total) / 104 frontend tests green**
+**Latest verification:** **773 backend tests green + 1 skipped (774 total) / 104 frontend tests green**
+(2026-12-01; newest pass is the **calibration-semantics + outcome-cause pass** — `WinProbability` is now
+graded only against the event it actually names, "profitable after fees", through one
+`SignalOutcomeSemantics` seam, and every resolution records a deterministic `SignalOutcomeCause`. Backend
+was 746+1 before it; **no golden snapshot moved**.
+
+## Calibration semantics & the loss/gain taxonomy (2026-12-01, twelfth pass)
+
+**The defect that mattered most.** The desk publishes `WinProbability` as the probability that a filled
+pick ends *profitable after fees under the desk's own exit ladder* — `ProbabilisticEdgeService`'s base
+rate is `targetHits + profitTrailExits + profitExpiries` over filled trials. Every grading path, however,
+tested `OutcomeStatus is WIN_TARGET or EXPIRED_WIN`, which is the same predicate but read as if it meant
+"target touched" — so the Brier score, the calibration buckets and the live calibration offset were
+grading a number against a *smaller* event than the one it describes. A book that wins on trailed stops
+was punished for being right, and the target-hit rate was never measured at all.
+
+- **One seam** — `Domain/Services/SignalOutcomeSemantics.cs`: `IsProfitable` (the graded event),
+  `IsTargetHit` (the narrow diagnostic), `IsBarrierResolved` (target or stop only; a managed exit is
+  *censored* w.r.t. the target) and `IsGraded` (settled **and** carries a realized R, so `UNFILLED` can
+  never enter a statistic). `SignalOutcomeService`'s scorecard, per-verdict rows, endorsement record,
+  live-drift check, calibration offset, desk memory and sector memory, plus `PromptEvalService`'s cohort
+  summariser, all read the same helper. No `WIN_TARGET or EXPIRED_WIN` literal remains in Application.
+- **New read-outs:** `ForecastReliabilityDto` (`ProfitBrierScore`, `TargetBrierScore` on barrier-resolved
+  picks only, `ExpectedCalibrationErrorPct`, realized rate + **95% Wilson band**, `ManagedExitSharePct`),
+  Wilson bounds on every `CalibrationBucketDto`, and `OutcomeCauseBreakdownDto[]` (count, graded count,
+  average and total realized R per cause, worst first).
+- **`SignalOutcomeCause`** — 11 values from `TARGET_HIT` to `UNFILLED`, classified by the pure
+  `SignalOutcomeDiagnosis.Classify` in the order gap → trap → too-tight → sector → plain breach. The
+  resolver supplies the facts a plan cannot carry (ATR as of the run date, the horizon's ATR stop
+  multiple, hard-trap filings after the run, a sector-return lookup from an equal-weight average of the
+  stored closes), and passes `GappedThroughStop` **explicitly** because only it knows whether the session
+  opened through the resting stop. The two-sided sector rule (`|ticker − sector| ≤ 2pp`) exists so a name
+  that fell much harder than its sector cannot be excused as a cluster bet.
+- **Persistence:** `SignalItems.OutcomeCause` (`TEXT(32)`, string-converted, migration
+  `20261201090032_AddSignalOutcomeCause`; the generated `defaultValue: ""` was hand-edited to `"NONE"`
+  because an empty string does not deserialize into the enum). Pre-existing rows stay `NONE` and are
+  omitted from the cause table — the evidence to re-derive them was never stored. **Gotcha:**
+  `SignalRepository.UpdateResolvedOutcomesAsync` copies the grade field by field, so a new outcome column
+  is dropped unless it is added there; `SqliteSignalOutcomePersistenceTests` now pins that path against
+  real SQLite.
+- **Surfaces:** `SignalItemDto`/`ResolvedSignalDto` carry the cause; the prompt's `RECENT_STOP_OUTS`
+  prints `| cause STOP_TOO_TIGHT`; the terminal's scorecard gained a *"What actually ends these picks?"*
+  panel, a 95%-band column, a reliability strip, and a plain-language per-pick cause.
+- **Verification:** `dotnet build` 0 warnings, `dotnet test` **773 passed / 1 skipped**, `tsc --noEmit`
+  clean, `npm test` **104/104**, `npm run build` clean, goldens unchanged.
+
 (2026-12-01; newest pass is the **strict-universe pass** — after the universe was discovered live, an
 audit of the whole selection path still found five preselection leaks and closed them: the DQR parser's
 compiled 64-name vocabulary, the catalog fallback on a directory failure, the curated-only names appended

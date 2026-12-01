@@ -16,7 +16,10 @@ public sealed record LossPostMortemDto(
     decimal RealizedNetR,
     int BarsHeld,
     string? Thesis = null,
-    string? BearCase = null);
+    string? BearCase = null,
+    // The deterministic diagnosis of the loss (gap through the stop, a stop inside its ATR floor,
+    // a trap filed after entry, a sector drawdown…). Null on rows graded before it existed.
+    string? Cause = null);
 
 /// <summary>One resolved winner, kept as an episodic positive-feedback anchor for the prompt.</summary>
 public sealed record WinPostMortemDto(

@@ -136,7 +136,12 @@ public sealed record SignalItemDto(
     StockFundamentalsDto? Fundamentals = null,
     InsiderActivitySummaryDto? Insiders = null,
     ForeignFlowStreakDto? ForeignFlowStreak = null,
-    TickerResearchNoteSummaryDto? ResearchNotes = null);
+    TickerResearchNoteSummaryDto? ResearchNotes = null,
+    // The deterministic diagnosis of how a graded pick ended (target hit, trail exit, gap through
+    // the stop, a stop inside its ATR floor, a trap filed after entry, a sector drawdown…). "NONE"
+    // while the pick is still open and on rows persisted before the diagnosis existed, so the
+    // terminal can hide it rather than invent a cause.
+    string OutcomeCause = "NONE");
 
 public sealed record SignalDropDto(
     string Ticker,
@@ -331,13 +336,48 @@ public sealed record LatestSignalsResponse(
 
 /// <summary>
 /// One probability bucket of the calibration table: what the desk predicted versus
-/// what actually happened.
+/// what actually happened. <c>LowerBoundPct</c>/<c>UpperBoundPct</c> are the 95% Wilson
+/// interval around the realized rate: with the ledger's own sample sizes the interval is
+/// usually wider than the gap being claimed, and hiding that would be the dishonest part.
 /// </summary>
 public sealed record CalibrationBucketDto(
     string Label,
     decimal PredictedWinPct,
     decimal ActualWinPct,
-    int SampleCount);
+    int SampleCount,
+    decimal LowerBoundPct = 0m,
+    decimal UpperBoundPct = 100m);
+
+/// <summary>
+/// Does the printed probability mean what it says? <c>ProfitBrier</c> grades the published
+/// number against the event it actually describes (a filled pick ending profitable after fees
+/// under the desk's exit ladder); <c>TargetBrier</c> grades the same forecasts against the
+/// narrower "target touched first" event, so the gap between the two is exactly how much of the
+/// win rate is managed exits rather than barrier hits. <c>ExpectedCalibrationErrorPct</c> is the
+/// sample-weighted mean gap between predicted and realized, and <c>ManagedExitSharePct</c> says
+/// how much of the winning record never reached the target at all.
+/// </summary>
+public sealed record ForecastReliabilityDto(
+    int ForecastedCount,
+    decimal ProfitBrierScore,
+    int BarrierResolvedCount,
+    decimal? TargetBrierScore,
+    decimal ExpectedCalibrationErrorPct,
+    decimal RealizedWinRate,
+    decimal RealizedWinRateLowerBoundPct,
+    decimal RealizedWinRateUpperBoundPct,
+    decimal ManagedExitSharePct);
+
+/// <summary>
+/// One row of the "what actually kills this book" table: how often each diagnosed cause
+/// occurred and how much it cost or paid, in realized R after fees.
+/// </summary>
+public sealed record OutcomeCauseBreakdownDto(
+    string Cause,
+    int Count,
+    int GradedCount,
+    decimal AverageRealizedNetR,
+    decimal TotalRealizedNetR);
 
 /// <summary>
 /// Realized performance split by the server-owned actionability verdict, so the desk
@@ -387,7 +427,9 @@ public sealed record ResolvedSignalDto(
     decimal TargetPrice,
     decimal? OutcomeExitPrice,
     decimal? RealizedNetR,
-    int? BarsHeld);
+    int? BarsHeld,
+    // Appended with a default: the deterministic diagnosis of the exit mechanism.
+    string OutcomeCause = "NONE");
 
 /// <summary>
 /// Did the model add anything over the deterministic screen? Compares the model's order with
@@ -426,5 +468,10 @@ public sealed record SignalScorecardDto(
     // Appended with a default so responses shaped before the ranking read existed still map.
     RankingQualityDto? RankingQuality = null,
     // The endorsed-picks-only record, split out of the all-picks headline above.
-    ActionableRecordDto? ActionableRecord = null);
+    ActionableRecordDto? ActionableRecord = null,
+    // Does the forecast mean what it says? Null when no graded pick carried a probability.
+    ForecastReliabilityDto? Reliability = null,
+    // What actually ended each graded pick, so the book can be read as a set of lessons rather
+    // than a single win rate. Empty on rows persisted before the diagnosis existed.
+    IReadOnlyList<OutcomeCauseBreakdownDto>? OutcomeCauses = null);
 

@@ -51,3 +51,58 @@ public enum SignalOutcomeStatus
     /// </summary>
     UNFILLED
 }
+
+/// <summary>
+/// Why a graded pick ended the way it did. It is a deterministic diagnosis computed by the
+/// resolver from the stored plan and the real forward bars — never a model's opinion — so the
+/// desk can say what actually kills it instead of only how often. Wins are diagnosed too,
+/// because "half the win rate is trailing exits rather than target hits" is a fact the odds
+/// have to account for.
+/// </summary>
+public enum SignalOutcomeCause
+{
+    /// <summary>Not graded yet, or stored before the diagnosis existed. Never read as a cause.</summary>
+    NONE,
+
+    /// <summary>The target barrier was touched: the plan did exactly what it was bought for.</summary>
+    TARGET_HIT,
+
+    /// <summary>
+    /// The ratcheted stop (fee-paid break-even at +1R, EMA20/SMA50 trail at +1.5R) exited at a
+    /// profit before the target was reached. A win, but a smaller one than the plan advertised.
+    /// </summary>
+    TRAIL_EXIT_PROFIT,
+
+    /// <summary>The horizon window elapsed with the position still open and above its fee-paid break-even.</summary>
+    EXPIRY_PROFIT,
+
+    /// <summary>The original stop was traded through inside the session with no gap and no other cause.</summary>
+    STOP_BREACH,
+
+    /// <summary>
+    /// The session opened beyond the stop, so the fill landed below it. A gap is not a strategy
+    /// failure the desk can size away; it is the tail it has to survive.
+    /// </summary>
+    GAP_THROUGH_STOP,
+
+    /// <summary>
+    /// The stop sat closer than the horizon's own ATR floor at issuance, so ordinary noise took it
+    /// out. This is the one loss the desk can prevent, and the reason the floor exists.
+    /// </summary>
+    STOP_TOO_TIGHT,
+
+    /// <summary>One of the hard trap filings (SRO, tender offer, halt) was published after the entry.</summary>
+    TRAP_FILED_AFTER_ENTRY,
+
+    /// <summary>
+    /// The name fell with its own sector over the holding window, so the loss was a cluster move
+    /// rather than a thesis the desk could have read off the chart.
+    /// </summary>
+    SECTOR_DRAWDOWN,
+
+    /// <summary>The horizon window elapsed with the position below its fee-paid break-even.</summary>
+    EXPIRY_LOSS,
+
+    /// <summary>The limit entry never traded inside the entry-wait window, so no position was ever held.</summary>
+    UNFILLED
+}

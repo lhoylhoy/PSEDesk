@@ -29,7 +29,7 @@ dotnet run --project src/PseSignalDesk.WebApi        # http://localhost:5236
 
 # Backend tests
 cd backend
-dotnet test PseSignalDesk.slnx                        # 746 passing, 1 skipped (the manual benchmark)
+dotnet test PseSignalDesk.slnx                        # 773 passing, 1 skipped (the manual benchmark)
 
 # Package restore is pinned by the committed packages.lock.json files (Directory.Build.props
 # sets RestorePackagesWithLockFile); this fails instead of resolving a different graph.

@@ -63,6 +63,34 @@ export type SignalOutcomeStatus =
   /** The entry price never traded inside the horizon window: nothing was bought or sold. */
   | 'UNFILLED';
 
+/**
+ * The server-owned diagnosis of *why* a graded pick ended the way it did. It is computed
+ * deterministically at resolution time, so it can be read as a lesson rather than a guess.
+ * `"NONE"` means either the pick is still open or it was graded before the diagnosis existed.
+ */
+export type SignalOutcomeCause =
+  | 'NONE'
+  /** The target was touched first — the plan worked as written. */
+  | 'TARGET_HIT'
+  /** A ratcheted stop exited above the fee-paid break-even before the horizon. */
+  | 'TRAIL_EXIT_PROFIT'
+  /** The horizon closed with the position in profit; the target was never reached. */
+  | 'EXPIRY_PROFIT'
+  /** The stop was hit at its own price — an ordinary loss, not a tail and not a sizing error. */
+  | 'STOP_BREACH'
+  /** The session opened through the stop, so the fill was worse than the plan's risk. */
+  | 'GAP_THROUGH_STOP'
+  /** The published stop sat inside the horizon's ATR floor: noise could take it out. */
+  | 'STOP_TOO_TIGHT'
+  /** A rights offer / halt / tender pin was filed *after* entry — a screening miss. */
+  | 'TRAP_FILED_AFTER_ENTRY'
+  /** The whole sector fell over the holding window; a cluster bet rather than a broken thesis. */
+  | 'SECTOR_DRAWDOWN'
+  /** The horizon closed below the fee-paid break-even. */
+  | 'EXPIRY_LOSS'
+  /** The limit entry never traded; no position was ever held. */
+  | 'UNFILLED';
+
 /** Participation breadth computed across the screened universe, not the Top 10. */
 export interface MarketBreadth {
   /** Null when the breadth pass had no eligible names to measure. */
@@ -340,7 +368,12 @@ export interface SignalItem {
   trapFlags?: string[];
   /** Fee-adjusted reward-to-risk: a gross 2.00 with a 5% stop is about 1.63 net after the 0.690% round trip. */
   netRiskRewardRatio: number;
-  /** Calibrated probability of touching the target before the stop, clamped [0.05, 0.95]. */
+  /**
+   * Server-owned probability that a *filled* pick ends **profitable after fees** under the desk's
+   * own exit ladder (target hit, break-even/trail exit or expiry above the fee-paid break-even),
+   * clamped [0.05, 0.95]. Never model-authored, and never "probability the target is touched" —
+   * that narrower event is a separate diagnostic series.
+   */
   winProbability: number;
   /** Win rate at which this plan's expected value is zero after the 0.690% round trip. */
   breakEvenWinRate: number;
@@ -358,6 +391,11 @@ export interface SignalItem {
   /** Realized result in R after the round-trip fee, null while the pick is open. */
   realizedNetR: number | null;
   barsHeld: number | null;
+  /**
+   * Why the pick ended the way it did, decided by the resolver — `"NONE"` while it is open and on
+   * rows graded before the diagnosis existed.
+   */
+  outcomeCause?: SignalOutcomeCause | string;
   /** Server-sized order ticket for this pick, null when the account has no equity. */
   orderTicket?: OrderTicket | null;
   /** The four-step exit roadmap; null on runs persisted before it existed. */
@@ -596,6 +634,12 @@ export interface CalibrationBucket {
   predictedWinPct: number;
   actualWinPct: number;
   sampleCount: number;
+  /**
+   * 95% Wilson interval around `actualWinPct`. With the ledger's sample sizes the band is usually
+   * wider than the gap being claimed, so the table prints it instead of pretending to a point.
+   */
+  lowerBoundPct?: number;
+  upperBoundPct?: number;
 }
 
 /** Realized performance split by the server-owned actionability verdict. */
@@ -626,6 +670,8 @@ export interface ResolvedSignal {
   outcomeExitPrice: number | null;
   realizedNetR: number | null;
   barsHeld: number | null;
+  /** Server-owned diagnosis of how the pick ended; `"NONE"` on rows graded before it existed. */
+  outcomeCause?: SignalOutcomeCause | string;
 }
 
 /** Forward-outcome scorecard for one horizon — the desk grading itself. */
@@ -650,6 +696,45 @@ export interface SignalScorecard {
    * "does following the desk make money". Null until at least one endorsed pick resolves.
    */
   actionableRecord?: ActionableRecord | null;
+  /** Does the printed probability mean what it says? Null when no graded pick carried one. */
+  reliability?: ForecastReliability | null;
+  /**
+   * What actually ended each graded pick, worst total realized R first. Empty until picks resolve
+   * with the diagnosis attached, so a pre-existing book shows nothing rather than a guess.
+   */
+  outcomeCauses?: OutcomeCauseBreakdown[] | null;
+}
+
+/**
+ * The calibration read on the event the published probability actually names: profitable after
+ * fees, not "target touched". `targetBrierScore` grades the same forecasts against the narrower
+ * barrier event on the picks a barrier decided, so the gap between the two scores is the size of
+ * the desk's managed-exit record.
+ */
+export interface ForecastReliability {
+  forecastedCount: number;
+  profitBrierScore: number;
+  barrierResolvedCount: number;
+  /** Null when no graded pick was decided by a barrier.
+   * 0.25 is a permanent coin flip; below that the forecast carries information. */
+  targetBrierScore: number | null;
+  /** Sample-weighted |predicted − realized| across the five buckets, in probability points. */
+  expectedCalibrationErrorPct: number;
+  realizedWinRate: number;
+  /** 95% Wilson band around `realizedWinRate`; at these sample sizes it is usually wide. */
+  realizedWinRateLowerBoundPct: number;
+  realizedWinRateUpperBoundPct: number;
+  /** Share of wins that never reached the target — the managed-exit share of the record. */
+  managedExitSharePct: number;
+}
+
+/** One row of the "what actually kills this book" table. */
+export interface OutcomeCauseBreakdown {
+  cause: SignalOutcomeCause | string;
+  count: number;
+  gradedCount: number;
+  averageRealizedNetR: number;
+  totalRealizedNetR: number;
 }
 
 /** Endorsed picks only — `TRADE` plus `SMALL_SIZE`, never `WATCH_ONLY`. */

@@ -821,8 +821,14 @@ public static class OllamaPromptBuilder
                     var bear = string.IsNullOrWhiteSpace(stopOut.BearCase)
                         ? string.Empty
                         : $" | bear {FenceUntrusted(Truncate(stopOut.BearCase, 90))}";
+                    // The server's own diagnosis travels with the post-mortem, so the model learns the
+                    // mechanism ("gap through the stop", "stop inside its ATR floor") rather than
+                    // inferring a cause from the price move.
+                    var cause = string.IsNullOrWhiteSpace(stopOut.Cause) || stopOut.Cause == "NONE"
+                        ? string.Empty
+                        : $" | cause {stopOut.Cause}";
                     return $"{stopOut.Ticker} on {stopOut.RunDate:yyyy-MM-dd} (entry {Money(stopOut.EntryPrice)}, " +
-                           $"stop {Money(stopOut.StopLoss)}, {Signed(stopOut.RealizedNetR)}R, {stopOut.BarsHeld} bars{thesis}{bear})";
+                           $"stop {Money(stopOut.StopLoss)}, {Signed(stopOut.RealizedNetR)}R, {stopOut.BarsHeld} bars{cause}{thesis}{bear})";
                 })));
         }
     }

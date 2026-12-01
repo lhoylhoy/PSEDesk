@@ -179,6 +179,8 @@ public sealed class SignalRepository : ISignalRepository
             entity.OutcomeExitPrice = item.OutcomeExitPrice;
             entity.RealizedNetR = item.RealizedNetR;
             entity.BarsHeld = item.BarsHeld;
+            // The diagnosis is written by the resolver on the same pass, so it travels with the grade.
+            entity.OutcomeCause = item.OutcomeCause;
         }
 
         await _db.SaveChangesAsync(cancellationToken);

@@ -45,7 +45,7 @@ The product is research tooling, **not investment advice**, and it is **not a li
 
 ## Success criteria
 
-- `dotnet test backend/PseSignalDesk.slnx` passes (**746 tests + 1 skipped manual benchmark = 747** as of 2026-12-01), including the golden snapshots that pin the replay's published numbers byte-for-byte.
+- `dotnet test backend/PseSignalDesk.slnx` passes (**773 tests + 1 skipped manual benchmark = 774** as of 2026-12-01), including the golden snapshots that pin the replay's published numbers byte-for-byte.
 - `npm test` in `frontend/` passes (**104 `node:test` cases**: `lib/__tests__/plainAdvice.test.ts`, which also covers `lib/pseNicknames.ts`, `lib/sessionSelection.ts` and the `riskSizing.ts` formatters, plus `legalConsent`, `queryCache`, `formatters` (a value always carries its unit, unreported renders `—` and never `0`), `deskMark` (three ascending candles that never touch, exactly one full-strength candle, every shape inside the 32-unit tile), `shortcuts`, `howToRead`, `theme`, `institutionalAdvice`, `screenerFilters` and `operatorKey`).
 - `npm run build` in `frontend/` passes (`tsc --noEmit` + Vite build), with each dialog and the Pro table in their own chunk.
 - The terminal is usable one-thumbed on a 320px phone and dense on a 2560px desktop from the **same payload**: dialogs become bottom sheets, wide tables fall back to cards, and no mobile variant fetches a different endpoint. Simple mode carries its own type floor (12px labels, 13px explanatory notes, both scoped to `[data-view-mode='simple']`) and one polite live region announces every run, result and failure.
@@ -77,7 +77,7 @@ backend/
                                    # with its per-URL download cache, Ollama clients, RAG, scheduler
     PseSignalDesk.WebApi/          # controllers (signals, research, portfolio, knowledge), compliance + 499 middleware,
                                    # DI wiring, appsettings, EF migrations
-  tests/PseSignalDesk.Tests/        # 747 cases (746 run + 1 skipped benchmark): board lot, quant, edge, tickets,
+  tests/PseSignalDesk.Tests/        # 774 cases (773 run + 1 skipped benchmark): board lot, quant, edge, tickets,
                                    # portfolio, research/backtest, golden snapshots, outcome, training, drift policy,
                                    # direction/wave, classifier, parser, pipeline, knowledge, provider + download cache,
                                    # prompt, compliance, cancellation middleware

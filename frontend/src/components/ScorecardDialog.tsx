@@ -4,7 +4,7 @@ import type { Horizon, SignalScorecard } from '../types/signals';
 import { cn } from '../lib/cn';
 import { formatDate, formatInteger, formatPrice } from '../lib/formatters';
 import { horizonMeta } from '../lib/horizons';
-import { describeOutcomeStatus } from '../lib/plainAdvice';
+import { describeOutcomeCause, describeOutcomeStatus, explainOutcomeCause } from '../lib/plainAdvice';
 import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../lib/queryCache';
 import { formatProbability, formatR } from '../lib/riskSizing';
 import type { ViewMode } from '../lib/viewMode';
@@ -328,7 +328,7 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                 hint={
                   simple
                     ? 'How close the desk’s win-chance guesses were to what actually happened. 0.250 is the score of always guessing 50/50, so lower than that means the guess is adding information.'
-                    : 'Mean squared error of the predicted win probability against the 0/1 outcome. 0.25 is the score of a permanent 50/50 guess; below that the calibration is adding information. Picks stored before the odds migration carry no probability and are excluded.'
+                    : 'Mean squared error of the published win probability against the event it names — the pick ended profitable after fees, not “the target was touched”. 0.25 is the score of a permanent 50/50 guess; below that the calibration is adding information. Picks stored before the odds migration carry no probability and are excluded.'
                 }
               />
             </dl>
@@ -374,6 +374,7 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                         <th className="py-1.5 font-medium">Bucket</th>
                         <th className="py-1.5 text-right font-medium">Predicted</th>
                         <th className="py-1.5 text-right font-medium">Realized</th>
+                        <th className="py-1.5 text-right font-medium">95% band</th>
                         <th className="py-1.5 text-right font-medium">n</th>
                       </tr>
                     </thead>
@@ -395,6 +396,11 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                             >
                               {bucket.actualWinPct.toFixed(1)}%
                             </td>
+                            <td className="tabular py-1.5 text-right text-2xs text-fg-faint">
+                              {bucket.lowerBoundPct != null && bucket.upperBoundPct != null
+                                ? `${bucket.lowerBoundPct.toFixed(0)}–${bucket.upperBoundPct.toFixed(0)}%`
+                                : '—'}
+                            </td>
                             <td className="tabular py-1.5 text-right text-xs text-fg-subtle">
                               {formatInteger(bucket.sampleCount)}
                             </td>
@@ -407,8 +413,48 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                 )}
                 <p className="mt-2 type-caption text-fg-faint">
                   A bucket is on target when realized and predicted agree within ten points; the Brier score
-                  above summarizes the whole table.
+                  above summarizes the whole table. The 95% band is the Wilson interval around the realized
+                  rate — when it is wider than the gap you are reading, the gap is not yet evidence.
                 </p>
+                {scorecard.reliability ? (
+                  <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-line/50 pt-2 text-2xs">
+                    <div>
+                      <dt className="type-eyebrow text-fg-subtle">Realized (95%)</dt>
+                      <dd className="tabular text-fg-muted">
+                        {formatProbability(scorecard.reliability.realizedWinRate)} ·{' '}
+                        {scorecard.reliability.realizedWinRateLowerBoundPct.toFixed(0)}–
+                        {scorecard.reliability.realizedWinRateUpperBoundPct.toFixed(0)}%
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="type-eyebrow text-fg-subtle">Calibration error</dt>
+                      <dd className="tabular text-fg-muted">
+                        {scorecard.reliability.expectedCalibrationErrorPct.toFixed(1)} pts
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="type-eyebrow text-fg-subtle">Target-hit Brier</dt>
+                      <dd className="tabular text-fg-muted">
+                        {scorecard.reliability.targetBrierScore != null
+                          ? `${scorecard.reliability.targetBrierScore.toFixed(3)} · n=${formatInteger(scorecard.reliability.barrierResolvedCount)}`
+                          : '— no barrier resolved'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="type-eyebrow text-fg-subtle">Managed exits</dt>
+                      <dd className="tabular text-fg-muted">
+                        {scorecard.reliability.managedExitSharePct.toFixed(0)}% of wins
+                      </dd>
+                    </div>
+                  </dl>
+                ) : null}
+                {scorecard.reliability ? (
+                  <p className="mt-2 type-caption text-fg-faint">
+                    The published number is graded against “profitable after fees”, not “target touched”. The
+                    target-hit Brier grades that same number against the narrower event on the picks a barrier
+                    decided — the gap between the two is how much of the record is managed exits.
+                  </p>
+                ) : null}
               </section>
 
               <section className="rounded-xl border border-line/70 bg-ink-850/60 p-3">
@@ -457,6 +503,58 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                 </p>
               </section>
             </div>
+
+            {scorecard.outcomeCauses && scorecard.outcomeCauses.length > 0 ? (
+              <section className="mt-4 rounded-xl border border-line/70 bg-ink-850/60 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="type-eyebrow text-fg-subtle">
+                    {simple ? 'What actually ends these picks?' : 'Outcome diagnosis · what ends the book'}
+                  </h3>
+                  <span className="tabular text-2xs text-fg-faint">
+                    {formatInteger(
+                      scorecard.outcomeCauses.reduce((total, row) => total + row.count, 0),
+                    )}{' '}
+                    graded
+                  </span>
+                </div>
+                <ul className="mt-2 space-y-1.5">
+                  {scorecard.outcomeCauses.map((row) => (
+                    <li
+                      key={row.cause}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line/60 bg-ink-900/60 px-2.5 py-1.5 text-xs"
+                    >
+                      <Tooltip label={explainOutcomeCause(row.cause)}>
+                        <span className="text-fg-muted" tabIndex={0}>
+                          {describeOutcomeCause(row.cause)}
+                        </span>
+                      </Tooltip>
+                      <span className="flex flex-wrap items-center gap-3">
+                        <span className="tabular text-2xs text-fg-subtle">
+                          {formatInteger(row.count)}×
+                        </span>
+                        <span
+                          className={cn(
+                            'tabular font-semibold',
+                            row.totalRealizedNetR > 0 ? 'text-mint-400' : 'text-rose-400',
+                          )}
+                        >
+                          {formatR(row.totalRealizedNetR)} total
+                        </span>
+                        <span className="tabular text-2xs text-fg-subtle">
+                          {formatR(row.averageRealizedNetR)} avg
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 type-caption text-fg-faint">
+                  Every graded pick is explained by the server, deterministically: a gap through the stop, a
+                  stop that sat inside its own ATR floor, a trap filed after entry, a sector-wide drop, and so
+                  on. A cause that keeps repeating is a defect in the process, not bad luck. Picks graded
+                  before the diagnosis existed carry no cause and are omitted.
+                </p>
+              </section>
+            ) : null}
 
             <section className="mt-4 rounded-xl border border-line/70 bg-ink-850/60 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -532,6 +630,11 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                         >
                           {describeOutcomeStatus(pick.outcomeStatus)}
                         </span>
+                        {pick.outcomeCause && pick.outcomeCause !== 'NONE' ? (
+                          <span className="text-2xs text-fg-faint">
+                            {describeOutcomeCause(pick.outcomeCause)}
+                          </span>
+                        ) : null}
                         <span
                           className={cn('tabular font-semibold', realizedTone(pick.realizedNetR))}
                         >

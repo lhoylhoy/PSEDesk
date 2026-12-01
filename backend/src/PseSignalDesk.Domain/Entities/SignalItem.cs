@@ -69,9 +69,13 @@ public class SignalItem
     public decimal NetRiskRewardRatio { get; set; }
 
     /// <summary>
-    /// Calibrated probability of touching the target before the stop, produced by
-    /// <c>ProbabilisticEdgeService</c> from barrier geometry, the ticker's empirical base
-    /// rate, the tape, structure and a bounded conviction tilt. Never model-authored.
+    /// Calibrated probability that a filled pick ends <b>profitable after fees</b> under the
+    /// desk's own exit ladder (target hit, or a break-even/EMA20/SMA50 trail or expiry above the
+    /// fee-paid break-even), produced by <c>ProbabilisticEdgeService</c> from barrier geometry,
+    /// the ticker's empirical base rate, the tape, structure and a bounded conviction tilt.
+    /// Never model-authored. It is graded against
+    /// <c>SignalOutcomeSemantics.IsProfitable</c>; the narrower probability of touching the target
+    /// is reported separately as the diagnostic target-hit calibration, never as this number.
     /// </summary>
     public decimal WinProbability { get; set; }
 
@@ -124,6 +128,13 @@ public class SignalItem
     /// the net R:R for a target hit, and the fee-adjusted expiry return otherwise.
     /// </summary>
     public decimal? RealizedNetR { get; set; }
+
+    /// <summary>
+    /// Deterministic diagnosis of how this pick actually ended, written by the resolver from the
+    /// stored plan and the real forward bars. <see cref="SignalOutcomeCause.NONE"/> on a pick that
+    /// is still open and on rows persisted before the diagnosis existed; it is never a guess.
+    /// </summary>
+    public SignalOutcomeCause OutcomeCause { get; set; } = SignalOutcomeCause.NONE;
 
     /// <summary>
     /// Sessions held before the outcome resolved.
