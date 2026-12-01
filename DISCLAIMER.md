@@ -57,8 +57,9 @@ by someone looking at the same history.
 
 ## 4. Market data is personal, non-commercial research data
 
-Prices come from Yahoo Finance's public chart endpoint and filings from the public PSE Edge
-announcement pages. Both are consumed under a personal, non-commercial research posture. The
+Prices come from Yahoo Finance's public chart endpoint and PSE Edge's public daily history; filings
+come from PSE Edge's public announcement and per-company pages. Both are consumed under a personal,
+non-commercial research posture. The
 exchange's market data is proprietary, and redistributing it — to other people, over a LAN, as a
 service, or as a data feed — requires a PSE market-data vendor/redistribution agreement that this
 project does not have.

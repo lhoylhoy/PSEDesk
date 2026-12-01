@@ -91,12 +91,26 @@ public sealed record BarrierStatistics(
     int Expiries,
     decimal WinRate,
     decimal AverageWinR,
-    decimal AverageLossR)
+    decimal AverageLossR,
+    // Exits through a break-even or EMA20/SMA50 trail that still booked a profit. They are wins,
+    // not time expiries, and are counted here so Expiries only ever describes a window that
+    // ended without touching a barrier. Defaults to zero so rows persisted before the split
+    // still deserialize.
+    int TrailingExits = 0,
+    // The number of non-overlapping bets the trial sweep actually represents
+    // (Trials / forward-window). Adjacent windows share almost all of their outcome bars, so
+    // this — not Trials — is the sample the shrinkage is weighted by. A legacy row that
+    // predates the column carries 0, which callers must read as "unknown", never as
+    // "independent trials".
+    decimal EffectiveTrials = 0m)
 {
     /// <summary>An empty sample. Callers must treat it as "unreported", never as zero odds.</summary>
     public static BarrierStatistics None { get; } = new(0, 0, 0, 0, 0, 0m, 0m, 0m);
 
-    /// <summary>Share of resolved trials that never reached either barrier.</summary>
+    /// <summary>
+    /// Share of resolved trials that never reached a target, the original stop, or a trailed
+    /// stop. A profitable trail exit is a <see cref="TrailingExits"/>, not an expiry.
+    /// </summary>
     public decimal ExpiryRate => Trials <= 0 ? 0m : decimal.Round((decimal)Expiries / Trials, 4, MidpointRounding.AwayFromZero);
 }
 
@@ -353,6 +367,7 @@ public sealed class ProbabilisticEdgeService
         var targetHits = 0;
         var stopOuts = 0;
         var expiries = 0;
+        var trailingExits = 0;
         var winSum = 0m;
         var lossSum = 0m;
         var losses = 0;
@@ -415,7 +430,11 @@ public sealed class ProbabilisticEdgeService
                     realizedR = RealizedR(entry, stopFill, buyRate, sellRate, netRisk);
                     if (realizedR > 0m)
                     {
-                        expiries++;
+                        // The stop had been trailed above the entry (break-even or the EMA20/
+                        // SMA50 anchor): this is a profitable exit, not a window that expired
+                        // without touching a barrier. Counting it as an expiry both inflated
+                        // ExpiryRate and double-classified the same trade as a win.
+                        trailingExits++;
                     }
                     else
                     {
@@ -476,7 +495,17 @@ public sealed class ProbabilisticEdgeService
             return BarrierStatistics.None;
         }
 
-        var shrunk = (wins + (priorBase * PriorSampleSize)) / (trials + PriorSampleSize);
+        // The sweep walks every bar, so its trials overlap by (barrierWindow - 1) sessions: a
+        // window opening at bar 100 and one opening at bar 101 share nine of their ten outcome
+        // bars. Treating them as independent observations is what let a few dozen bars claim a
+        // confident hit rate. The effective sample is the number of non-overlapping bets the
+        // tape could actually have made — trials / window — and the prior is weighted against
+        // that, not the raw count. For YEAR (a 126-bar window) this leaves the prior in charge,
+        // which is the honest read of how little independent evidence a year-long barrier leaves.
+        var effectiveTrials = (decimal)trials / barrierWindow;
+        var empiricalRate = (decimal)wins / trials;
+        var shrunk = ((empiricalRate * effectiveTrials) + (priorBase * PriorSampleSize)) /
+                     (effectiveTrials + PriorSampleSize);
 
         return new BarrierStatistics(
             trials,
@@ -486,7 +515,9 @@ public sealed class ProbabilisticEdgeService
             expiries,
             decimal.Round(shrunk, 4, MidpointRounding.AwayFromZero),
             wins == 0 ? 0m : decimal.Round(winSum / wins, 4, MidpointRounding.AwayFromZero),
-            losses == 0 ? 0m : decimal.Round(lossSum / losses, 4, MidpointRounding.AwayFromZero));
+            losses == 0 ? 0m : decimal.Round(lossSum / losses, 4, MidpointRounding.AwayFromZero),
+            trailingExits,
+            decimal.Round(effectiveTrials, 4, MidpointRounding.AwayFromZero));
     }
 
     private static decimal ComputeTrailingAvgTurnover(IReadOnlyList<OhlcvBar> bars, int endIndex, int window)

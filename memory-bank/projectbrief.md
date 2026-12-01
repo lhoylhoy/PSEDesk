@@ -9,11 +9,11 @@
 - A **.NET 10 Clean Architecture API** that screens the liquid PSE universe, ranks a **screened list for four horizons** (`DAY`, `WEEK`, `MONTH`, `YEAR`), grounds every thesis in a **local RAG knowledge base** of PSE rules and playbooks, reconciles **day-over-day drift**, and explains **what dropped out and why**.
 - A **React 19 + TypeScript + Vite** terminal with four horizon tabs, a market-regime strip, the drop panel, a per-ticker detail dialog (board lot, SMA150/52-week high, Weinstein stage, trap flags, playbook citations) and a **Knowledge Base drawer** for curating the grounding library.
 
-The product is research tooling, **not investment advice**, and it is **not a licensed market-data service**: `LICENSE` (one personal, non-commercial copy — no redistribution or hosting for others), `README.md`, `DISCLAIMER.md` (§7: the instruction-shaped copy is for one self-user, so passing it on as advice or running someone else's money is out of scope), `PRIVACY.md` and `THIRD_PARTY_NOTICES.md` state the posture, the API refuses non-loopback callers by default, the terminal opens behind a first-run legal gate, and the four endpoints that fan out to the exchange are bounded by a single-job gate (`409`) and an hourly ceiling (`429`). Redistributing PSE market data or operating for other people needs an exchange market-data agreement and SEC licensing that this repository does not have.
+The product is research tooling, **not investment advice**, and it is **not a licensed market-data service**: `LICENSE` (one personal, non-commercial copy — no redistribution or hosting for others), `README.md`, `DISCLAIMER.md` (§7: the instruction-shaped copy is for one self-user, so passing it on as advice or running someone else's money is out of scope), `PRIVACY.md` and `THIRD_PARTY_NOTICES.md` state the posture, the API refuses non-loopback callers by default, the terminal opens behind a first-run legal gate, and the endpoints that fan out to the exchange and the model are bounded by a single-job gate (`409`) and per-group hourly ceilings (`429`). Redistributing PSE market data or operating for other people needs an exchange market-data agreement and SEC licensing that this repository does not have.
 
 ## Core requirements
 
-1. **Live data only.** Every candle comes from a public exchange feed — the Yahoo Finance v8 chart endpoint (`PHP=X` and the `^TNX`/`BZ=F`/`EPHE` dials) and, for every PSE equity and the equal-weight index proxy, **PSE Edge's own daily history** (`common/DisclosureCht.ax`), because Yahoo stopped publishing `{TICKER}.PS` charts — and every disclosure from the public PSE Edge announcement page. No synthetic series, no demo tape, no offline engine, no quant top-up: a missing feed is an error (`503`), not an excuse to invent data.
+1. **Live data only.** Every candle comes from a public exchange feed — the Yahoo Finance v8 chart endpoint (`PHP=X` and the `^TNX`/`BZ=F`/`EPHE` dials) and, for every PSE equity and the equal-weight index proxy, **PSE Edge's own daily history** (`common/DisclosureCht.ax`), because Yahoo stopped publishing `{TICKER}.PS` charts — and every disclosure from PSE Edge (the market-wide announcement page plus each screened candidate's own company page). No synthetic series, no demo tape, no offline engine, no quant top-up: a missing feed is an error (`503`), not an excuse to invent data.
 2. **Grounded, not free-form.** The reasoning model sees only retrieved `knowledge-base/` sections (mandatory PSE guardrails + horizon/sector/trap-matched playbooks) plus a deterministic candidate table. A citation the retrieval did not supply is dropped server-side.
 3. **Quant filter first.** Compute a deterministic technical picture per ticker from the live daily OHLCV: Wilder RSI-14, ATR-14, EMA-20, SMA-50/150/200, 52-week high, Weinstein stage, 20-day turnover, volume ratio, support/resistance and a 0–100 pre-score. The 15-point foreign-flow pillar is scored only when the official PSE Daily Quotation Report was parsed for the session; otherwise it stays `null` and the verified 85 technical points are rescaled.
 4. **Hard liquidity floor.** Exclude any ticker below **PHP 5,000,000 average 20-day turnover**. Send at most the **top 25** survivors to the signal engine.
@@ -31,22 +31,22 @@ The product is research tooling, **not investment advice**, and it is **not a li
 | --- | --- |
 | `DAY`, `WEEK`, `MONTH`, `YEAR` horizons (one run per horizon per session) | Shorts, leverage, live portfolio P&L tracking |
 | Long-only Top 10 per horizon | Intraday streaming, live order routing |
-| On-demand research for any `{TICKER}.PS` (`/api/research/{symbol}`) | Research caching per session |
+| On-demand research for any PSE ticker (`/api/research/{symbol}`) | Research caching per session |
 | Causal walk-forward replay of each horizon's own rules (`/api/signals/backtest`) | Tick-level / intraday backtesting |
 | Server-sized order tickets + a **paper** blotter (open, raise stop, close, ledger, heat) | Live broker integration, real fills, multi-account books |
 | SQLite RAG knowledge base: 8 built-in Markdown documents (PSE rules + 6 playbooks + engineering references, 46 chunks), upload/reindex/delete behind a rights attestation | Multi-user editing, per-document ownership, versioned document history |
 | PSE 15-tier board-lot/tick table, static price band, net-R:R gate, board-lot sizing | A licensed, redistributable market-data feed (the desk reads Yahoo/PSE Edge under a personal posture and refuses non-loopback traffic by default) |
 | Official PSE Daily Quotation Report ingestion (live templates + operator upload) for net foreign flow | A stable, guaranteed exchange DQR URL (operator supplies or mirrors it) |
 | Deterministic disclosure classification + structural trap flags | Fundamental database (the model reads uploaded books, the desk stores no financials) |
-| PSEi regime strip (close, SMA50/200, foreign flow with provenance, USD/PHP, US 10Y / Brent / EPHE) | Full PSE universe (`PseTickerCatalog` is ~58 names; research reaches any ticker) |
+| PSEi regime strip (close, SMA50/200, foreign flow with provenance, USD/PHP, and the nine cross-asset dials) | Full PSE universe (`PseTickerCatalog` is 64 names; research reaches any ticker) |
 | SQLite single-file persistence, single-user desk (one paper account) | Server database, multi-tenant hosting, auth |
 | Yahoo Finance v8 charts (FX + macro dials) + PSE Edge daily history and announcements | |
 
 
 ## Success criteria
 
-- `dotnet test backend/PseSignalDesk.slnx` passes (**663 tests + 1 skipped manual benchmark** as of 2026-11-30), including the golden snapshots that pin the replay's published numbers byte-for-byte.
-- `npm test` in `frontend/` passes (**101 `node:test` cases**: `lib/__tests__/plainAdvice.test.ts`, which also covers `lib/pseNicknames.ts`, `lib/sessionSelection.ts` and the `riskSizing.ts` formatters, plus `legalConsent`, `queryCache`, `formatters` (a value always carries its unit, unreported renders `—` and never `0`), `deskMark` (three ascending candles that never touch, exactly one full-strength candle, every shape inside the 32-unit tile), `shortcuts`, `howToRead` and `operatorKey`).
+- `dotnet test backend/PseSignalDesk.slnx` passes (**721 tests + 1 skipped manual benchmark = 722** as of 2026-12-01), including the golden snapshots that pin the replay's published numbers byte-for-byte.
+- `npm test` in `frontend/` passes (**104 `node:test` cases**: `lib/__tests__/plainAdvice.test.ts`, which also covers `lib/pseNicknames.ts`, `lib/sessionSelection.ts` and the `riskSizing.ts` formatters, plus `legalConsent`, `queryCache`, `formatters` (a value always carries its unit, unreported renders `—` and never `0`), `deskMark` (three ascending candles that never touch, exactly one full-strength candle, every shape inside the 32-unit tile), `shortcuts`, `howToRead`, `theme`, `institutionalAdvice`, `screenerFilters` and `operatorKey`).
 - `npm run build` in `frontend/` passes (`tsc --noEmit` + Vite build), with each dialog and the Pro table in their own chunk.
 - The terminal is usable one-thumbed on a 320px phone and dense on a 2560px desktop from the **same payload**: dialogs become bottom sheets, wide tables fall back to cards, and no mobile variant fetches a different endpoint. Simple mode carries its own type floor (12px labels, 13px explanatory notes, both scoped to `[data-view-mode='simple']`) and one polite live region announces every run, result and failure.
 - With network + `OLLAMA_API_KEY`, `run-now` for two consecutive sessions produces all four drift states and all three drop categories from real history, for every horizon.
@@ -77,7 +77,7 @@ backend/
                                    # with its per-URL download cache, Ollama clients, RAG, scheduler
     PseSignalDesk.WebApi/          # controllers (signals, research, portfolio, knowledge), compliance + 499 middleware,
                                    # DI wiring, appsettings, EF migrations
-  tests/PseSignalDesk.Tests/        # 664 cases (663 run + 1 skipped benchmark): board lot, quant, edge, tickets,
+  tests/PseSignalDesk.Tests/        # 722 cases (721 run + 1 skipped benchmark): board lot, quant, edge, tickets,
                                    # portfolio, research/backtest, golden snapshots, outcome, training, drift policy,
                                    # direction/wave, classifier, parser, pipeline, knowledge, provider + download cache,
                                    # prompt, compliance, cancellation middleware
@@ -90,18 +90,19 @@ frontend/
     api/        # typed fetch client (ApiError + ProblemDetails handling, FormData uploads)
     components/ # TerminalHeader (+ phone "Desk controls" sheet), DeskLogo (desk mark badge), RegimeStrip,
                 # MarketDirectionHero (the Simple call bar), AdviceCardList (Simple's signal list),
-                # SignalTable (+ ProSignalCard), DropPanel,
-                # TickerDetailDialog, RiskSizerBar, ScorecardDialog, BacktestPanel, ModelTrainerPanel, ResearchDialog,
-                # PortfolioDialog, KnowledgeBaseDialog, QuotationReportImportButton, VerdictBadge, DriftBadge,
-                # WelcomeSetupBanner, BeginnerGuideDialog, LegalDisclaimerGate
+                # SignalTable (+ ProSignalCard), HowToReadStrip, DropPanel, TickerDetailDialog,
+                # InstitutionalSnapshotPanels, TickerResearchVaultPanel, RiskSizerBar, ScorecardDialog,
+                # BacktestPanel, ModelTrainerPanel, CompsScreenerDialog, ResearchDialog, PortfolioDialog,
+                # KnowledgeBaseDialog, QuotationReportImportButton, VerdictBadge, DriftBadge,
+                # WelcomeSetupBanner, BeginnerGuideDialog, KeyboardShortcutsDialog, LegalDisclaimerGate
     components/ui/ # Radix wrappers: Tabs (scrollable rail), Dialog (bottom sheet + DialogStickyHeader), Tooltip,
                    # Select, Button, InfoTip, TechnicalDisclosure
     lib/        # formatters (PHP, PSE prices, Asia/Manila dates), horizons metadata, class joiner, theme, viewMode,
                 # legalConsent, plainAdvice, pseNicknames, sessionSelection, riskSizing, queryCache (SWR client cache),
-                # preloaders (chunk + data warmers), deskMarkGeometry (the one candlestick drawing behind the badge
-                # and both icon files)
-    lib/__tests__/ # node:test suites (legalConsent, plainAdvice, queryCache, formatters, deskMark);
-                   # excluded from the browser build
+                # preloaders (chunk + data warmers), shortcuts, howToRead, operatorKey, screenerFilters,
+                # deskMarkGeometry (the one candlestick drawing behind the badge and both icon files)
+    lib/__tests__/ # node:test suites (legalConsent, plainAdvice, institutionalAdvice, screenerFilters, queryCache,
+                   # formatters, deskMark, shortcuts, howToRead, theme, operatorKey); excluded from the browser build
     types/      # API contract types
 ```
 

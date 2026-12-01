@@ -1,13 +1,16 @@
 # Progress — PSE Signal Desk
 
-**Status snapshot:** 2026-11-30 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
+**Status snapshot:** 2026-12-01 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
 
-**Latest verification:** **711 backend tests green + 1 skipped (712 total) / 104 frontend tests green**
-(2026-11-30; newest pass is **token-cost slice 2 — one Ollama call prices all four horizons**: the session
-prompt prints the tape once, the pipeline batches the missing books, `PromptBatchId`/`PromptBatchSize`
-provenance + migration, and the scheduler moved onto `run-all`; fifteen new tests, the single-book prompts
-verified byte-identical, no golden moved. Before it, token-cost slice 1 — idempotent `RunAsync(force)` and
-`POST /api/signals/run-all`. The newest *feature* source pass is **Milestone 2 — Phase C slice 1, the
+**Latest verification:** **721 backend tests green + 1 skipped (722 total) / 104 frontend tests green**
+(2026-12-01; newest pass is the **probability-engine remediation** in `ProbabilisticEdgeService` — the
+empirical hit rate is shrunk against the effective, non-overlapping sample (`Trials / ForwardWindowBars`),
+and a profitable trailed-stop exit is bucketed as `TrailingExits` rather than an expiry. Before it,
+**token-cost slice 2 — one Ollama call prices all four horizons**: the session prompt prints the tape once,
+the pipeline batches the missing books and records `PromptBatchId`/`PromptBatchSize` provenance, and the
+scheduler moved onto `run-all`; fifteen new tests, the single-book prompts verified byte-identical, no golden
+moved. Before it, token-cost slice 1 — idempotent `RunAsync(force)` and `POST /api/signals/run-all`. The
+newest *feature* source pass is **Milestone 2 — Phase C slice 1, the
 63-session correlation haircut**, following Milestone 1 (Phase A + Phase B institutional risk governance &
 horizon decision engines), the 2026-11-29 LLM Decision-Quality Upgrade, Phases 1–3 of the 5-tier
 institutional research stack, and the forecast accuracy & parity overhaul). Everything past the LLM step is
@@ -1516,7 +1519,7 @@ The audit behind slice 1 found seven data sources and one LLM, and the failure m
 - [ ] Invalidate the download cache from the other manual entry points if a warm body ever proves stale there (`DailyQuotationImportService`, `POST /api/signals/train-all`); the daily run, research and replay deliberately reuse it.
 - [ ] Confirm the Edge pagination split against a real outage — first page fatal, extra pages logged and skipped.
 - [ ] Re-run the benchmark only in `Release`; `Debug` timings on this laptop are noise.
-- [ ] Raise `MarketDataCache.DefaultMaxEntries` if the tracked universe grows far beyond ~58 names.
+- [ ] Raise `MarketDataCache.DefaultMaxEntries` if the tracked universe grows far beyond the 64 names in `PseTickerCatalog`.
 
 ### Security remediation (`audit_report.md`, 2026-11-30 — supersedes the 2026-11-26 numbering)
 
@@ -1583,6 +1586,26 @@ The audit behind slice 1 found seven data sources and one LLM, and the failure m
 - **An orphaned API host can hang while holding both loopback sockets.** A debuggee apphost whose debug session died can sit at PPID 1 accepting TCP but answering nothing (`GET /health` times out with 0 bytes), and it does **not** exit on SIGTERM — graceful shutdown waits on work that never completes. `kill -9` is the only reliable release; `backend: free port 5236` now does that automatically after a 6 s grace. The cause of the hang itself has never been captured (no dump taken), so treat it as "recover and relaunch", not "fixed".
 
 ## Verification log (newest first, observed output)
+
+**2026-12-01 — eighth pass, reliability re-check after the remediation (re-verification only, no code change).**
+
+```
+cd /Users/froilanbanaticla/Projects/PSEDesk
+dotnet test backend/PseSignalDesk.slnx
+  -> Passed! - Failed: 0, Passed: 721, Skipped: 1, Total: 722 (net10.0), 9 s, exit 0
+cd frontend && npm test
+  -> tests 104 / pass 104 / fail 0, exit 0
+cd frontend && npm run build
+  -> tsc --noEmit + vite build, exit 0 (index 97.77 kB / vendor-radix 118.02 kB / vendor-react 206.75 kB)
+sqlite3 -readonly backend/src/PseSignalDesk.WebApi/pse_signals.db
+  -> SignalRuns 7 rows: 2026-11-25 x4 (DAY/WEEK/MONTH/YEAR, ModelRetryCount 0),
+                          2026-11-27 x3 (WEEK/MONTH/YEAR, ModelRetryCount 1)
+  -> SignalItems 67 picks: SMALL_SIZE 18, TRADE 0, WATCH_ONLY 49
+  -> OutcomeStatus: OPEN 62, LOSS_STOP 5 (avg RealizedNetR -1.0)
+  -> DailyMarketSnapshots: 2026-11-25 + 2026-11-27 both BEARISH, PseiClose/Sma50/Sma200 0.0,
+     NetForeignFlowPhp NULL, breadth above SMA200 10.0% then 8.3%
+  -> stored WinProbability unchanged (PNB MONTH 0.4883, ICT YEAR 0.5241) => pre-fix, un-shrunk values
+```
 
 **2026-11-26 — fast-model fix (448 → 452; +4 executed rows).**
 

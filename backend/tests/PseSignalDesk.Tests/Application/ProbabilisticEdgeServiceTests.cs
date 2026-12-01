@@ -102,10 +102,45 @@ public sealed class ProbabilisticEdgeServiceTests
     public void ComputeEmpiricalBaseRate_shrinks_a_perfect_sample_toward_the_prior()
     {
         // 80 sessions of a +1.00/day drift: every trend-aligned trial reaches its 3-ATR target
-        // inside the ten-bar window. Twenty trials still cannot claim a 100% hit rate.
+        // inside the ten-bar window. The sweep finds 20 overlapping trials, but a ten-bar window
+        // means only 20 / 10 = 2 non-overlapping bets, so the prior (0.37, twelve pseudo-
+        // observations) still owns most of the estimate: (2 + 0.37*12) / (2 + 12) = 0.46.
         var rate = ProbabilisticEdgeService.ComputeEmpiricalBaseRate(BuildTrendingBars(80));
 
-        Assert.Equal(0.7638m, rate);
+        Assert.Equal(0.4600m, rate);
+    }
+
+    [Fact]
+    public void ComputeBarrierStatistics_reports_the_non_overlapping_effective_sample()
+    {
+        var bars = BuildTrendingBars(120);
+        var profile = HorizonProfile.For(SignalHorizon.WEEK);
+
+        var stats = ProbabilisticEdgeService.ComputeBarrierStatistics(bars, profile);
+
+        Assert.True(stats.Trials > 0);
+        Assert.Equal(
+            decimal.Round((decimal)stats.Trials / profile.ForwardWindowBars, 4, MidpointRounding.AwayFromZero),
+            stats.EffectiveTrials);
+        Assert.True(stats.EffectiveTrials < stats.Trials, "overlapping windows must not claim independent trials");
+    }
+
+    [Fact]
+    public void ComputeBarrierStatistics_classifies_a_profitable_trailed_stop_as_an_exit_not_an_expiry()
+    {
+        var stats = ProbabilisticEdgeService.ComputeBarrierStatistics(
+            BuildTrailThenReversalBars(),
+            HorizonProfile.For(SignalHorizon.WEEK));
+
+        Assert.True(stats.Trials > 0);
+        Assert.True(stats.TrailingExits > 0, $"expected a profitable trailed exit, got {stats}");
+        Assert.Equal(
+            stats.Trials,
+            stats.TargetHits + stats.StopOuts + stats.TrailingExits + stats.Expiries);
+
+        // Every non-expiry bucket is a barrier that was actually touched, so the count of
+        // expiries can no longer include a trade that exited on its trail.
+        Assert.True(stats.Expiries <= stats.Trials);
     }
 
     [Fact]
@@ -498,6 +533,50 @@ public sealed class ProbabilisticEdgeServiceTests
             WeinsteinStage: "STAGE_2",
             BreadthAboveSma50Pct: 66m,
             TrapFlags: traps);
+
+    /// <summary>
+    /// A series that lifts a WEEK entry far enough (+2.85 ATR) for the EMA20 trail to move the stop
+    /// above the entry, stops short of the 3-ATR target, then reverses through that trail. A
+    /// profitable exit there is a trailed stop, not a window that expired without touching a
+    /// barrier, which is exactly what the classification test pins.
+    /// </summary>
+    private static IReadOnlyList<OhlcvBar> BuildTrailThenReversalBars()
+    {
+        var bars = new List<OhlcvBar>(72);
+        var date = new DateOnly(2026, 1, 5);
+        var close = 98m;
+
+        // Fifty-five gently rising sessions with a 4.0 range: enough history for SMA50, an ATR
+        // near 4.0, and an entry above its 50-day mean.
+        for (var index = 0; index < 55; index++)
+        {
+            var open = close;
+            close = 98m + (index * (2m / 54m));
+            bars.Add(new OhlcvBar(date.AddDays(index), open, open + 2.2m, open - 1.8m, close, 3_000_000));
+        }
+
+        // Six sessions lifting the close 11.4 (2.85 ATR gross). That clears the 1.5R EMA20-trail
+        // trigger, while every high stays below the 3-ATR target (~12 above the entry).
+        for (var index = 0; index < 6; index++)
+        {
+            var open = close;
+            close += 1.9m;
+            bars.Add(new OhlcvBar(date.AddDays(55 + index), open, close + 0.1m, open - 0.2m, close, 3_000_000));
+        }
+
+        // One violent reversal bar that trades through the EMA20 trail, then a slide.
+        bars.Add(new OhlcvBar(date.AddDays(61), close, close + 0.2m, close - 12m, close - 12m, 3_000_000));
+        close -= 12m;
+
+        for (var index = 0; index < 10; index++)
+        {
+            var open = close;
+            close -= 0.5m;
+            bars.Add(new OhlcvBar(date.AddDays(62 + index), open, open + 0.3m, close - 0.3m, close, 3_000_000));
+        }
+
+        return bars;
+    }
 
     private static IReadOnlyList<OhlcvBar> BuildTrendingBars(int count)
     {

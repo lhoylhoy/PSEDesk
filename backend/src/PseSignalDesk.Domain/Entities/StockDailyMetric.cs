@@ -204,7 +204,8 @@ public class StockDailyMetric
 
     /// <summary>
     /// Compact JSON map of per-horizon empirical barrier payoff distributions
-    /// (<c>{ trials, wins, targetHits, stopOuts, expiries, winRate, averageWinR, averageLossR }</c>).
+    /// (<c>{ trials, wins, targetHits, stopOuts, expiries, winRate, averageWinR, averageLossR,
+    /// trailingExits, effectiveTrials }</c>).
     /// Persisted so subsequent horizon runs sharing the day's snapshot retain full payoff separation.
     /// </summary>
     public string? BarrierStatsJson { get; set; }

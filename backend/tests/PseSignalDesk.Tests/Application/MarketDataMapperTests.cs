@@ -38,6 +38,26 @@ public sealed class MarketDataMapperTests
         Assert.True(ranked.HorizonScore > plain.HorizonScore);
     }
 
+    [Fact]
+    public void DeserializeBarrierStats_reads_a_legacy_row_without_the_new_columns()
+    {
+        // Rows persisted before the trailing-exit split carry only the eight original fields.
+        // They must still deserialize, with TrailingExits/EffectiveTrials defaulting to zero
+        // (which callers read as "unknown"), never throwing and never losing the sample.
+        const string legacy = """
+            {"WEEK":{"trials":72,"wins":30,"targetHits":17,"stopOuts":33,"expiries":22,
+                     "winRate":0.41,"averageWinR":1.0557,"averageLossR":0.8566}}
+            """;
+
+        var stats = MarketDataMapper.DeserializeBarrierStats(legacy, SignalHorizon.WEEK);
+
+        Assert.NotNull(stats);
+        Assert.Equal(72, stats.Trials);
+        Assert.Equal(30, stats.Wins);
+        Assert.Equal(0, stats.TrailingExits);
+        Assert.Equal(0m, stats.EffectiveTrials);
+    }
+
     private static StockDailyMetric BuildMetric(string ticker) =>
         new()
         {

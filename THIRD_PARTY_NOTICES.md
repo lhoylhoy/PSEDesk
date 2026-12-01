@@ -5,7 +5,7 @@ market data and public filings published by others. This file records what those
 the posture the project takes towards them. It is not legal advice and it is not a substitute for the
 licence text it points at.
 
-Last reviewed: 2026-11-26.
+Last reviewed: 2026-12-01.
 
 ## 1. Data sources — read this first
 
@@ -33,8 +33,8 @@ audience without the agreement.
 
 | Source | Endpoint | Used for | Posture |
 | --- | --- | --- | --- |
-| Yahoo Finance chart API | `query1.finance.yahoo.com/v8/finance/chart/{symbol}` | Daily OHLCV for `.PS` names, dividends, `PSEI.PS`, `PHP=X`, `^TNX`, `BZ=F`, `EPHE` | Unofficial public endpoint, no API key. Yahoo's Terms of Service restrict commercial use and redistribution. Read them before deploying beyond personal use. No warranty of accuracy; the endpoint can change shape or rate-limit without notice. |
-| PSE Edge | `edge.pse.com.ph` | Company disclosures, classification, trap flags | Public announcement pages published by the exchange for investor information. Scraped politely (identifying `MarketData:UserAgent`, small batch, no hammering). The politeness is enforced, not just intended: one expensive job runs at a time, `run-now`/`backtest`/`train` share an hourly ceiling (`Compliance:ExpensiveRequestsPerHour`), the whole-session `run-all` has its own tighter ceiling because one call can price four horizons (`Compliance:SessionRequestsPerHour`), single-ticker research has its own ceiling (`Compliance:ResearchRequestsPerHour`), and knowledge ingestion that spends embedding credit has another (`Compliance:KnowledgeRequestsPerHour`), so a loop is answered `429` instead of being allowed to hammer the exchange or the model. Redistribution of the scraped content is not intended or permitted. |
+| Yahoo Finance chart API | `query1.finance.yahoo.com/v8/finance/chart/{symbol}` | Daily OHLCV for `PHP=X`, the `PSEI.PS` index symbol (often unavailable) and the nine macro dials (`^TNX`, `^IRX`, `DX-Y.NYB`, `^VIX`, `EMB`, `BZ=F`, `GC=F`, `HG=F`, `EPHE`); Yahoo no longer publishes `{TICKER}.PS` charts, so PSE equity bars come from PSE Edge | Unofficial public endpoint, no API key. Yahoo's Terms of Service restrict commercial use and redistribution. Read them before deploying beyond personal use. No warranty of accuracy; the endpoint can change shape or rate-limit without notice. |
+| PSE Edge | `edge.pse.com.ph` | Equity daily history (`common/DisclosureCht.ax`), market-wide and per-company disclosures, dividends, fundamentals and Form 13-1 insiders | Public pages published by the exchange for investor information. Scraped politely (identifying `MarketData:UserAgent`, small batch, no hammering). The politeness is enforced, not just intended: one expensive job runs at a time, `run-now`/`backtest`/`train`/`train-all`/`eval-llm` share an hourly ceiling (`Compliance:ExpensiveRequestsPerHour`), the whole-session `run-all` has its own tighter ceiling because one call can price four horizons (`Compliance:SessionRequestsPerHour`), single-ticker research has its own ceiling (`Compliance:ResearchRequestsPerHour`), and knowledge ingestion that spends embedding credit has another (`Compliance:KnowledgeRequestsPerHour`), so a loop is answered `429` instead of being allowed to hammer the exchange or the model. Redistribution of the scraped content is not intended or permitted. |
 | PSE Daily Quotation Report | operator-supplied URL, or `POST /api/signals/quotation-report` | Net foreign flow, suspension flags | Only consulted when an operator configures a URL they are entitled to read or uploads a file they have. Not bundled, not mirrored, never substituted with synthetic values. |
 | Ollama Cloud | `ollama.com` (per `OllamaCloud:BaseUrl`) | Reasoning, fast extraction and embedding models | Commercial API under your own account and key. Its terms govern the prompts and passages you send; see `PRIVACY.md` §2 for exactly what that is. |
 

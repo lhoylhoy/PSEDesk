@@ -49,9 +49,10 @@ unreachable; they only run with fewer citations.
 
 ## Live-only data contract
 
-Candles come from Yahoo Finance and disclosures from PSE Edge. A transport failure, an
-empty page or a stale session raises a service-unavailable error rather than falling back
-to synthetic data. There is no demo seed and no offline ranking engine: the desk is
+Candles come from Yahoo Finance (the index, FX and macro dials) and PSE Edge's public daily
+history (PSE equities); disclosures come from PSE Edge. A transport failure, an empty page
+or a stale session raises a service-unavailable error rather than falling back to synthetic
+data. There is no demo seed and no offline ranking engine: the desk is
 live-only by design, and an honest 503 is preferable to a plausible fiction.
 
 ## Trading calendar

@@ -165,3 +165,18 @@ BEARISH / 100% cash.
   flags + drift). The selection test isolates the probability engine's core idea only.
 - Not tested: execution risk on illiquid names, the learned money-manager models, and the model's own
   contribution.
+
+## Remediation applied (2026-12-01, seventh pass)
+
+The two engine-level defects above were fixed after this audit was written:
+
+- `BarrierStatistics` now shrinks the empirical hit rate against `EffectiveTrials`
+  (`Trials / forward-window`), so the 90-99%-overlapping sweep no longer behaves like an independent
+  sample. Every persisted row carries `effectiveTrials`; with a 126-bar window, YEAR is now
+  prior-dominant, exactly as its effective sample implies.
+- A profitable break-even/EMA20/SMA50 trail exit is counted in a new `TrailingExits` bucket instead of
+  `Expiries`, so `ExpiryRate` means what its name says and
+  `targetHits + stopOuts + trailingExits + expiries == trials`.
+
+The verdict is unchanged: there is still no resolved endorsed record, so the desk remains unproven. The
+odds it publishes are now honest about how much evidence stands behind them.

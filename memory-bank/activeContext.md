@@ -1,8 +1,51 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-12-01 (sixth pass — **signal reliability audit** written to `memory-bank/audit-2026-12-01-signal-reliability.md`; docs-only, no code change, so the suite stands at backend **718 passed + 1 skipped = 719**, frontend **104/104**)
+**Last updated:** 2026-12-01 (eighth pass — "can we call it a reliable trade adviser now?" re-asked **after** the remediation: verdict **unchanged, no code changed**; the stored book is still the pre-fix one, so its printed odds remain the legacy ones. Re-verified backend **721 passed + 1 skipped = 722**, frontend **104/104**, `npm run build` clean)
 **Last feature pass:** 2026-11-30 (`PortfolioCorrelationService` + `OrderTicketContext.CorrelationRiskMultiplier` + `CURRENT_BOOK:` `book correlation:` line — Phase C1)
 **Current task:** Milestone 2 — Phase C. C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration). The audit backlog is **empty**: A-01 … A-14 are all fixed and documented. On the cost side, **both token-plan slices are now done**: slice 1 made a stored book free to re-read and added `run-all`, slice 2 ranks the whole session in one model call. What is left there is measurement, not code — the real token saving needs one live run with `OLLAMA_API_KEY` set.
+## Session note (2026-12-01, eighth pass) — reliability verdict, re-asked after the fix
+
+Owner asked whether the desk can now be considered a reliable trade adviser. Answered from the store
+(`pse_signals.db`, opened `-readonly`) plus the source — **no code changed**, because the question is about
+evidence, not about a defect.
+
+- **The book did not move.** Still 7 runs (4 × `2026-11-25`, 3 × `2026-11-27`), 67 picks
+  (49 `WATCH_ONLY`, 18 `SMALL_SIZE`, **0 `TRADE`**), 5 resolved — all `LOSS_STOP` at **−1.0R**, and only
+  **3 distinct bets** (AEV ×3 horizons, AP ×2, JFC ×1). The other 62 rows are `OPEN`.
+- **The stored odds are still the pre-fix ones.** Every persisted `WinProbability` (PNB MONTH `0.4883`,
+  ICT YEAR `0.5241`) was computed *before* the seventh-pass `EffectiveTrials` shrinkage, so the book on
+  screen overstates confidence relative to what a fresh run would now print. `BarrierStatsJson` rows are
+  only recomputed at run time; the fix reaches the terminal on the next screen run, not retroactively.
+- **The tape still says cash.** Both snapshots are `BEARISH`, `RecommendedCashPct = 100`, breadth above
+  SMA200 `10.0%` → `8.3%`, and `PseiClose/Sma50/Sma200` are still `0.0` with `NetForeignFlowPhp` `NULL`.
+- **No new forward bars.** PSE Edge's last published bar is still `2026-11-27`, so the 27 open picks from
+  that session have had zero completed sessions; the endorsed YEAR pick grades around June 2027.
+
+Verdict unchanged and restated: the desk is **reliable as software and honest as a research notebook, and
+still unproven as an adviser**. The gate in `audit-2026-12-01-signal-reliability.md` §6 stands verbatim —
+≥ 30 resolved endorsed picks, positive after-fee expectancy with the realized win rate inside the CI of the
+printed `P(win)`, `modelTop3WinRate ≥ quantTop3WinRate`, `Brier ≤ baseline`, and backtest alpha vs the PSEi
+proxy over ≥ 900 sessions. The seventh pass made the published odds honest; it did not create a track record.
+
+## Session note (2026-12-01, seventh pass) — probability engine remediation
+
+Two defects the sixth-pass audit named are now fixed in `ProbabilisticEdgeService`:
+
+- **Overlapping-window pseudo-replication.** `ComputeBarrierStatistics` still sweeps every bar, but the
+  empirical hit rate is now shrunk against the **effective** sample (`Trials / ForwardWindowBars`) — the
+  number of non-overlapping bets the tape could have made — not the raw, 90-99%-overlapping count. Every
+  `BarrierStatistics` now carries `EffectiveTrials`, and the quantitative golden snapshot was re-recorded.
+  YEAR (a 126-bar window) is now correctly prior-dominant; a perfectly winning 20-trial WEEK sample shrinks
+  to 0.46, not 0.76.
+- **Profitable trailed stops were counted as expiries.** A break-even/EMA20/SMA50 trail that exited at a
+  profit incremented both `wins` and `expiries`, inflating `ExpiryRate`. It now increments a separate
+  `TrailingExits` bucket, so `targetHits + stopOuts + trailingExits + expiries == trials` and `ExpiryRate`
+  only ever counts windows that never touched a barrier. Legacy `BarrierStatsJson` rows without the new
+  fields deserialize with zero defaults, and a regression test pins that path.
+
+This does not change the audit's verdict: the desk still has no resolved track record. It makes the
+published odds honest about how much evidence stands behind them.
+
 ## Session note (2026-12-01, sixth pass) — reliability audit before real money
 
 Written because the owner asked how reliable the signals are *before committing capital*. Full document:
@@ -1769,7 +1812,7 @@ Still open from the wider plan: `FeatureKeysJson` per-horizon schema persistence
 1. **Invalidate from the other manual entry points** if a warm body ever proves stale there: `DailyQuotationImportService` (a DQR upload re-saves a session) and `POST /api/signals/train-all` currently reuse whatever the cache holds; the daily run, research and replay deliberately want the warm cache.
 2. **Confirm the disclosure pagination split against a live outage.** A failed *first* page still fails the run (disclosures are part of the live contract) while a failed *extra* page is logged and skipped — that split is now explicit in code (`DownloadDisclosureHtmlAsync` throws, `TryFetchDisclosureHtmlAsync` swallows) instead of being a boolean parameter, but only a real PSE Edge failure can confirm the behaviour end-to-end.
 3. **Keep the benchmark honest.** It is `Skip`ped and Release-only; the `Debug` figures collected mid-pass (7.3 s → 9.6 s) were scheduler noise, not a regression.
-4. **Watch the cache bound.** 200 entries covers ~58 tracked names plus index/FX/macro/mirror-host variants; a much larger universe would need the bound raised (or keyed per session date).
+4. **Watch the cache bound.** 200 entries covers the 64 tracked names plus index/FX/macro/mirror-host variants; a much larger universe would need the bound raised (or keyed per session date).
 
 ### 3. Security remediation still open
 
@@ -1800,7 +1843,7 @@ Still open from the wider plan: `FeatureKeysJson` per-horizon schema persistence
 - The `[0.50, 1.50]` governor band, the 2% Kelly reference, the 6% heat ceiling, two names / 35% notional per sector, fixed λ = 25 in the replay refit, and whether `EV > 0` is too strict on a thin tape.
 - The per-horizon volume ratios (1.2 / 1.2 / 1.1 / 1.0) and the `MinimumActiveTradingDays20d = 16` median-liquidity gate — both were relaxed once already to keep the replay and training suites populated; a thinner tape may need them lower still.
 - The drift thresholds (15 graded picks, 20pp / 0.60R minimum gaps, 1.00 / 0.65 / 0.35 / 0.00 multipliers, half-gap release) — policy numbers, not fitted.
-- The calibration prior (0.42), 12 pseudo-observations and the ±10pp offset clamp once ≥30 picks are graded.
+- The horizon-neutral priors (`DAY` 0.34 / `WEEK` 0.37 / `MONTH` 0.39 / `YEAR` 0.38), 12 pseudo-observations, the effective-sample shrinkage (`Trials / ForwardWindowBars`) and the ±10pp offset clamp once ≥30 picks are graded.
 - The slippage model (`2 × tick / price` + √impact, capped at 1.5%) against real fills.
 
 ### 6. Documentation upkeep
@@ -1809,8 +1852,8 @@ Follow the sync rules in `techContext.md` (*Documentation map*): behaviour → R
 
 ## Session checklist for contributors
 
-1. Read all six `memory-bank/*.md` files before starting.
-2. Confirm the baseline: backend `dotnet test PseSignalDesk.slnx` (**447 passed + 1 skipped benchmark = 448**), `cd frontend && npm test` (**49**), `npm run build`.
+1. Read the `memory-bank/*.md` files before starting (begin with `activeContext.md` and `projectbrief.md`).
+2. Confirm the baseline: backend `dotnet test PseSignalDesk.slnx` (**721 passed + 1 skipped benchmark = 722**), `cd frontend && npm test` (**104**), `npm run build`.
 3. Update `activeContext.md` when starting/finishing a task and `progress.md` when status changes.
 4. Keep `systemPatterns.md` in sync with architectural changes and `techContext.md` with tool/config changes.
 5. Never persist secrets (`OLLAMA_API_KEY`, `OllamaCloud:ApiKey`, `PSEDESK_OPERATOR_API_KEY`) — env or user-secrets only.
