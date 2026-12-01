@@ -1,9 +1,35 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-12-01 (tenth pass — the strict follow-up "no preselected stocks, everything is dynamic": the audit of the whole selection path still found **five** compiled-list leaks after the live universe landed, and all five are closed — DQR parser vocabulary, directory-failure fallback, curated-only append, filing attribution, and the terminal's search catalog. Backend **746 passed + 1 skipped = 747**, frontend **104/104**)
+**Last updated:** 2026-12-01 (eleventh pass — owner asked to *confirm the LLM is actually used*: verified from `SignalRuns` provenance (18–25k prompt tokens, 2.2–2.4k completion, 30 s latency, `deepseek-v4.1-flash`) **and** from a live `run-now` that made three `POST https://ollama.com/api/chat` calls, all `200`, then failed honestly at the `DAY` R:R gate. Two facts recorded: user-secrets load only in `Development` (my earlier `--no-launch-profile` run caused a misleading `400`), and `/api/embed` answers `401` so RAG rides the lexical fallback. Backend **746 passed + 1 skipped = 747**, frontend **104/104**)
 **Last feature pass:** 2026-12-01 (live universe discovery — `PseEdgeCompanyDirectory` + `ResolveUniverseAsync`; strict follow-up removed every compiled-list fallback)
-**Current task:** Milestone 2 — Phase C. C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration). The audit backlog is **empty**: A-01 … A-14 are all fixed and documented. On the cost side, **both token-plan slices are now done**: slice 1 made a stored book free to re-read and added `run-all`, slice 2 ranks the whole session in one model call. What is left there is measurement, not code — the real token saving needs one live run with `OLLAMA_API_KEY` set. The **universe pass** and its **strict follow-up** are done and verified live: nothing compiled decides who can be ranked, who gets attributed, or what the terminal can search.
-## Session note (2026-12-01, tenth pass) — "no preselected stocks, everything dynamic" taken literally
+**Current task:** Milestone 2 — Phase C. C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration). The audit backlog is **empty**: A-01 … A-14 are all fixed and documented. On the cost side, **both token-plan slices are done**: slice 1 made a stored book free to re-read and added `run-all`, slice 2 ranks the whole session in one model call. What is left there is measurement, not code — the real token saving needs one live `run-all` with the key loaded (the key exists in user-secrets; run the API in `Development`). The **universe pass** and its **strict follow-up** are done and verified live: nothing compiled decides who can be ranked, who gets attributed, or what the terminal can search. The **LLM is confirmed live** (eleventh pass): the ranking is model-produced, and the only open item on that path is the `401` from `/api/embed`.
+## Session note (2026-12-01, eleventh pass) — the LLM is confirmed live, and two facts about it
+
+Owner: *"confirm that we are utilizing LLM."* Answered from the store and a real call, not from the wiring.
+**Yes.** `OllamaSignalEngine` calls `POST https://ollama.com/api/chat` with a Bearer key, and there is no
+offline substitute (`OllamaConfigurationException` → `400`).
+
+- **Stored proof:** `SignalRuns` 25/31/32 (`deepseek-v4.1-flash`, 2026-11-27) carry 18,373 / 23,660 / 24,806
+  prompt tokens, 2,356 / 2,260 / 2,289 completion tokens, 29.8–33.2 s latency, `ModelRetryCount 1`,
+  `FastExtractionApplied 1`, `SchemaConstrained 1`, `Temperature 0.1`, `Seed 42`, four `PromptHash` values.
+- **Live proof:** with `ASPNETCORE_ENVIRONMENT=Development`, `run-now?horizon=DAY` made **three
+  `api/chat` calls, all `200`** — the ranking reply came back empty (`done_reason: length`, 4,096 completion
+  tokens, 10,830 thinking chars), was retried once with thinking off, parsed a real Top 10, and the desk's
+  own `DAY` net-R:R gate then discarded all ten → `502 "…No quant-only picks are added."` The buy list is
+  **model-ranked or the run fails**; nothing substitutes for the model.
+- **Finding 1 — the earlier `400` was a false alarm.** The key *is* stored (`OllamaCloud:ApiKey` in
+  user-secrets, 57 chars); .NET loads user-secrets **only in `Development`**, and my earlier
+  `dotnet run --no-launch-profile` started as Production. Drop the flag (the profile sets `Development`) or
+  export `OLLAMA_API_KEY`. Recorded in `techContext.md`.
+- **Finding 2 — embeddings answer `401` while chat answers `200`.** `POST /api/embed` (same key,
+  `nomic-embed-text`) is unauthorised, so knowledge retrieval is running on the **lexical fallback**. The
+  call fails soft — one warning per attempt, never a failed run — but vector search is effectively off until
+  the key's embed scope is fixed.
+- **Scope reminder:** research (`TickerResearchService`) and the backtest/trainer paths take **no** engine
+  dependency; they are deterministic. The LLM ranks, writes thesis/bear case and picks the order; the server
+  validates, prices, sizes and may discard — never the reverse.
+- **Not changed:** no source file. Build clean; backend **746 passed + 1 skipped = 747**; frontend 104/104.
+
 
 Owner pressed the requirement further: *"no preselected stocks, everything is dynamic, we choose top 10 of
 live stock data from PSE."* The universe was already discovered, so this pass audited **every remaining
@@ -207,7 +233,9 @@ prompt was ~8k tokens; it is now 3× that.
   `NumCtx` also governs the fast-extraction call, which receives the same candidate feed.
 - **Testable prediction, not yet observed:** `ModelRetryCount` was `1` on **all three** books. If part of
   that retry was a truncated contract/TASK line rather than the documented reasoning overrun, the next
-  live run should record `0`. `OLLAMA_API_KEY` is unset in this shell, so it stays a prediction.
+  live run should record `0`. *(Superseded by the eleventh pass: the key was never missing — it sits in
+  user-secrets and only loads in `Development`; a live `run-now` on 2026-12-01 recorded `ModelRetryCount 1`
+  again on a thinking-overrun, so this prediction still has not been tested.)*
 - **Not changed by the window fix:** `ReasoningEffort` and `NumPredict` — whether to buy a longer
   thinking trace or to stop paying for one is a cost/accuracy call, not a typo.
 

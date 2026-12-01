@@ -24,11 +24,46 @@ newest *feature* source pass is **Milestone 2 — Phase C slice 1, the
 63-session correlation haircut**, following Milestone 1 (Phase A + Phase B institutional risk governance &
 horizon decision engines), the 2026-11-29 LLM Decision-Quality Upgrade, Phases 1–3 of the 5-tier
 institutional research stack, and the forecast accuracy & parity overhaul). Everything past the LLM step is
-still unverified live here because `OLLAMA_API_KEY` is unset in the shell, so the real token saving of the
+still unverified live here because the LLM stage was never reached in this shell (the key lives in
+user-secrets, which load only in `Development` — see the eleventh-pass note), so the real token saving of the
 batch is **not yet measured**. The audit backlog is empty; what remains for a licensed deployment is
 per-user identity, audit logging and an external spend cap, none of which this repository can supply.
 One reviewed golden moved in Milestone 1: the `YEAR` barrier block in `quantitative_filter_metrics.json`;
 all four `backtest_*.json` files are byte-identical, and every pass since has moved no golden.
+
+## LLM utilization verified live (2026-12-01)
+
+The owner asked whether the desk actually *uses* an LLM. Verified from the store and from a live call, not
+from the wiring alone. **Yes — the ranking is model-produced, and there is no offline substitute.**
+
+- **Where it is called** (`IOllamaSignalEngine` → `OllamaSignalEngine`, `POST https://ollama.com/api/chat`,
+  `Authorization: Bearer`): `GenerateSignalAsync` ranks one book (`run-now`, the scheduler);
+  `GenerateSessionAsync` ranks all four horizons in one call (`run-all`, the 15:35 scheduler);
+  `EnrichWithFastExtractionAsync` is the optional cheap screening pass (`glm-5.3-flash`);
+  `PromptEvalService` backs `POST /api/signals/eval-llm`; `OllamaEmbeddingClient` (`/api/embed`) feeds
+  knowledge vectors. **Research is deliberately not LLM-driven** — `TickerResearchService` has no engine
+  dependency, so a ticker page's numbers, plan and odds are deterministic.
+- **Stored proof.** `SignalRuns` rows 25/31/32 (2026-11-27, YEAR/WEEK/MONTH) carry
+  `ModelName = deepseek-v4.1-flash`, **18,373 / 23,660 / 24,806 prompt tokens**, 2,356 / 2,260 / 2,289
+  completion tokens, 29.8–33.2 s latency, `ModelRetryCount 1`, `FastExtractionApplied 1`,
+  `SchemaConstrained 1`, `Temperature 0.1`, `Seed 42`, four distinct `PromptHash` values. Rows 15/17/18/20
+  from 2026-11-25 predate provenance capture (empty model, zero tokens).
+- **Live proof (this machine).** With `ASPNETCORE_ENVIRONMENT=Development` the user-secrets key loads
+  (`/api/health/feeds` → `embeddingsConfigured: true`) and `POST /api/signals/run-now?horizon=DAY` made
+  **three `POST /api/chat` round-trips, all HTTP 200**: the ranking call came back with an empty assistant
+  message (`done_reason: length`, 4,096 completion tokens, 10,830 thinking characters), the engine retried
+  once with thinking disabled, parsed a real Top 10 — and the desk's own `DAY` net-R:R gate then discarded
+  all ten (1.28–1.88 < 2.0) → `502 "The model response did not contain any tradeable ticker… No quant-only
+  picks are added."` That is the designed path: the buy list is **model-ranked or the run fails**.
+- **Two findings.** (1) The earlier `400 Ollama Cloud is not configured` was **not** a missing key — the key
+  sits in user-secrets (`OllamaCloud:ApiKey`, 57 chars) and .NET loads user-secrets only in `Development`,
+  which `dotnet run --no-launch-profile` skips. (2) The same key gets **`HTTP 401` from `POST /api/embed`**
+  while `/api/chat` answers `200`, so knowledge retrieval is currently on the **lexical fallback**; the
+  embeddings call fails soft (one warning per attempt), it never fails a run.
+- **Not changed:** no source file. `dotnet build` clean, backend **746 passed + 1 skipped = 747**,
+  frontend 104/104.
+
+
 
 ## Universe pass (2026-12-01 — the Top 10 comes from the whole exchange, not a compiled list)
 

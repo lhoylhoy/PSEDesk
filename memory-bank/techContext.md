@@ -101,7 +101,7 @@ curl -X DELETE http://localhost:5236/api/knowledge/7        # upload → 204, bu
 | `OllamaCloud:Model` | `deepseek-v4.1-flash` | Reasoning model that ranks the Top 10 |
 | `OllamaCloud:FastExtractionModel` | `glm-5.3-flash` | Cheap disclosure/trap pre-pass; blank disables it. It must be a model the account's `/api/tags` actually lists — an unknown name answers HTTP `404`, which switches the pass off for the process (one warning, ranking unaffected) |
 | `OllamaCloud:EmbeddingModel` | `nomic-embed-text` | Knowledge chunk embeddings; blank → lexical retrieval |
-| `OllamaCloud:ApiKey` | empty | Unset → `400` on every run (no offline engine); kept in **user-secrets**, never committed |
+| `OllamaCloud:ApiKey` | empty | Unset → `400` on every run (no offline engine); kept in **user-secrets**, never committed. **Gotcha:** .NET loads user-secrets only in `Development`, so `dotnet run --no-launch-profile` (no `ASPNETCORE_ENVIRONMENT`) starts as Production, silently ignores the stored key and answers `400 Ollama Cloud is not configured` even though the key is on disk. Either drop `--no-launch-profile` (the profile sets `Development`) or export `OLLAMA_API_KEY` |
 | `OllamaCloud:RequestTimeoutSeconds` | `180` | HttpClient timeout (min 30 s). Raised from 120 when `think` became available: a reasoning call with a thinking model needs the headroom |
 | `OllamaCloud:Temperature` | `0.1` | Ranking-call sampling temperature (decimal) |
 | `OllamaCloud:Seed` | `42` | Fixed sampling seed where the provider honours it; null leaves provider seeding |
