@@ -3,7 +3,9 @@
 **Status snapshot:** 2026-12-02 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, a **graded screening-funnel audit** (every name the screen evaluates is stored with the disposition that refused it and graded in R), benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
 
 **Latest verification:** **798 backend tests green + 1 skipped (799 total) / 105 frontend tests green**
-(2026-12-02; newest pass is **recommendations-plan Phase P1** — the screening funnel is published:
+(2026-12-02; newest pass is the **Simple/Pro UI pass** — the scorecard family keeps its plain half on screen
+and pushes its mechanical half one drawer down in Simple, while Pro is unchanged: frontend **105/105**,
+`tsc --noEmit` + `npm run build` clean, backend untouched. Before it, **recommendations-plan Phase P1** — the screening funnel is published:
 `GET /api/signals/funnel?horizon=` grades the refused half of every screen into three cohorts, a
 per-disposition table with the commonest server-written reasons, a liquidity-floor sensitivity table
 (`<₱1M` / `₱1M–₱3M` / `₱3M–₱5M` / `≥₱5M` by `min(avg, median)` turnover) and the worst avoided losses /
@@ -19,6 +21,28 @@ and the model's own ranking stop being unfalsifiable (backend was 773+1 before i
 2026-12-01 calibration-semantics + outcome-cause pass: `WinProbability` is graded only against the event
 it actually names, “profitable after fees”, through one `SignalOutcomeSemantics` seam, and every
 resolution records a deterministic `SignalOutcomeCause`. **No golden snapshot moved.**)
+
+## Simple/Pro UI pass (2026-12-02 — "keep it simple for normal view, technical on Pro")
+
+Owner instruction: the normal (Simple) view must stay simple; depth belongs to Pro. The shell already split
+(`MarketDirectionHero`, `AdviceCardList`, `DropPanel friendly`, `TickerDetailDialog` drawers), so this pass
+audited every Simple surface **not** already behind a drawer and fixed the scorecard family.
+
+| Change | Where |
+| --- | --- |
+| Per-disposition table + liquidity-floor sensitivity bands move into `OptionalDisclosure enabled={simple}` ("How the screen graded them"); plain column heads; `avg screen score` Pro-only; plain closing line | `frontend/src/components/FunnelAuditPanel.tsx` |
+| Endorsed record drops `PF`/`Brier` in Simple ("winners cover losers N×"); the raw *Forecast accuracy* KPI tile is Pro-only (Simple keeps four, drawer re-titled "The maths behind these grades"); outcome-cause rows drop the `avg` chip ("−1.00R in total"); `P(win)` → "chance it gave"; plain legacy/odds-migration + cause-panel notes | `frontend/src/components/ScorecardDialog.tsx` |
+| Plain intro; per-factor raw weight and impact % Pro-only; "win R ÷ loss R" → "wins vs losses · above 1.00 is good"; "Embargo/bars" → "Cooling-off gap/trading days"; desk-memory line hides Brier + calibration bias in Simple | `frontend/src/components/ModelTrainerPanel.tsx` |
+| The rule itself, so the next panel inherits it | `memory-bank/systemPatterns.md` § *Progressive disclosure* |
+
+- **Nothing was deleted.** Pro keeps every field inline; Simple folds the auditing half one drawer down and
+  re-words the sentence above it. A Simple reader still sees every number that changes a decision (verdict,
+  buy / target / cut-loss, shares, chance it reaches the target, the three grade cohorts, avoided losses and
+  missed winners).
+- **Left alone on purpose.** `CompsScreenerDialog` keeps its P/E · P/B · yield · insider · foreign table in
+  Simple — comparing those columns *is* the tool — and already opens with a plain title and description.
+- **Verified:** `./node_modules/.bin/tsc --noEmit` clean, `npm test` **105/105**, `npm run build` clean
+  (`tsc --noEmit` + Vite). Backend untouched (no `dotnet test` needed), no migration, no golden moved.
 
 ## Recommendations plan — Phase P1: publish the screening funnel (2026-12-02)
 

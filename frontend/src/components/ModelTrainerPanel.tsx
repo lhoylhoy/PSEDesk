@@ -201,7 +201,7 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl type-body measure text-fg-muted">
           {simple
-            ? `This trains the desk’s local 12-factor statistical odds model (not the Ollama Cloud LLM) on the ${meta.friendlyTab.toLowerCase()} barrier history, then tests it on unseen trades. It only tilts win probabilities when it beats the baseline out of sample.`
+            ? `The desk keeps a small scoring model of its own — not the AI that writes the buy list — and re-trains it on how its own ${meta.friendlyTab.toLowerCase()} picks actually turned out. It may only nudge the odds when it beats a plain baseline on trades it has never seen.`
             : `Local L2-regularised logistic residual model per horizon (separate from the Ollama Cloud LLM ranker), fitted on ATR-barrier history, standardised on training-slice means and embargoed by ${meta.holding} of forward bars. Weights go live only when the purged held-out slice clears the sample gate, beats both the neutral baseline and 0.250 coin-flip Brier, and yields positive policy expectancy.`}
         </p>
         <div className="flex flex-wrap items-center gap-2">
@@ -267,7 +267,7 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
             <Tile
               label="Profit factor"
               value={current.validationSampleCount > 0 ? current.validationProfitFactor.toFixed(2) : '—'}
-              detail="win R ÷ loss R"
+              detail={simple ? 'wins vs losses · above 1.00 is good' : 'win R ÷ loss R'}
             />
             <Tile
               label={simple ? 'Bet size dial' : 'Kelly fraction'}
@@ -276,9 +276,9 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
               hint="Learned full-Kelly fraction inside [0.15, 0.35], scored by log growth net of drawdown on the held-out trades. The live Quarter-Kelly stake is rescaled by this, so a worse-behaved model automatically stakes less."
             />
             <Tile
-              label="Embargo"
-              value={`${formatInteger(current.embargoBars)} bars`}
-              detail="gap before held-out"
+              label={simple ? 'Cooling-off gap' : 'Embargo'}
+              value={`${formatInteger(current.embargoBars)} ${simple ? 'trading days' : 'bars'}`}
+              detail={simple ? 'skipped before the test' : 'gap before held-out'}
             />
           </dl>
         </>
@@ -303,10 +303,14 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
                     >
                       {weight.direction}
                     </span>
-                    <span className="tabular text-fg-subtle">{weight.weight.toFixed(3)}</span>
-                    <span className="tabular w-14 text-right text-fg-muted">
-                      {weight.normalizedImpactPct.toFixed(1)}%
-                    </span>
+                    {simple ? null : (
+                      <>
+                        <span className="tabular text-fg-subtle">{weight.weight.toFixed(3)}</span>
+                        <span className="tabular w-14 text-right text-fg-muted">
+                          {weight.normalizedImpactPct.toFixed(1)}%
+                        </span>
+                      </>
+                    )}
                   </span>
                 </div>
                 <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink-700">
@@ -319,9 +323,9 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
             ))}
           </ul>
           <p className="mt-2 type-caption text-fg-faint">
-            Impact is the share of total log-odds movement one standard deviation of that factor
-            contributes. A negative weight means the factor lowers the odds of a target hit — the desk
-            reads it, it does not relabel it.
+            {simple
+              ? 'A longer bar is a factor the robot leans on harder. “Higher” means it pushes the odds up, “lower” means it pulls them down — the desk shows what it found instead of only what it hoped to find.'
+              : 'Impact is the share of total log-odds movement one standard deviation of that factor contributes. A negative weight means the factor lowers the odds of a target hit — the desk reads it, it does not relabel it.'}
           </p>
         </section>
       ) : null}
@@ -337,10 +341,18 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
         ) : (
           <>
             <p className="tabular mt-1 text-xs text-fg-muted">
-              {formatInteger(memory.resolvedCount)} graded · {formatProbability(memory.winRate)} hit rate ·{' '}
-              {formatR(memory.expectancyR)} average · Brier {memory.brierScore.toFixed(3)} ·{' '}
-              {memory.calibrationBiasPct >= 0 ? '+' : ''}
-              {memory.calibrationBiasPct.toFixed(1)}pp calibration bias
+              {formatInteger(memory.resolvedCount)} {simple ? 'picks finished' : 'graded'} ·{' '}
+              {formatProbability(memory.winRate)} {simple ? 'made money' : 'hit rate'} ·{' '}
+              {formatR(memory.expectancyR)} {simple ? 'average' : 'expectancy'}
+              {simple ? (
+                ''
+              ) : (
+                <>
+                  {' '}· Brier {memory.brierScore.toFixed(3)} ·{' '}
+                  {memory.calibrationBiasPct >= 0 ? '+' : ''}
+                  {memory.calibrationBiasPct.toFixed(1)}pp calibration bias
+                </>
+              )}
             </p>
 
             <div className="mt-2 grid gap-2 sm:grid-cols-2">

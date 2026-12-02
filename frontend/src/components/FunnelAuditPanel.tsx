@@ -12,6 +12,7 @@ import {
 import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../lib/queryCache';
 import { formatProbability, formatR } from '../lib/riskSizing';
 import type { ViewMode } from '../lib/viewMode';
+import { OptionalDisclosure } from './ui/TechnicalDisclosure';
 import { Tooltip } from './ui/Tooltip';
 
 interface FunnelAuditPanelProps {
@@ -88,11 +89,19 @@ export function FunnelAuditPanel({ horizon, viewMode = 'simple' }: FunnelAuditPa
   const meta = horizonMeta[horizon];
 
   if (status === 'loading') {
-    return <p className="mt-4 text-xs text-fg-subtle">Reading the refused half of the screen…</p>;
+    return (
+      <p className="mt-4 text-xs text-fg-subtle">
+        {simple ? 'Reading what the desk passed on…' : 'Reading the refused half of the screen…'}
+      </p>
+    );
   }
 
   if (status === 'error') {
-    return <p className="mt-4 text-xs text-rose-400">{error ?? 'Could not load the screening funnel.'}</p>;
+    return (
+      <p className="mt-4 text-xs text-rose-400">
+        {error ?? (simple ? 'Could not load what the desk passed on.' : 'Could not load the screening funnel.')}
+      </p>
+    );
   }
 
   if (!audit) {
@@ -143,12 +152,12 @@ export function FunnelAuditPanel({ horizon, viewMode = 'simple' }: FunnelAuditPa
             <thead>
               <tr className="type-eyebrow text-fg-subtle">
                 <th className="py-1.5 font-medium">Group</th>
-                <th className="py-1.5 text-right font-medium">Screened</th>
-                <th className="py-1.5 text-right font-medium">Graded</th>
-                <th className="py-1.5 text-right font-medium">Unfilled</th>
-                <th className="py-1.5 text-right font-medium">{simple ? 'Hit rate' : 'Win rate'}</th>
-                <th className="py-1.5 text-right font-medium">Avg R</th>
-                <th className="py-1.5 text-right font-medium">Total R</th>
+                <th className="py-1.5 text-right font-medium">{simple ? 'Looked at' : 'Screened'}</th>
+                <th className="py-1.5 text-right font-medium">{simple ? 'Checked' : 'Graded'}</th>
+                <th className="py-1.5 text-right font-medium">{simple ? 'Never bought' : 'Unfilled'}</th>
+                <th className="py-1.5 text-right font-medium">{simple ? 'Made money' : 'Win rate'}</th>
+                <th className="py-1.5 text-right font-medium">{simple ? 'Typical result' : 'Avg R'}</th>
+                <th className="py-1.5 text-right font-medium">{simple ? 'All together' : 'Total R'}</th>
               </tr>
             </thead>
             <tbody>
@@ -174,150 +183,166 @@ export function FunnelAuditPanel({ horizon, viewMode = 'simple' }: FunnelAuditPa
         </p>
       </section>
 
-      <section className="rounded-xl border border-line/70 bg-ink-850/60 p-3">
-        <h3 className="type-eyebrow text-fg-subtle">
-          {simple ? 'Why names were passed over' : 'Disposition breakdown · where every name went'}
-        </h3>
-        {audit.byDisposition.length === 0 ? (
-          <p className="mt-2 text-xs text-fg-subtle">
-            No funnel rows stored for this horizon yet. Rows are written by the next screening run.
+      {/* Simple keeps the two friendly reads above; the mechanical tables (which disposition
+          every name landed in, and how each turnover band resolved) are depth, so they move one
+          drawer down instead of teaching a first-time investor what "min(average, median)" means. */}
+      <OptionalDisclosure enabled={simple} title="How the screen graded them">
+        <section className="rounded-xl border border-line/70 bg-ink-850/60 p-3">
+          <h3 className="type-eyebrow text-fg-subtle">
+            {simple ? 'Why names were passed over' : 'Disposition breakdown · where every name went'}
+          </h3>
+          {audit.byDisposition.length === 0 ? (
+            <p className="mt-2 text-xs text-fg-subtle">
+              No funnel rows stored for this horizon yet. Rows are written by the next screening run.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-1.5">
+              {audit.byDisposition.map((row) => (
+                <li
+                  key={row.disposition}
+                  className="rounded-lg border border-line/60 bg-ink-900/60 px-2.5 py-1.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Tooltip label={explainScreenDisposition(row.disposition)}>
+                      <span className="text-fg-muted" tabIndex={0}>
+                        {describeScreenDisposition(row.disposition)}
+                      </span>
+                    </Tooltip>
+                    <span className="flex flex-wrap items-center gap-3">
+                      <span className="tabular text-2xs text-fg-subtle">
+                        {formatInteger(row.evaluatedCount)} name(s)
+                      </span>
+                      <span className="tabular text-2xs text-fg-subtle">
+                        {formatInteger(row.gradedCount)} {simple ? 'checked' : 'graded'}
+                        {row.openCount > 0 ? ` · ${formatInteger(row.openCount)} open` : ''}
+                        {row.unfilledCount > 0
+                          ? ` · ${formatInteger(row.unfilledCount)} ${simple ? 'never bought' : 'unfilled'}`
+                          : ''}
+                      </span>
+                      <span className="tabular text-fg-muted">
+                        {row.gradedCount > 0 ? formatProbability(row.winRate) : '—'} {simple ? 'made money' : 'win'}
+                      </span>
+                      <span
+                        className={cn(
+                          'tabular font-semibold',
+                          row.gradedCount === 0
+                            ? 'text-fg-subtle'
+                            : row.averageRealizedNetR > 0
+                              ? 'text-mint-400'
+                              : 'text-rose-400',
+                        )}
+                      >
+                        {row.gradedCount > 0 ? formatR(row.averageRealizedNetR) : '—'} {simple ? 'typical' : 'avg'}
+                      </span>
+                      {simple ? null : (
+                        <span className="tabular text-2xs text-fg-faint">
+                          avg screen score {row.avgPreScore.toFixed(1)}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  {row.topReasons.length > 0 ? (
+                    <p className="mt-1 type-caption text-fg-faint">{row.topReasons.join(' · ')}</p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-2 type-caption text-fg-faint">
+            Reasons are written by the server from the figures the filter actually applied, so the same
+            refusal reads the same way twice and the commonest ones can be counted.
           </p>
-        ) : (
-          <ul className="mt-2 space-y-1.5">
-            {audit.byDisposition.map((row) => (
-              <li
-                key={row.disposition}
-                className="rounded-lg border border-line/60 bg-ink-900/60 px-2.5 py-1.5 text-xs"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Tooltip label={explainScreenDisposition(row.disposition)}>
-                    <span className="text-fg-muted" tabIndex={0}>
-                      {describeScreenDisposition(row.disposition)}
-                    </span>
-                  </Tooltip>
-                  <span className="flex flex-wrap items-center gap-3">
-                    <span className="tabular text-2xs text-fg-subtle">
-                      {formatInteger(row.evaluatedCount)} name(s)
-                    </span>
-                    <span className="tabular text-2xs text-fg-subtle">
-                      {formatInteger(row.gradedCount)} graded
-                      {row.openCount > 0 ? ` · ${formatInteger(row.openCount)} open` : ''}
-                      {row.unfilledCount > 0 ? ` · ${formatInteger(row.unfilledCount)} unfilled` : ''}
-                    </span>
-                    <span className="tabular text-fg-muted">
-                      {row.gradedCount > 0 ? formatProbability(row.winRate) : '—'} win
-                    </span>
-                    <span
+        </section>
+
+
+        <section className="rounded-xl border border-line/70 bg-ink-850/60 p-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="type-eyebrow text-fg-subtle">
+              {simple ? 'Is the ₱5,000,000 floor right?' : 'Liquidity floor sensitivity · ₱5M threshold'}
+            </h3>
+            <span className="tabular text-2xs text-fg-faint">
+              {formatInteger(audit.liquidityFloorSensitivity.reduce((total, bucket) => total + bucket.gradedCount, 0))}{' '}
+              {simple ? 'checked' : 'graded'}
+            </span>
+          </div>
+          <div className="scroll-x mt-2">
+            <table className="w-full min-w-64 border-collapse text-left">
+              <thead>
+                <tr className="type-eyebrow text-fg-subtle">
+                  <th className="py-1.5 font-medium">20-day turnover</th>
+                  <th className="py-1.5 text-right font-medium">{simple ? 'Looked at' : 'Screened'}</th>
+                  <th className="py-1.5 text-right font-medium">{simple ? 'Checked' : 'Graded'}</th>
+                  <th className="py-1.5 text-right font-medium">{simple ? 'Made money' : 'Win rate'}</th>
+                  <th className="py-1.5 text-right font-medium">{simple ? 'Typical result' : 'Avg R'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {audit.liquidityFloorSensitivity.map((bucket) => (
+                  <tr key={bucket.bucketLabel} className="border-t border-line/50">
+                    <td className="tabular py-1.5 text-xs text-fg-muted">{bucket.bucketLabel}</td>
+                    <td className="tabular py-1.5 text-right text-xs text-fg-muted">
+                      {formatInteger(bucket.evaluatedCount)}
+                    </td>
+                    <td className="tabular py-1.5 text-right text-xs text-fg-subtle">
+                      {formatInteger(bucket.gradedCount)}
+                    </td>
+                    <td className="tabular py-1.5 text-right text-xs text-fg-muted">
+                      {bucket.gradedCount > 0 ? formatProbability(bucket.winRate) : '—'}
+                    </td>
+                    <td
                       className={cn(
-                        'tabular font-semibold',
-                        row.gradedCount === 0
+                        'tabular py-1.5 text-right text-xs font-medium',
+                        bucket.gradedCount === 0
                           ? 'text-fg-subtle'
-                          : row.averageRealizedNetR > 0
+                          : bucket.averageRealizedNetR > 0
                             ? 'text-mint-400'
                             : 'text-rose-400',
                       )}
                     >
-                      {row.gradedCount > 0 ? formatR(row.averageRealizedNetR) : '—'} avg
-                    </span>
-                    <span className="tabular text-2xs text-fg-faint">
-                      avg screen score {row.avgPreScore.toFixed(1)}
-                    </span>
-                  </span>
-                </div>
-                {row.topReasons.length > 0 ? (
-                  <p className="mt-1 type-caption text-fg-faint">{row.topReasons.join(' · ')}</p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="mt-2 type-caption text-fg-faint">
-          Reasons are written by the server from the figures the filter actually applied, so the same
-          refusal reads the same way twice and the commonest ones can be counted.
-        </p>
-      </section>
-
-
-      <section className="rounded-xl border border-line/70 bg-ink-850/60 p-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="type-eyebrow text-fg-subtle">
-            {simple ? 'Is the ₱5,000,000 floor right?' : 'Liquidity floor sensitivity · ₱5M threshold'}
-          </h3>
-          <span className="tabular text-2xs text-fg-faint">
-            {formatInteger(audit.liquidityFloorSensitivity.reduce((total, bucket) => total + bucket.gradedCount, 0))}{' '}
-            graded
-          </span>
-        </div>
-        <div className="scroll-x mt-2">
-          <table className="w-full min-w-64 border-collapse text-left">
-            <thead>
-              <tr className="type-eyebrow text-fg-subtle">
-                <th className="py-1.5 font-medium">20-day turnover</th>
-                <th className="py-1.5 text-right font-medium">Screened</th>
-                <th className="py-1.5 text-right font-medium">Graded</th>
-                <th className="py-1.5 text-right font-medium">{simple ? 'Hit rate' : 'Win rate'}</th>
-                <th className="py-1.5 text-right font-medium">Avg R</th>
-              </tr>
-            </thead>
-            <tbody>
-              {audit.liquidityFloorSensitivity.map((bucket) => (
-                <tr key={bucket.bucketLabel} className="border-t border-line/50">
-                  <td className="tabular py-1.5 text-xs text-fg-muted">{bucket.bucketLabel}</td>
-                  <td className="tabular py-1.5 text-right text-xs text-fg-muted">
-                    {formatInteger(bucket.evaluatedCount)}
-                  </td>
-                  <td className="tabular py-1.5 text-right text-xs text-fg-subtle">
-                    {formatInteger(bucket.gradedCount)}
-                  </td>
-                  <td className="tabular py-1.5 text-right text-xs text-fg-muted">
-                    {bucket.gradedCount > 0 ? formatProbability(bucket.winRate) : '—'}
-                  </td>
-                  <td
-                    className={cn(
-                      'tabular py-1.5 text-right text-xs font-medium',
-                      bucket.gradedCount === 0
-                        ? 'text-fg-subtle'
-                        : bucket.averageRealizedNetR > 0
-                          ? 'text-mint-400'
-                          : 'text-rose-400',
-                    )}
-                  >
-                    {bucket.gradedCount > 0 ? formatR(bucket.averageRealizedNetR) : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="mt-2 type-caption text-fg-faint">
-          {simple
-            ? 'A name is placed by the weaker of its average and median turnover, because the desk requires both to clear the floor. If the band just under ₱5M makes as much money as the band above it, the floor is refusing trade the desk could take.'
-            : 'A name is banded by min(average, median) turnover, matching the floor rule that demands both clear PHP 5,000,000 and that at least 16 of the last 20 sessions traded. A near-floor band that resolves as well as the liquid band argues for lowering the threshold; a worse one argues the floor is earning its keep.'}
-        </p>
-      </section>
-
+                      {bucket.gradedCount > 0 ? formatR(bucket.averageRealizedNetR) : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 type-caption text-fg-faint">
+            {simple
+              ? 'A name is placed by the weaker of its average and median turnover, because the desk requires both to clear the floor. If the band just under ₱5M makes as much money as the band above it, the floor is refusing trade the desk could take.'
+              : 'A name is banded by min(average, median) turnover, matching the floor rule that demands both clear PHP 5,000,000 and that at least 16 of the last 20 sessions traded. A near-floor band that resolves as well as the liquid band argues for lowering the threshold; a worse one argues the floor is earning its keep.'}
+          </p>
+        </section>
+      </OptionalDisclosure>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <HighlightList
           title={simple ? 'Losses the filter saved you' : 'Biggest avoided losses'}
-          hint="Refused names whose reference plan hit its stop. A refused name is not a position the desk held, so this is the cost the filter avoided — never a P&L it booked."
+          hint={
+            simple
+              ? 'Names the desk passed on that would have hit their cut-loss. Nothing was actually bought, so this is money the filter avoided risking — not profit it made.'
+              : 'Refused names whose reference plan hit its stop. A refused name is not a position the desk held, so this is the cost the filter avoided — never a P&L it booked.'
+          }
           rows={audit.biggestAvoidedLosses}
           tone="text-rose-400"
-          emptyLabel="No refused name has resolved at a loss yet."
+          emptyLabel={simple ? 'Nothing the desk passed on has lost money yet.' : 'No refused name has resolved at a loss yet.'}
         />
         <HighlightList
           title={simple ? 'Winners the filter cost you' : 'Biggest missed winners'}
-          hint="Refused names whose reference plan reached its target, measured with the same ladder. This is the filter's opportunity cost — not a claim that the desk would have taken them."
+          hint={
+            simple
+              ? 'Names the desk passed on that would have reached their target. The desk never owned them, so this is what the filter cost, not advice it gave.'
+              : "Refused names whose reference plan reached its target, measured with the same ladder. This is the filter's opportunity cost — not a claim that the desk would have taken them."
+          }
           rows={audit.biggestMissedWinners}
           tone="text-mint-400"
-          emptyLabel="No refused name has resolved at a profit yet."
+          emptyLabel={simple ? 'Nothing the desk passed on has reached its target yet.' : 'No refused name has resolved at a profit yet.'}
         />
       </div>
 
       <p className="type-caption text-fg-faint">
-        This page measures the screen, not the book: no figure here is part of the scorecard’s KPIs, its
-        Brier score, its calibration offset or its verdict counts. A refused name was never a bet, so
-        grading it can only ever tell you whether the filter was right.
+        {simple
+          ? 'This page is about the filter, not about money you made. A name the desk passed on was never a position anyone held, so grading it can only answer one question: was the filter right to say no?'
+          : 'This page measures the screen, not the book: no figure here is part of the scorecard’s KPIs, its Brier score, its calibration offset or its verdict counts. A refused name was never a bet, so grading it can only ever tell you whether the filter was right.'}
       </p>
     </div>
   );

@@ -251,9 +251,11 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                     {formatR(scorecard.actionableRecord.totalRealizedNetR)} total
                   </span>
                   <span className="tabular text-fg-subtle">
-                    PF {scorecard.actionableRecord.profitFactor.toFixed(2)}
+                    {simple
+                      ? `winners cover losers ${scorecard.actionableRecord.profitFactor.toFixed(2)}×`
+                      : `PF ${scorecard.actionableRecord.profitFactor.toFixed(2)}`}
                   </span>
-                  {scorecard.actionableRecord.brierScore > 0 ? (
+                  {scorecard.actionableRecord.brierScore > 0 && !simple ? (
                     <span className="tabular text-fg-subtle">
                       Brier {scorecard.actionableRecord.brierScore.toFixed(3)}
                     </span>
@@ -267,7 +269,12 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
               </div>
             ) : null}
 
-            <dl className="mt-4 grid grid-cols-2 gap-2 xs:grid-cols-3 lg:grid-cols-5">
+            <dl
+              className={cn(
+                'mt-4 grid grid-cols-2 gap-2 xs:grid-cols-3',
+                simple ? 'lg:grid-cols-4' : 'lg:grid-cols-5',
+              )}
+            >
               <KpiTile
                 label={labels.graded}
                 value={`${formatInteger(scorecard.resolvedCount)} / ${formatInteger(scorecard.totalPicks)}`}
@@ -314,25 +321,21 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                     : 'Total realized R from winners divided by total realized R from losers. Above 1.00 means the book paid for its losses after the 0.690% round trip.'
                 }
               />
-              <KpiTile
-                label={labels.brier}
-                value={calibrated ? scorecard.brierScore.toFixed(3) : '—'}
-                detail={
-                  calibrated
-                    ? simple
-                      ? 'lower is better'
-                      : `lower is better · n=${formatInteger(calibrationSamples)}`
-                    : simple
-                      ? 'not enough graded picks yet'
+              {/* Forecast accuracy is a calibration diagnostic: a raw 0.213 tells a first-time
+                  reader nothing, and the drawer below grades it properly. Simple keeps four KPIs. */}
+              {simple ? null : (
+                <KpiTile
+                  label={labels.brier}
+                  value={calibrated ? scorecard.brierScore.toFixed(3) : '—'}
+                  detail={
+                    calibrated
+                      ? `lower is better · n=${formatInteger(calibrationSamples)}`
                       : 'no forecasted pick graded yet'
-                }
-                tone={calibrated && scorecard.brierScore < 0.25 ? 'text-mint-400' : 'text-fg'}
-                hint={
-                  simple
-                    ? 'How close the desk’s win-chance guesses were to what actually happened. 0.250 is the score of always guessing 50/50, so lower than that means the guess is adding information.'
-                    : 'Mean squared error of the published win probability against the event it names — the pick ended profitable after fees, not “the target was touched”. 0.25 is the score of a permanent 50/50 guess; below that the calibration is adding information. Picks stored before the odds migration carry no probability and are excluded.'
-                }
-              />
+                  }
+                  tone={calibrated && scorecard.brierScore < 0.25 ? 'text-mint-400' : 'text-fg'}
+                  hint="Mean squared error of the published win probability against the event it names — the pick ended profitable after fees, not “the target was touched”. 0.25 is the score of a permanent 50/50 guess; below that the calibration is adding information. Picks stored before the odds migration carry no probability and are excluded."
+                />
+              )}
             </dl>
 
             {simple ? (
@@ -352,12 +355,15 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
             ) : null}
             {graded && !calibrated ? (
               <p className="mt-4 rounded-xl border border-line/70 bg-ink-850/60 px-4 py-3 type-body measure text-fg-muted">
-                The graded picks here were stored before the odds migration, so they carry no forecast:
-                their realized R counts, but they are excluded from the Brier score and the calibration
-                buckets. The next forecasted run that resolves will start filling the table.
+                {simple
+                  ? 'These results are older than the desk’s current scoring, so the prices and outcomes count but the chance-it-gives figure does not. Newer picks will start filling that part in.'
+                  : 'The graded picks here were stored before the odds migration, so they carry no forecast: their realized R counts, but they are excluded from the Brier score and the calibration buckets. The next forecasted run that resolves will start filling the table.'}
               </p>
             ) : null}
-            <OptionalDisclosure enabled={simple} title="Calibration & verdict breakdown">
+            <OptionalDisclosure
+              enabled={simple}
+              title={simple ? 'The maths behind these grades' : 'Calibration & verdict breakdown'}
+            >
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
               <section className="rounded-xl border border-line/70 bg-ink-850/60 p-3">
                 <h3 className="type-eyebrow text-fg-subtle">
@@ -540,20 +546,21 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                             row.totalRealizedNetR > 0 ? 'text-mint-400' : 'text-rose-400',
                           )}
                         >
-                          {formatR(row.totalRealizedNetR)} total
+                          {formatR(row.totalRealizedNetR)} {simple ? 'in total' : 'total'}
                         </span>
-                        <span className="tabular text-2xs text-fg-subtle">
-                          {formatR(row.averageRealizedNetR)} avg
-                        </span>
+                        {simple ? null : (
+                          <span className="tabular text-2xs text-fg-subtle">
+                            {formatR(row.averageRealizedNetR)} avg
+                          </span>
+                        )}
                       </span>
                     </li>
                   ))}
                 </ul>
                 <p className="mt-2 type-caption text-fg-faint">
-                  Every graded pick is explained by the server, deterministically: a gap through the stop, a
-                  stop that sat inside its own ATR floor, a trap filed after entry, a sector-wide drop, and so
-                  on. A cause that keeps repeating is a defect in the process, not bad luck. Picks graded
-                  before the diagnosis existed carry no cause and are omitted.
+                  {simple
+                    ? 'Every finished pick gets an explanation from the desk, never from the model: the price jumped past the cut-loss, the cut-loss sat too close to the day-to-day noise, a filing landed after the pick, the whole sector fell, or the plan simply ran out of time. The same reason repeating is a fault in the process, not bad luck.'
+                    : 'Every graded pick is explained by the server, deterministically: a gap through the stop, a stop that sat inside its own ATR floor, a trap filed after entry, a sector-wide drop, and so on. A cause that keeps repeating is a defect in the process, not bad luck. Picks graded before the diagnosis existed carry no cause and are omitted.'}
                 </p>
               </section>
             ) : null}
@@ -643,7 +650,8 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                           {formatR(pick.realizedNetR)}
                         </span>
                         <span className="tabular text-2xs text-fg-faint">
-                          {pick.barsHeld != null ? `${pick.barsHeld}d held` : '—'} · P(win){' '}
+                          {pick.barsHeld != null ? `${pick.barsHeld} ${simple ? 'days' : 'bars'} held` : '—'} ·{' '}
+                          {simple ? 'chance it gave' : 'P(win)'}{' '}
                           {pick.winProbability > 0 ? formatProbability(pick.winProbability) : '—'}
                         </span>
                       </span>
