@@ -8,6 +8,7 @@ import type {
   MarketCall,
   MarketRegime,
   PositionAdvice,
+  ScreenDisposition,
   SignalItem,
   SignalOutcomeCause,
   SignalOutcomeStatus,
@@ -567,6 +568,62 @@ export function explainOutcomeCause(cause: SignalOutcomeCause | string): string 
       return 'No diagnosis recorded for this pick — it either has not resolved yet or was graded before the diagnosis existed.';
     default:
       return describeOutcomeCause(cause);
+  }
+}
+
+/**
+ * Friendly label for what the screen did with one name. Only `PICKED` becomes a bet, so the wording
+ * keeps the refusal verbs explicit: "Turnover too thin" is a decision the desk can defend or
+ * reverse, not a gap in the data.
+ */
+export function describeScreenDisposition(disposition: ScreenDisposition | string): string {
+  switch (disposition) {
+    case 'PICKED':
+      return 'Bought';
+    case 'CANDIDATE':
+      return 'Screened, never answered';
+    case 'CANDIDATE_NOT_PICKED':
+      return 'Model passed on it';
+    case 'MODEL_DISCARDED_NO_THESIS':
+      return 'No thesis given';
+    case 'MODEL_DISCARDED_NET_RR':
+      return 'Reward too small after fees';
+    case 'EXCLUDED_ALREADY_RESOLVED':
+      return 'Plan already resolved';
+    case 'EXCLUDED_LIQUIDITY':
+      return 'Turnover too thin';
+    case 'EXCLUDED_HARD_TRAP':
+      return 'Hard trap on file';
+    case 'EXCLUDED_RANK_CAP':
+      return 'Outside the top 25';
+    default:
+      return disposition.replaceAll('_', ' ').toLowerCase();
+  }
+}
+
+/** Longer explanation of a refusal, for the hover/expanded read. */
+export function explainScreenDisposition(disposition: ScreenDisposition | string): string {
+  switch (disposition) {
+    case 'PICKED':
+      return 'The model ranked it, it cleared every gate, and it is in the published book.';
+    case 'CANDIDATE':
+      return 'It was inside the candidate table handed to the model, but the run failed before an answer was built — so no decision was ever made.';
+    case 'CANDIDATE_NOT_PICKED':
+      return 'It was inside the candidate cap the model saw and the model did not rank it. This is the model’s own rejection, and it is exactly what the ranking has to beat.';
+    case 'MODEL_DISCARDED_NO_THESIS':
+      return 'The model ranked it but gave no thesis, so the desk discarded it rather than publish a pick it could not explain.';
+    case 'MODEL_DISCARDED_NET_RR':
+      return 'The model ranked it, but the fee-adjusted reward-to-risk failed the horizon’s gate. The gate the ratio missed is stored with the row.';
+    case 'EXCLUDED_ALREADY_RESOLVED':
+      return 'A prior plan on the same name had already touched its stop or target, so issuing another plan would double-count the same move.';
+    case 'EXCLUDED_LIQUIDITY':
+      return 'It sat below the PHP 5,000,000 average and median turnover floor, or traded in fewer than 16 of the last 20 sessions.';
+    case 'EXCLUDED_HARD_TRAP':
+      return 'It carried a hard trap on file — a rights offering, tender offer or trading-halt risk — so the desk refused to size it at any price.';
+    case 'EXCLUDED_RANK_CAP':
+      return 'It was liquid and trap-clean but scored outside the 25-name table the model was shown.';
+    default:
+      return describeScreenDisposition(disposition);
   }
 }
 

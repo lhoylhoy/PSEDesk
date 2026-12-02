@@ -1086,6 +1086,192 @@ public sealed class SignalOutcomeServiceTests
         Assert.Equal(2, row.BarsHeld);
     }
 
+    [Fact]
+    public async Task BuildFunnelAuditAsync_grades_each_cohort_and_leaves_the_scorecard_headline_alone()
+    {
+        var repository = new FakeSignalRepository();
+        var run = new SignalRun { RunDate = RunDate, Horizon = SignalHorizon.WEEK };
+        run.Funnel.Add(BuildFunnelRow(
+            "PICK",
+            ScreenDisposition.PICKED,
+            9_000_000m,
+            SignalOutcomeStatus.WIN_TARGET,
+            1.63m));
+        run.Funnel.Add(BuildFunnelRow(
+            "RANKED",
+            ScreenDisposition.CANDIDATE_NOT_PICKED,
+            9_000_000m,
+            SignalOutcomeStatus.LOSS_STOP,
+            -1m));
+        run.Funnel.Add(BuildFunnelRow(
+            "THIN",
+            ScreenDisposition.EXCLUDED_LIQUIDITY,
+            2_000_000m,
+            SignalOutcomeStatus.LOSS_STOP,
+            -1m));
+        // No usable ATR on the run date, so the desk could never have priced it: unfilled, not a loss.
+        run.Funnel.Add(BuildFunnelRow(
+            "NOATR",
+            ScreenDisposition.EXCLUDED_HARD_TRAP,
+            9_000_000m,
+            SignalOutcomeStatus.UNFILLED,
+            null,
+            withPlan: false));
+        repository.Runs.Add(run);
+
+        var service = new SignalOutcomeService(repository);
+        var audit = await service.BuildFunnelAuditAsync(SignalHorizon.WEEK);
+        var scorecard = await service.BuildScorecardAsync(SignalHorizon.WEEK);
+
+        Assert.Equal("WEEK", audit.Horizon);
+        Assert.Equal(1, audit.RunCount);
+        Assert.Equal(4, audit.TotalEvaluated);
+        Assert.Equal(3, audit.TotalWithReferencePlan);
+        Assert.Equal(3, audit.TotalGraded);
+        Assert.Equal(0, audit.TotalOpen);
+
+        var picked = audit.PickedCohort;
+        Assert.Equal(1, picked.EvaluatedCount);
+        Assert.Equal(1, picked.GradedCount);
+        Assert.Equal(1m, picked.WinRate);
+        Assert.Equal(1.63m, picked.AverageRealizedNetR);
+
+        var candidateNotPicked = audit.CandidateNotPickedCohort;
+        Assert.Equal(1, candidateNotPicked.EvaluatedCount);
+        Assert.Equal(0m, candidateNotPicked.WinRate);
+        Assert.Equal(-1m, candidateNotPicked.AverageRealizedNetR);
+
+        var excluded = audit.ExcludedCohort;
+        Assert.Equal(2, excluded.EvaluatedCount);
+        Assert.Equal(1, excluded.GradedCount);
+        Assert.Equal(1, excluded.UnfilledCount);
+        Assert.Equal(-1m, excluded.TotalRealizedNetR);
+
+        // The funnel is a control group, not a ledger: none of it may reach the published record.
+        Assert.Equal(0, scorecard.TotalPicks);
+        Assert.Equal(0, scorecard.ResolvedCount);
+        Assert.Equal(0m, scorecard.WinRate);
+        Assert.Null(scorecard.ActionableRecord);
+    }
+
+    [Fact]
+    public async Task BuildFunnelAuditAsync_bands_the_names_by_turnover_so_the_floor_can_be_retested()
+    {
+        var repository = new FakeSignalRepository();
+        var run = new SignalRun { RunDate = RunDate, Horizon = SignalHorizon.WEEK };
+        // Two winners under the floor and a loser above it: the band read exists so the PHP 5M
+        // threshold can be argued with evidence instead of faith.
+        run.Funnel.Add(BuildFunnelRow("A", ScreenDisposition.EXCLUDED_LIQUIDITY, 600_000m, SignalOutcomeStatus.WIN_TARGET, 1.5m));
+        run.Funnel.Add(BuildFunnelRow("B", ScreenDisposition.EXCLUDED_LIQUIDITY, 2_000_000m, SignalOutcomeStatus.WIN_TARGET, 1.5m));
+        run.Funnel.Add(BuildFunnelRow("C", ScreenDisposition.EXCLUDED_LIQUIDITY, 4_000_000m, SignalOutcomeStatus.LOSS_STOP, -1m));
+        run.Funnel.Add(BuildFunnelRow("D", ScreenDisposition.PICKED, 30_000_000m, SignalOutcomeStatus.LOSS_STOP, -1m));
+        // A fat average on a thin median: the floor demands both clear PHP 5M, so this name belongs
+        // to the band its median puts it in, which is exactly the band the floor rejects today.
+        run.Funnel.Add(BuildFunnelRow(
+            "E",
+            ScreenDisposition.EXCLUDED_LIQUIDITY,
+            30_000_000m,
+            SignalOutcomeStatus.WIN_TARGET,
+            1.5m,
+            medianTurnover20dPhp: 3_000_000m));
+        repository.Runs.Add(run);
+
+        var audit = await new SignalOutcomeService(repository).BuildFunnelAuditAsync(SignalHorizon.WEEK);
+
+        Assert.Equal(
+            new[] { "< ₱1M", "₱1M–₱3M", "₱3M–₱5M", "≥ ₱5M" },
+            audit.LiquidityFloorSensitivity.Select(bucket => bucket.BucketLabel));
+
+        Assert.Equal(1, audit.LiquidityFloorSensitivity[0].EvaluatedCount);
+        Assert.Equal(1, audit.LiquidityFloorSensitivity[1].EvaluatedCount);
+
+        var nearFloor = audit.LiquidityFloorSensitivity[2];
+        Assert.Equal(2, nearFloor.EvaluatedCount);
+        Assert.Equal(2, nearFloor.GradedCount);
+        Assert.Equal(0.5m, nearFloor.WinRate);
+        Assert.Equal(0.25m, nearFloor.AverageRealizedNetR);
+
+        var liquid = audit.LiquidityFloorSensitivity[3];
+        Assert.Equal(1, liquid.EvaluatedCount);
+        Assert.Equal(0m, liquid.WinRate);
+        Assert.Equal(-1m, liquid.AverageRealizedNetR);
+    }
+
+    [Fact]
+    public async Task BuildFunnelAuditAsync_names_the_worst_avoided_loss_and_the_best_missed_winner()
+    {
+        var repository = new FakeSignalRepository();
+        var run = new SignalRun { RunDate = RunDate, Horizon = SignalHorizon.WEEK };
+        run.Funnel.Add(BuildFunnelRow("SMALL", ScreenDisposition.EXCLUDED_RANK_CAP, 9_000_000m, SignalOutcomeStatus.LOSS_STOP, -0.4m));
+        run.Funnel.Add(BuildFunnelRow("DEEP", ScreenDisposition.EXCLUDED_LIQUIDITY, 9_000_000m, SignalOutcomeStatus.LOSS_STOP, -2.5m));
+        run.Funnel.Add(BuildFunnelRow("RUNAWAY", ScreenDisposition.CANDIDATE_NOT_PICKED, 9_000_000m, SignalOutcomeStatus.WIN_TARGET, 3.1m));
+        run.Funnel.Add(BuildFunnelRow("CREEP", ScreenDisposition.MODEL_DISCARDED_NET_RR, 9_000_000m, SignalOutcomeStatus.EXPIRED_WIN, 0.2m));
+        // The desk actually held this one, so its -5R is a loss it booked, never an avoided one.
+        run.Funnel.Add(BuildFunnelRow("HELD", ScreenDisposition.PICKED, 9_000_000m, SignalOutcomeStatus.LOSS_STOP, -5m));
+        repository.Runs.Add(run);
+
+        var audit = await new SignalOutcomeService(repository).BuildFunnelAuditAsync(SignalHorizon.WEEK);
+
+        Assert.Equal(new[] { "DEEP", "SMALL" }, audit.BiggestAvoidedLosses.Select(row => row.Ticker));
+        Assert.Equal(new[] { "RUNAWAY", "CREEP" }, audit.BiggestMissedWinners.Select(row => row.Ticker));
+
+        var worst = audit.BiggestAvoidedLosses[0];
+        Assert.Equal(-2.5m, worst.RealizedNetR);
+        Assert.Equal("EXCLUDED_LIQUIDITY", worst.Disposition);
+        Assert.Equal(RunDate, worst.RunDate);
+        Assert.Equal("LOSS_STOP", worst.OutcomeStatus);
+        Assert.Equal("STOP_BREACH", worst.OutcomeCause);
+        Assert.Contains("turnover", worst.Reason);
+    }
+
+    [Fact]
+    public async Task BuildFunnelAuditAsync_reports_an_empty_funnel_without_dividing_by_zero()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Runs.Add(new SignalRun { RunDate = RunDate, Horizon = SignalHorizon.WEEK });
+
+        var audit = await new SignalOutcomeService(repository).BuildFunnelAuditAsync(SignalHorizon.WEEK);
+
+        Assert.Equal(1, audit.RunCount);
+        Assert.Equal(0, audit.TotalEvaluated);
+        Assert.Equal(0, audit.TotalGraded);
+        Assert.Equal(0m, audit.PickedCohort.WinRate);
+        Assert.Equal(0m, audit.ExcludedCohort.AverageRealizedNetR);
+        Assert.Empty(audit.ByDisposition);
+        Assert.Empty(audit.BiggestAvoidedLosses);
+        Assert.Empty(audit.BiggestMissedWinners);
+
+        // The bands are still published, so the reader sees an empty universe rather than silence.
+        Assert.Equal(4, audit.LiquidityFloorSensitivity.Count);
+        Assert.All(audit.LiquidityFloorSensitivity, bucket => Assert.Equal(0, bucket.EvaluatedCount));
+    }
+
+    [Fact]
+    public async Task BuildFunnelAuditAsync_collapses_repeated_refusals_into_the_three_commonest_reasons()
+    {
+        var repository = new FakeSignalRepository();
+        var run = new SignalRun { RunDate = RunDate, Horizon = SignalHorizon.WEEK };
+        run.Funnel.Add(BuildFunnelRow("A", ScreenDisposition.EXCLUDED_LIQUIDITY, 1_000_000m, SignalOutcomeStatus.OPEN, null, "only 4 of the last 20 sessions traded (minimum 16)"));
+        run.Funnel.Add(BuildFunnelRow("B", ScreenDisposition.EXCLUDED_LIQUIDITY, 1_000_000m, SignalOutcomeStatus.OPEN, null, "only 4 of the last 20 sessions traded (minimum 16)"));
+        run.Funnel.Add(BuildFunnelRow("C", ScreenDisposition.EXCLUDED_LIQUIDITY, 1_000_000m, SignalOutcomeStatus.OPEN, null, "median 20-day turnover is below the PHP 5,000,000 floor"));
+        run.Funnel.Add(BuildFunnelRow("D", ScreenDisposition.EXCLUDED_LIQUIDITY, 1_000_000m, SignalOutcomeStatus.OPEN, null, "scored outside the 25-name candidate cap"));
+        run.Funnel.Add(BuildFunnelRow("E", ScreenDisposition.EXCLUDED_LIQUIDITY, 1_000_000m, SignalOutcomeStatus.OPEN, null, "carries a hard trap: rights offering"));
+        repository.Runs.Add(run);
+
+        var audit = await new SignalOutcomeService(repository).BuildFunnelAuditAsync(SignalHorizon.WEEK);
+
+        var liquidity = Assert.Single(audit.ByDisposition);
+        Assert.Equal("EXCLUDED_LIQUIDITY", liquidity.Disposition);
+        Assert.Equal(5, liquidity.EvaluatedCount);
+        Assert.Equal(5, liquidity.OpenCount);
+        Assert.Equal(0, liquidity.GradedCount);
+
+        // Four distinct reasons, three published, the twice-repeated one first.
+        Assert.Equal(3, liquidity.TopReasons.Count);
+        Assert.Equal("only 4 of the last 20 sessions traded (minimum 16)", liquidity.TopReasons[0]);
+    }
+
+
     private static SignalItem BuildItem() =>
         new()
         {
@@ -1099,6 +1285,55 @@ public sealed class SignalOutcomeServiceTests
             Thesis = "Breakout on volume.",
             DeviationReason = string.Empty
         };
+
+    /// <summary>
+    /// One funnel row for the audit tests: a refused name carries the reason it was refused, the
+    /// turnover figures the floor was applied to, and — unless the test says otherwise — the same
+    /// reference plan shape a pick would have carried.
+    /// </summary>
+    private static SignalFunnelEntry BuildFunnelRow(
+        string ticker,
+        ScreenDisposition disposition,
+        decimal turnover20dPhp,
+        SignalOutcomeStatus status,
+        decimal? realizedNetR,
+        string reason = "average 20-day turnover is below the PHP 5,000,000 floor",
+        bool withPlan = true,
+        decimal? medianTurnover20dPhp = null)
+    {
+        var entry = new SignalFunnelEntry
+        {
+            Ticker = ticker,
+            Disposition = disposition,
+            Reason = reason,
+            QuantPreScore = 70,
+            QuantRank = disposition == ScreenDisposition.PICKED ? 1 : null,
+            AvgTurnover20dPhp = turnover20dPhp,
+            MedianTurnover20dPhp = medianTurnover20dPhp ?? turnover20dPhp,
+            ActiveTradingDays20d = 20,
+            OutcomeStatus = status,
+            OutcomeDate = realizedNetR is null ? null : RunDate.AddDays(2),
+            RealizedNetR = realizedNetR,
+            BarsHeld = realizedNetR is null ? null : 3,
+            OutcomeCause = status switch
+            {
+                SignalOutcomeStatus.WIN_TARGET => SignalOutcomeCause.TARGET_HIT,
+                SignalOutcomeStatus.EXPIRED_WIN => SignalOutcomeCause.EXPIRY_PROFIT,
+                SignalOutcomeStatus.LOSS_STOP => SignalOutcomeCause.STOP_BREACH,
+                _ => SignalOutcomeCause.NONE
+            }
+        };
+
+        if (withPlan)
+        {
+            entry.ReferenceEntryPrice = 100m;
+            entry.ReferenceStopLoss = 95m;
+            entry.ReferenceTargetPrice = 110m;
+            entry.ReferenceNetRiskReward = 2m;
+        }
+
+        return entry;
+    }
 
     private static SignalItem BuildGradedItem(
         string ticker,

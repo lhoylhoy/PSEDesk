@@ -59,7 +59,7 @@ backend/
                                    # Ollama clients, RAG store, scheduler
     PseSignalDesk.WebApi/           # controllers (signals, research, portfolio, knowledge), compliance + 499
                                    # middleware, DI wiring, appsettings, EF migrations
-  tests/PseSignalDesk.Tests/        # 790 xUnit cases (789 run + 1 skipped benchmark): board lot, quant,
+  tests/PseSignalDesk.Tests/        # 799 xUnit cases (798 run + 1 skipped benchmark): board lot, quant,
                                    # edge, tickets, portfolio, research/backtest, golden snapshots,
                                    # outcome/training/funnel audit, drift policy, market direction/wave,
                                    # classifier, parser, pipeline, knowledge,
@@ -275,6 +275,14 @@ curl "http://localhost:5236/api/signals/scorecard?horizon=WEEK"
 
 The scorecard reads the stored ledger only (no network): win rate, expectancy in R, profit factor, Brier score, calibration buckets, the TRADE / SMALL_SIZE / WATCH_ONLY breakdown and the recent resolved picks. It stays empty until picks actually resolve.
 
+The funnel audit answers the other half of the same question — what the screen refused:
+
+```bash
+curl "http://localhost:5236/api/signals/funnel?horizon=WEEK"
+```
+
+It reports the picked, ranked-but-not-picked and excluded cohorts side by side, the refusal reason behind every disposition, the same names banded by 20-day turnover so the PHP 5M floor can be re-tested, and the worst losses it avoided against the best winners it missed. It is a control group: its rows never enter the scorecard's KPIs, its Brier score or its verdict counts. Empty until a screening run has executed since the funnel table was added.
+
 ### 4. Curate the knowledge base
 
 ```bash
@@ -347,6 +355,7 @@ The blotter is paper-only: no broker connection, no order routing. It exists so 
 | `GET` | `/api/signals/dates?horizon=WEEK` | Stored sessions (merged snapshots + runs) |
 | `GET` | `/api/signals/ticker/{symbol}/history?horizon=WEEK` | Rank/conviction/level history for one ticker (incl. odds and realized R) |
 | `GET` | `/api/signals/scorecard?horizon=WEEK` | Forward-outcome scorecard: win rate, expectancy, profit factor, Brier calibration, verdict breakdown, recent resolved picks |
+| `GET` | `/api/signals/funnel?horizon=WEEK` | Screening-funnel audit: three graded cohorts (picked / ranked-not-picked / excluded), per-disposition reasons, liquidity-floor sensitivity bands, worst avoided losses and best missed winners — a control group, never part of the scorecard |
 | `GET` | `/api/signals/backtest?horizon=WEEK` | Causal walk-forward replay of the horizon's own rules (multi-slot equity curve, benchmark/alpha, drawdown, expectancy, trades) |
 | `GET` | `/api/signals/model?horizon=WEEK` | Learned money-manager book(s): status, held-out scores, factor weights |
 | `POST` | `/api/signals/train?horizon=WEEK` | Refit one horizon's model from the live tape (`503` on an empty feed) |
@@ -385,8 +394,8 @@ Failures use RFC 7807 `ProblemDetails`: `400` missing Ollama key, bad input, emp
 ## Tests
 
 ```bash
-cd backend && dotnet test PseSignalDesk.slnx    # 789 passing + 1 skipped (manual replay benchmark)
-cd frontend && npm test                       # 104 passing (node:test, no DOM)
+cd backend && dotnet test PseSignalDesk.slnx    # 798 passing + 1 skipped (manual replay benchmark)
+cd frontend && npm test                       # 105 passing (node:test, no DOM)
 cd frontend && npm run build                  # tsc --noEmit + vite build
 ```
 
@@ -412,7 +421,7 @@ The suite is offline (HTTP is stubbed, never opened) and covers the 15-tier PSE 
 - **All four horizons are live.** `DAY`, `WEEK`, `MONTH` and `YEAR` each get their own run per session, their own mandate (`HorizonProfile`) and their own drift chain. `DAY` plans are additionally clamped inside the PSE static band and must clear a fee-adjusted R:R of at least 2.0.
 - **Market data is live and fail-fast.** `PseMarketDataProvider` reads Yahoo Finance charts for FX and the macro dials, and **PSE Edge daily history for every PSE series** (Yahoo no longer publishes `{TICKER}.PS`, so a run that trusted it alone could not build a session; `EnablePseEdgeHistory` = false restores the Yahoo-only contract). Both hosts are unofficial and may change shape or rate-limit; when they do, the run answers `503` rather than falling back to anything invented. Edge's peso value traded becomes share volume through `VALUE / ((HIGH+LOW+CLOSE)/3)`, so `Close × Volume` still equals the official turnover the PHP 5M floor is measured on. Tickers with a 404, too few bars or no bar on the PSE session date are skipped with a warning that names both feeds; fewer than 10 surviving names fails the run. The DQR fetch, the second Edge listing and the nine macro dials are exempt from that rule by design: they log a warning, leave the affected figure `null` and let the live tape through.
 - **The odds are a calibrated prior, not a promise.** History shorter than 60 bars leaves the empirical hit rate at `null`, so the probability falls back to the horizon's neutral prior (`DAY` `0.34`, `WEEK` `0.37`, `MONTH` `0.39`, `YEAR` `0.38`), blended 50/50 with the barrier geometry and then nudged by bounded factor tilts (clamped to `[0.05, 0.95]`). The empirical rate itself is shrunk toward that prior using the **effective** sample — `trials / forward-window`, the number of non-overlapping bets the tape could have made — so a sweep of 90–99%-overlapping windows cannot claim independent-trial confidence; with a 126-bar `YEAR` window the prior stays in charge. Only the scorecard's Brier score and realized expectancy can tell you whether it is any good — that is why the ledger exists.
-- **The screen's refusals are recorded, not yet published.** Every name the quant screen evaluates is persisted per run with the disposition that decided its fate (`EXCLUDED_LIQUIDITY` / `EXCLUDED_HARD_TRAP` / `EXCLUDED_RANK_CAP` / `CANDIDATE_NOT_PICKED` / `MODEL_DISCARDED_*` / `PICKED`), the plain-words reason, the turnover figures the floor actually tested and the reference ATR plan — then graded in R by the same resolution pass a pick goes through. Two deliberate limits: a funnel row is **never** a bet (it never reaches `SignalItems`, the scorecard, the Brier score, the calibration offset or the prompt's `DESK_TRACK_RECORD`, and `ResolveOpenSignalsAsync` still returns the pick count only), and a name the provider dropped before the screen — fewer than 200 bars, no bar on the session date, a stale Edge close — has no row at all, so the funnel measures the *screen*, not the feed. Nothing reads the table back yet: there is no funnel endpoint or tile, so this is an audit trail today (~1,100 rows a session at ~283 names × four horizons, trivial for SQLite, and it disappears with the same file deletion as everything else).
+- **The screen's refusals are recorded *and* published.** Every name the quant screen evaluates is persisted per run with the disposition that decided its fate (`EXCLUDED_LIQUIDITY` / `EXCLUDED_HARD_TRAP` / `EXCLUDED_RANK_CAP` / `CANDIDATE_NOT_PICKED` / `MODEL_DISCARDED_*` / `PICKED`), the plain-words reason, the turnover figures the floor actually tested and the reference ATR plan — then graded in R by the same resolution pass a pick goes through. `GET /api/signals/funnel?horizon=` returns that cohort as a control group: three graded cohorts (picked / ranked-but-not-picked / excluded), a per-disposition table with the commonest refusal reasons, a **liquidity-floor sensitivity** table that bands the same names by `min(average, median)` 20-day turnover (`< ₱1M` / `₱1M–₱3M` / `₱3M–₱5M` / `≥ ₱5M`) so the PHP 5M threshold can be re-tested against what it refused, and the five worst avoided losses plus five best missed winners (refused rows only). The scorecard sheet's "Screening funnel" tab renders it. Two deliberate limits: a funnel row is **never** a bet (it never reaches `SignalItems`, the scorecard, the Brier score, the calibration offset, the verdict counts or the prompt's `DESK_TRACK_RECORD`, and `ResolveOpenSignalsAsync` still returns the pick count only), and a name the provider dropped before the screen — fewer than 200 bars, no bar on the session date, a stale Edge close — has no row at all, so the funnel measures the *screen*, not the feed. There is no retention policy yet: the table grows by ~1,100 rows a session (~283 names × four horizons), trivial for SQLite, and it disappears with the same file deletion as everything else.
 - **Picks stored before the probabilistic migration are inert.** They carry `winProbability = 0`, `edgeVerdict = WATCH_ONLY` and an empty bear case; the UI labels them "re-run the pipeline" instead of showing a fake forecast. The verdict breakdown counts them separately until a fresh run replaces them.
 - **Net foreign flow needs the official report.** The exchange does not publish a stable, date-addressed DQR URL, so `MarketData:PseDailyQuotationUrlTemplates` ships empty and the columns stay `null` (UI `—` / `unreported`, quant score normalised over the 85 verified technical points) until an operator uploads the report or configures an endpoint they are entitled to read (a third-party mirror is not permitted — see `THIRD_PARTY_NOTICES.md`). The upload only overlays foreign flow and suspension flags; breadth keeps the pipeline's own measurement. A missing or unreadable report is never stored as a zero.
 - **The macro dials are context, not signals.** All nine are best-effort Yahoo series — `^TNX`, `BZ=F`, `EPHE`, `DX-Y.NYB`, `^VIX`, `^IRX`, `EMB`, `GC=F`, `HG=F`: a stale (older than 7 calendar days), missing or renamed symbol leaves that tile `—`, and nothing in the verdict or the sizing depends on them.

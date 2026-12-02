@@ -42,6 +42,11 @@ interface TerminalHeaderProps {
   horizon: Horizon;
   onHorizonChange: (horizon: Horizon) => void;
   onRunNow: () => void;
+  /**
+   * Prices the whole session in one batched model call, so the reader pays for the tape once
+   * instead of four times. Reuses any book already stored for the selected day.
+   */
+  onRunAll: () => void;
   onOpenKnowledge: () => void;
   onOpenScorecard: () => void;
   onOpenResearch: () => void;
@@ -150,6 +155,7 @@ function MoreMenu({
   onOpenResearch,
   onOpenScreener,
   onOpenKnowledge,
+  onRunAll,
   quotationImport,
 }: {
   simple: boolean;
@@ -161,6 +167,8 @@ function MoreMenu({
   onOpenResearch: () => void;
   onOpenScreener: () => void;
   onOpenKnowledge: () => void;
+  /** Rank every horizon for the day in one batched call instead of one at a time. */
+  onRunAll: () => void;
   quotationImport?: ReactNode;
 }) {
   const menuRef = useRef<HTMLDetailsElement>(null);
@@ -287,6 +295,16 @@ function MoreMenu({
         >
           {simple ? 'Past Results' : 'Scorecard'}
         </button>
+        {/* One batched model call prices all four horizons of the day, so the tape is bought once
+            instead of once per book. Any book already stored is reused rather than re-bought. */}
+        <button
+          type="button"
+          className={itemClass}
+          disabled={busy}
+          onClick={closeThen(onRunAll)}
+        >
+          {simple ? 'Run All 4 Horizons' : 'Run all horizons'}
+        </button>
         {quotationImport && !simple ? (
           <div className="mt-1 border-t border-line/60 p-2">{quotationImport}</div>
         ) : null}
@@ -305,6 +323,7 @@ export function TerminalHeader({
   horizon,
   onHorizonChange,
   onRunNow,
+  onRunAll,
   onOpenKnowledge,
   onOpenScorecard,
   onOpenResearch,
@@ -488,6 +507,7 @@ export function TerminalHeader({
             onOpenResearch={onOpenResearch}
             onOpenScreener={onOpenScreener}
             onOpenKnowledge={onOpenKnowledge}
+            onRunAll={onRunAll}
             quotationImport={quotationImport}
           />
         </div>
@@ -567,6 +587,9 @@ export function TerminalHeader({
               </Button>
               <Button variant="secondary" onClick={sheetAction(onOpenScorecard)} disabled={busy !== null}>
                 {simple ? 'Past Results' : 'Scorecard'}
+              </Button>
+              <Button variant="secondary" onClick={sheetAction(onRunAll)} disabled={busy !== null}>
+                {simple ? 'Run All 4 Horizons' : 'Run all horizons'}
               </Button>
               <Button variant="secondary" onClick={sheetAction(onOpenGuide)} disabled={busy !== null}>
                 {simple ? 'How it works' : 'Guide'}

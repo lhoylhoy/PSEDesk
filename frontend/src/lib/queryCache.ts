@@ -22,6 +22,8 @@ export const queryKeys = {
   signalsByDate: (date: string, horizon: Horizon) => `signals:date:${date}:${horizon}`,
   tickerHistory: (ticker: string, horizon: Horizon) => `signals:history:${ticker}:${horizon}`,
   scorecard: (horizon: Horizon) => `signals:scorecard:${horizon}`,
+  /** The screening funnel audit — a control group, spelled separately from the scorecard. */
+  funnel: (horizon: Horizon) => `signals:funnel:${horizon}`,
   models: 'signals:models',
   deskMemory: (horizon: Horizon) => `signals:memory:${horizon}`,
   backtest: (horizon: Horizon, lookbackDays?: number) =>
@@ -52,6 +54,7 @@ export const queryKeys = {
 export const queryStaleTime = {
   signals: 30_000,
   scorecard: 30_000,
+  funnel: 30_000,
   models: 30_000,
   deskMemory: 30_000,
   /** The replay is heavy and only ever requested by an explicit tap, never prefetched. */

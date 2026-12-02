@@ -27,10 +27,12 @@ import {
   describePyramidCount,
   describeRiskPerTrade,
   describeRunLabel,
+  describeScreenDisposition,
   describeSignalRow,
   describeTrimGuidance,
   describeTrustPulse,
   describeWinRate,
+  explainScreenDisposition,
   safetyPresetForSettings,
 } from '../plainAdvice.ts';
 import {
@@ -368,6 +370,23 @@ test('a pick the tape never filled reads as a non-event, never as a loss', () =>
 
   // An unknown status degrades to readable words instead of leaking the enum casing.
   assert.equal(describeOutcomeStatus('SOMETHING_NEW'), 'something new');
+});
+
+test('every screen disposition reads as a decision, not as a missing value', () => {
+  assert.equal(describeScreenDisposition('PICKED'), 'Bought');
+  assert.equal(describeScreenDisposition('EXCLUDED_LIQUIDITY'), 'Turnover too thin');
+  assert.equal(describeScreenDisposition('EXCLUDED_HARD_TRAP'), 'Hard trap on file');
+  assert.equal(describeScreenDisposition('EXCLUDED_RANK_CAP'), 'Outside the top 25');
+  assert.equal(describeScreenDisposition('CANDIDATE_NOT_PICKED'), 'Model passed on it');
+
+  // The explanations name the rule that refused the name, so a reader can argue with the rule.
+  assert.match(explainScreenDisposition('EXCLUDED_LIQUIDITY'), /5,000,000/);
+  assert.match(explainScreenDisposition('EXCLUDED_HARD_TRAP'), /rights offering/);
+  assert.match(explainScreenDisposition('MODEL_DISCARDED_NET_RR'), /reward-to-risk/i);
+
+  // An unknown disposition degrades to readable words instead of leaking the enum casing.
+  assert.equal(describeScreenDisposition('SOMETHING_NEW'), 'something new');
+  assert.equal(explainScreenDisposition('SOMETHING_NEW'), 'something new');
 });
 
 test('a missing realized R prints a dash instead of a fabricated zero', () => {

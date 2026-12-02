@@ -413,6 +413,22 @@ public sealed class SignalsController : ControllerBase
     }
 
     /// <summary>
+    /// The screening funnel for one horizon: every name the screen evaluated — including the ones
+    /// it refused — graded in R with the same ladder a pick is graded with, so a filter can be
+    /// argued with evidence instead of faith. This is a control group, not a track record: nothing
+    /// here enters the scorecard's counts, Brier score, calibration offset or verdict breakdown.
+    /// </summary>
+    [HttpGet("funnel")]
+    public async Task<ActionResult<SignalFunnelAuditDto>> GetFunnelAudit(
+        [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
+        CancellationToken cancellationToken = default)
+    {
+        horizon = NormalizeHorizon(horizon);
+        var audit = await _outcomes.BuildFunnelAuditAsync(horizon, cancellationToken);
+        return Ok(audit);
+    }
+
+    /// <summary>
     /// Offline walk-forward benchmark of the configured LLM ranker against the deterministic Quant
     /// Top-10 baseline over sampled historical sessions. Graded strictly causally on real forward
     /// OHLC bars.

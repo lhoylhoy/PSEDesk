@@ -91,6 +91,30 @@ export type SignalOutcomeCause =
   /** The limit entry never traded; no position was ever held. */
   | 'UNFILLED';
 
+/**
+ * What the screen did with one name on one book's run date. Published by the funnel audit so a
+ * filter can be argued with evidence: only `PICKED` rows ever become a bet.
+ */
+export type ScreenDisposition =
+  /** Inside the candidate cap handed to the model; only survives a failed run. */
+  | 'CANDIDATE'
+  /** Ranked, cleared every gate, and in the published book. */
+  | 'PICKED'
+  /** Inside the cap, but the model did not rank it — the model's own rejection. */
+  | 'CANDIDATE_NOT_PICKED'
+  /** Ranked without a thesis, so the desk discarded it. */
+  | 'MODEL_DISCARDED_NO_THESIS'
+  /** Ranked, but the fee-adjusted reward-to-risk failed the horizon's gate. */
+  | 'MODEL_DISCARDED_NET_RR'
+  /** A prior plan on the same name had already touched its stop or target. */
+  | 'EXCLUDED_ALREADY_RESOLVED'
+  /** Below the turnover floor. */
+  | 'EXCLUDED_LIQUIDITY'
+  /** Carries a hard trap: rights offering, tender offer, halt risk. */
+  | 'EXCLUDED_HARD_TRAP'
+  /** Liquid and trap-clean, but scored outside the candidate cap the model saw. */
+  | 'EXCLUDED_RANK_CAP';
+
 /** Participation breadth computed across the screened universe, not the Top 10. */
 export interface MarketBreadth {
   /** Null when the breadth pass had no eligible names to measure. */
@@ -464,6 +488,10 @@ export interface ModelProvenance {
   promptCharacters: number;
   schemaConstrained: boolean;
   fastExtractionApplied: boolean;
+  /** Session batch provenance: the four books of one model call share this id (null = per-book). */
+  promptBatchId?: string | null;
+  /** How many horizons that one call priced; 1 means the book was asked for on its own. */
+  promptBatchSize?: number;
 }
 
 export interface RegimeSnapshot {
@@ -703,6 +731,85 @@ export interface SignalScorecard {
    * with the diagnosis attached, so a pre-existing book shows nothing rather than a guess.
    */
   outcomeCauses?: OutcomeCauseBreakdown[] | null;
+}
+
+/**
+ * The screening funnel, published: every name the screen evaluated — including the ones it refused
+ * — graded in R with the same ladder a pick is graded with. A control group, never a track record:
+ * nothing here enters `SignalScorecard`, the Brier score, the calibration offset or the verdict
+ * counts, because a refused name is not a bet the desk held.
+ */
+export interface SignalFunnelAudit {
+  horizon: Horizon | string;
+  runCount: number;
+  totalEvaluated: number;
+  /** Names that carried a reference ATR plan on the run date, so they could be graded at all. */
+  totalWithReferencePlan: number;
+  totalGraded: number;
+  /** Still inside their holding window; they carry no realized R yet. */
+  totalOpen: number;
+  /** The desk's own buys — the only cohort the scorecard headline also counts. */
+  pickedCohort: FunnelCohortMetrics;
+  /** Ranked by the model and inside the cap, but not bought. The cohort a ranking must beat. */
+  candidateNotPickedCohort: FunnelCohortMetrics;
+  /** Refused by the screen itself: liquidity, hard trap, the candidate cap, an already-resolved plan. */
+  excludedCohort: FunnelCohortMetrics;
+  /** Every disposition that actually held a name, in enum order. */
+  byDisposition: FunnelDispositionSummary[];
+  /** The same names banded by turnover, so the PHP 5,000,000 floor can be re-tested. */
+  liquidityFloorSensitivity: LiquidityBucketAudit[];
+  /** The refused names that would have lost the most, worst first. */
+  biggestAvoidedLosses: FunnelHighlight[];
+  /** The refused names that would have paid the most, best first. */
+  biggestMissedWinners: FunnelHighlight[];
+}
+
+/** One cohort of the funnel measured in R. An unfilled limit is counted, never scored. */
+export interface FunnelCohortMetrics {
+  evaluatedCount: number;
+  gradedCount: number;
+  unfilledCount: number;
+  winRate: number;
+  averageRealizedNetR: number;
+  totalRealizedNetR: number;
+}
+
+/** One `ScreenDisposition` summarized, with the reasons that most often put a name there. */
+export interface FunnelDispositionSummary {
+  disposition: ScreenDisposition | string;
+  evaluatedCount: number;
+  withPlanCount: number;
+  gradedCount: number;
+  openCount: number;
+  unfilledCount: number;
+  winRate: number;
+  averageRealizedNetR: number;
+  totalRealizedNetR: number;
+  avgPreScore: number;
+  /** Up to three distinct server-written refusal reasons, commonest first. */
+  topReasons: string[];
+}
+
+/** The names whose turnover sat in one band of the floor. */
+export interface LiquidityBucketAudit {
+  bucketLabel: string;
+  evaluatedCount: number;
+  gradedCount: number;
+  winRate: number;
+  averageRealizedNetR: number;
+}
+
+/** One refused name, with the reference plan's own graded outcome. */
+export interface FunnelHighlight {
+  ticker: string;
+  runDate: string;
+  disposition: ScreenDisposition | string;
+  reason: string;
+  quantPreScore: number;
+  quantRank: number | null;
+  realizedNetR: number | null;
+  outcomeStatus: SignalOutcomeStatus | string;
+  outcomeCause: SignalOutcomeCause | string;
 }
 
 /**

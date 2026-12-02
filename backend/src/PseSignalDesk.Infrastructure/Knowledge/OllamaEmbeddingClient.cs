@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -19,6 +21,15 @@ namespace PseSignalDesk.Infrastructure.Knowledge;
 public sealed class OllamaEmbeddingClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// One latch per credential/endpoint for the life of the process. The typed client is
+    /// transient, so an instance field would be reset by every request scope and the desk would
+    /// repeat the same unauthorised call on each startup seed, upload and query. The embed scope
+    /// belongs to the key, which cannot change without a restart (or an options reload), so one
+    /// <c>401</c>/<c>403</c> is enough while retrieval stays on lexical BM25.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, byte> AuthUnavailable = new(StringComparer.Ordinal);
 
     private readonly HttpClient _httpClient;
     private readonly OllamaCloudOptions _options;
@@ -42,6 +53,13 @@ public sealed class OllamaEmbeddingClient
     public string Model => _options.EmbeddingModel;
 
     /// <summary>
+    /// Identifies the credential + endpoint the latch belongs to, so a different key or host
+    /// (including a test double) is judged on its own answer rather than on another's refusal.
+    /// </summary>
+    private string AuthScope =>
+        $"{_options.BaseUrl.Trim()}|{_options.ApiKey.Trim()}|{_options.EmbeddingModel.Trim()}";
+
+    /// <summary>
     /// Embeds a batch of texts. Returns <c>null</c> when no model is configured or the
     /// upstream call fails; a partial response is padded with <c>null</c> entries so the
     /// caller can keep the successfully embedded chunks.
@@ -50,7 +68,10 @@ public sealed class OllamaEmbeddingClient
         IReadOnlyList<string> texts,
         CancellationToken cancellationToken = default)
     {
-        if (!IsConfigured || texts.Count == 0)
+        // Once this key has answered 401/403 its embed scope is unavailable for the process:
+        // return immediately so a reindex loop or a knowledge query cannot hammer an endpoint
+        // that will keep refusing, and retrieval stays on lexical BM25.
+        if (!IsConfigured || AuthUnavailable.ContainsKey(AuthScope) || texts.Count == 0)
         {
             return null;
         }
@@ -69,6 +90,25 @@ public sealed class OllamaEmbeddingClient
 
             if (!response.IsSuccessStatusCode)
             {
+                // An unauthorised/forbidden embed call is a property of the key, not of this
+                // request: latch it off for the process, record the failure once and log one
+                // warning instead of repeating the same refused call for every chunk batch.
+                if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                {
+                    if (AuthUnavailable.TryAdd(AuthScope, 0))
+                    {
+                        _feedHealth.RecordFailure(
+                            FeedSource.Embeddings,
+                            "HTTP 401/403 from /api/embed — embeddings disabled for this process; lexical BM25 active.");
+
+                        _logger.LogWarning(
+                            "Ollama embeddings returned HTTP {Status}; the key has no embed scope for this process — knowledge retrieval stays on lexical BM25 (no further /api/embed calls).",
+                            (int)response.StatusCode);
+                    }
+
+                    return null;
+                }
+
                 _feedHealth.RecordFailure(
                     FeedSource.Embeddings,
                     $"HTTP {(int)response.StatusCode} from /api/embed for model '{_options.EmbeddingModel}'.");

@@ -13,6 +13,7 @@ import type {
   ProblemDetails,
   PromptEvalResult,
   QuotationReportImportResult,
+  SignalFunnelAudit,
   SignalRun,
   SignalScorecard,
   TickerHistory,
@@ -159,11 +160,39 @@ export const signalsApi = {
   },
 
   /**
+   * Prices the whole session in one request: DAY, WEEK, MONTH and YEAR are ranked in a single
+   * batched model call under one busy gate. Books the desk already stored come back with
+   * `reused: true` instead of being bought again, so this is safe to repeat and resumes a
+   * partially stored session; `force` regenerates every book deliberately.
+   */
+  runAll(date?: string | null, force = false): Promise<SignalRun[]> {
+    const params = new URLSearchParams();
+    if (date) {
+      params.set('date', date);
+    }
+    if (force) {
+      params.set('force', 'true');
+    }
+
+    const qs = params.toString();
+    return request<SignalRun[]>(`/api/signals/run-all${qs ? `?${qs}` : ''}`, { method: 'POST' });
+  },
+
+  /**
    * Forward-outcome scorecard: realized win rate, expectancy in R, profit factor, Brier
    * calibration and the verdict breakdown. Graded server-side from stored picks only.
    */
   scorecard(horizon: Horizon, signal?: AbortSignal): Promise<SignalScorecard> {
     return request<SignalScorecard>(`/api/signals/scorecard?${horizonQuery(horizon)}`, { signal });
+  },
+
+  /**
+   * The screening funnel: every name the screen evaluated — including the ones it refused — graded
+   * in R with the same ladder a pick is graded with. A control group, not a ledger: the numbers in
+   * `SignalScorecard` never include a refused name.
+   */
+  funnel(horizon: Horizon, signal?: AbortSignal): Promise<SignalFunnelAudit> {
+    return request<SignalFunnelAudit>(`/api/signals/funnel?${horizonQuery(horizon)}`, { signal });
   },
 
   /**

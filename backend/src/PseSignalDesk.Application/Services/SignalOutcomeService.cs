@@ -735,6 +735,231 @@ public sealed class SignalOutcomeService
     }
 
     /// <summary>
+    /// Publishes the other half of every screen: the names it evaluated and refused. The scorecard
+    /// grades only what the desk bought, so on its own the PHP 5M turnover floor, the hard-trap
+    /// screen, the 25-name candidate cap and the model's own ranking are unfalsifiable — a filter
+    /// can only be judged against the names it refused.
+    /// </summary>
+    /// <remarks>
+    /// Nothing computed here feeds a published statistic. A funnel row is never a bet: it does not
+    /// enter the scorecard's counts, the Brier score, the calibration offset, the verdict
+    /// breakdown, <c>ActionableRecord</c> or the prompt's track record, and these figures are
+    /// published under their own DTO for exactly that reason. Every cohort is graded in R with the
+    /// ladder a pick is graded with, so the comparison is like-for-like. A refused name whose
+    /// reference limit never traded is reported as unfilled rather than as a loss.
+    /// </remarks>
+    public async Task<SignalFunnelAuditDto> BuildFunnelAuditAsync(
+        SignalHorizon horizon,
+        CancellationToken cancellationToken = default)
+    {
+        var runs = await _repository.GetAllRunsAsync(horizon, cancellationToken);
+        var rows = runs
+            .SelectMany(run => run.Funnel.Select(entry => (Run: run, Entry: entry)))
+            .ToList();
+
+        var picked = rows
+            .Where(row => row.Entry.Disposition == ScreenDisposition.PICKED)
+            .ToList();
+
+        // Ranked by the model and inside the cap, but not bought: the model's own rejection or a
+        // failed gate. This is the cohort a ranking has to beat.
+        var candidateNotPicked = rows
+            .Where(row => row.Entry.Disposition is ScreenDisposition.CANDIDATE_NOT_PICKED
+                or ScreenDisposition.MODEL_DISCARDED_NO_THESIS
+                or ScreenDisposition.MODEL_DISCARDED_NET_RR)
+            .ToList();
+
+        // Refused before or outside the model's table: the screen's own decisions.
+        var excluded = rows
+            .Where(row => row.Entry.Disposition is ScreenDisposition.EXCLUDED_LIQUIDITY
+                or ScreenDisposition.EXCLUDED_HARD_TRAP
+                or ScreenDisposition.EXCLUDED_RANK_CAP
+                or ScreenDisposition.EXCLUDED_ALREADY_RESOLVED)
+            .ToList();
+
+        var byDisposition = Enum.GetValues<ScreenDisposition>()
+            .Select(disposition => (
+                Disposition: disposition,
+                Rows: rows.Where(row => row.Entry.Disposition == disposition).ToList()))
+            .Where(group => group.Rows.Count > 0)
+            .Select(group =>
+            {
+                var metrics = FunnelMetricsOf(group.Rows);
+                var withPlan = group.Rows.Count(row => row.Entry.ReferenceEntryPrice is decimal);
+
+                // The three reasons that most often put a name here. Reasons are deterministic
+                // server-written sentences, so identical refusals collapse into one line with a
+                // count the reader can weigh.
+                var topReasons = group.Rows
+                    .Select(row => row.Entry.Reason)
+                    .Where(reason => !string.IsNullOrWhiteSpace(reason))
+                    .GroupBy(reason => reason, StringComparer.Ordinal)
+                    .OrderByDescending(reasonGroup => reasonGroup.Count())
+                    .ThenBy(reasonGroup => reasonGroup.Key, StringComparer.Ordinal)
+                    .Take(3)
+                    .Select(reasonGroup => reasonGroup.Key)
+                    .ToList();
+
+                return new FunnelDispositionSummaryDto(
+                    group.Disposition.ToString(),
+                    group.Rows.Count,
+                    withPlan,
+                    metrics.GradedCount,
+                    metrics.OpenCount,
+                    metrics.UnfilledCount,
+                    metrics.WinRate,
+                    metrics.AverageRealizedNetR,
+                    metrics.TotalRealizedNetR,
+                    metrics.AvgPreScore,
+                    topReasons);
+            })
+            .ToList();
+
+        var liquidityBands = rows
+            .Select(row => (Row: row, Turnover: LiquidityBucketTurnoverOf(row.Entry)))
+            .ToList();
+
+        var liquidityFloorSensitivity = LiquidityFloorBands
+            .Select(band =>
+            {
+                var members = liquidityBands
+                    .Where(member => member.Turnover >= band.Lower && member.Turnover < band.Upper)
+                    .Select(member => member.Row)
+                    .ToList();
+                var metrics = FunnelMetricsOf(members);
+
+                return new LiquidityBucketAuditDto(
+                    band.Label,
+                    members.Count,
+                    metrics.GradedCount,
+                    metrics.WinRate,
+                    metrics.AverageRealizedNetR);
+            })
+            .ToList();
+
+        var refused = rows
+            .Where(row => row.Entry.Disposition != ScreenDisposition.PICKED)
+            .Where(row => SignalOutcomeSemantics.IsGraded(row.Entry.OutcomeStatus, row.Entry.RealizedNetR))
+            .ToList();
+
+        var biggestAvoidedLosses = refused
+            .Where(row => row.Entry.RealizedNetR!.Value < 0m)
+            .OrderBy(row => row.Entry.RealizedNetR!.Value)
+            .ThenBy(row => row.Entry.Ticker, StringComparer.Ordinal)
+            .Take(5)
+            .Select(row => ToFunnelHighlight(row.Run, row.Entry))
+            .ToList();
+
+        var biggestMissedWinners = refused
+            .Where(row => row.Entry.RealizedNetR!.Value > 0m)
+            .OrderByDescending(row => row.Entry.RealizedNetR!.Value)
+            .ThenBy(row => row.Entry.Ticker, StringComparer.Ordinal)
+            .Take(5)
+            .Select(row => ToFunnelHighlight(row.Run, row.Entry))
+            .ToList();
+
+        return new SignalFunnelAuditDto(
+            horizon.ToString(),
+            runs.Count,
+            rows.Count,
+            rows.Count(row => row.Entry.ReferenceEntryPrice is decimal),
+            rows.Count(row => SignalOutcomeSemantics.IsGraded(row.Entry.OutcomeStatus, row.Entry.RealizedNetR)),
+            rows.Count(row => row.Entry.OutcomeStatus == SignalOutcomeStatus.OPEN),
+            BuildCohort(picked),
+            BuildCohort(candidateNotPicked),
+            BuildCohort(excluded),
+            byDisposition,
+            liquidityFloorSensitivity,
+            biggestAvoidedLosses,
+            biggestMissedWinners);
+    }
+
+    private static FunnelCohortMetricsDto BuildCohort(
+        IReadOnlyList<(SignalRun Run, SignalFunnelEntry Entry)> rows)
+    {
+        var metrics = FunnelMetricsOf(rows);
+
+        return new FunnelCohortMetricsDto(
+            rows.Count,
+            metrics.GradedCount,
+            metrics.UnfilledCount,
+            metrics.WinRate,
+            metrics.AverageRealizedNetR,
+            metrics.TotalRealizedNetR);
+    }
+
+    /// <summary>
+    /// The shared grading math for one slice of the funnel: how many names it held, how many were
+    /// graded, and how they resolved in R. Grading goes through
+    /// <see cref="SignalOutcomeSemantics.IsGraded"/> so an unfilled limit — a name the desk never
+    /// bought — is never scored as a loss, and the win rate uses the same <c>IsProfitable</c>
+    /// definition the scorecard's published win probability is calibrated against.
+    /// </summary>
+    private static FunnelMetrics FunnelMetricsOf(
+        IReadOnlyList<(SignalRun Run, SignalFunnelEntry Entry)> rows)
+    {
+        var graded = rows
+            .Where(row => SignalOutcomeSemantics.IsGraded(row.Entry.OutcomeStatus, row.Entry.RealizedNetR))
+            .ToList();
+        var realized = graded.Select(row => row.Entry.RealizedNetR!.Value).ToList();
+        var wins = graded.Count(row => SignalOutcomeSemantics.IsProfitable(row.Entry.OutcomeStatus));
+
+        return new FunnelMetrics(
+            graded.Count,
+            rows.Count(row => row.Entry.OutcomeStatus == SignalOutcomeStatus.OPEN),
+            rows.Count(row => row.Entry.OutcomeStatus == SignalOutcomeStatus.UNFILLED),
+            graded.Count == 0
+                ? 0m
+                : decimal.Round((decimal)wins / graded.Count, 4, MidpointRounding.AwayFromZero),
+            realized.Count == 0
+                ? 0m
+                : decimal.Round(realized.Average(), 4, MidpointRounding.AwayFromZero),
+            decimal.Round(realized.Sum(), 4, MidpointRounding.AwayFromZero),
+            rows.Count == 0
+                ? 0m
+                : decimal.Round((decimal)rows.Average(row => row.Entry.QuantPreScore), 1, MidpointRounding.AwayFromZero));
+    }
+
+    private static FunnelHighlightDto ToFunnelHighlight(SignalRun run, SignalFunnelEntry entry) =>
+        new(
+            entry.Ticker,
+            run.RunDate,
+            entry.Disposition.ToString(),
+            entry.Reason,
+            entry.QuantPreScore,
+            entry.QuantRank,
+            entry.RealizedNetR,
+            entry.OutcomeStatus.ToString(),
+            entry.OutcomeCause.ToString());
+
+    /// <summary>
+    /// The turnover bands a name is placed in. A name is classified by the weaker of its average
+    /// and median turnover, because the floor demands both clear PHP 5,000,000 — so a name with a
+    /// huge average and a thin median belongs to the band its median puts it in, and that is
+    /// precisely the band the floor is rejecting today.
+    /// </summary>
+    private static readonly (string Label, decimal Lower, decimal Upper)[] LiquidityFloorBands =
+    {
+        ("< ₱1M", 0m, 1_000_000m),
+        ("₱1M–₱3M", 1_000_000m, 3_000_000m),
+        ("₱3M–₱5M", 3_000_000m, 5_000_000m),
+        ("≥ ₱5M", 5_000_000m, decimal.MaxValue)
+    };
+
+    private static decimal LiquidityBucketTurnoverOf(SignalFunnelEntry entry) =>
+        Math.Min(entry.AvgTurnover20dPhp, entry.MedianTurnover20dPhp);
+
+    /// <summary>The per-slice grading figures, before they are shaped into a published DTO.</summary>
+    private readonly record struct FunnelMetrics(
+        int GradedCount,
+        int OpenCount,
+        int UnfilledCount,
+        decimal WinRate,
+        decimal AverageRealizedNetR,
+        decimal TotalRealizedNetR,
+        decimal AvgPreScore);
+
+    /// <summary>
     /// The model-versus-screen read. Two questions only: does the model's order agree with the
     /// quant table it was handed (Spearman over the picks it actually made), and did the model's
     /// top three pay better than the screen's top three among those same picks? The second is

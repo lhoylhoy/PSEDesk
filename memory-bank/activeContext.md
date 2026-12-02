@@ -1,8 +1,117 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-12-02 (thirteenth pass — the **screening-funnel audit**: `SignalFunnelEntries` + `ScreenDisposition` now persist one row per name the screen evaluated, `QuantitativeFilterService.Screen` returns the candidate list *and* the refused decisions through the same single loop, `ReferenceAtrPlanBuilder` is the one plan ladder for both the prompt and the funnel, and `SignalOutcomeService.ResolveFunnelEntry` grades a refused name through the very `ResolveItem` a pick goes through — so the PHP 5M floor, the trap screen, the 25-name cap and the model's ranking are finally falsifiable. Backend **789 passed + 1 skipped = 790** (+16 tests), frontend **104/104**, `dotnet build` 0 warnings, no golden moved, migration `AddSignalFunnelAudit` applied to the live DB; every repo document swept for the slice — `README.md`, `PRIVACY.md`, `projectbrief.md`, `productContext.md`, `progress.md`, `systemPatterns.md`, `techContext.md`)
+**Last updated:** 2026-12-02 (fifteenth pass — **recommendations plan Phase P1, the funnel is published**: `GET /api/signals/funnel?horizon=` reads `SignalFunnelEntries` back through `SignalOutcomeService.BuildFunnelAuditAsync` and answers with three graded cohorts (picked / ranked-but-not-picked / excluded), a per-`ScreenDisposition` table carrying the commonest server-written refusal reasons, a **liquidity floor sensitivity** table that re-tests the PHP 5,000,000 threshold by turnover band, and the five worst avoided losses plus five best missed winners — refused rows only. The DTO is its own surface, so nothing in it touches `SignalScorecardDto`, `ActionableRecord`, Brier, calibration, the verdict counts or `DESK_TRACK_RECORD`, and a test pins that. The terminal reads it in a new second tab of the scorecard sheet ("Screening funnel" / Simple "What it passed on"). Backend **798 passed + 1 skipped = 799** (+5 tests), frontend **105/105** (+1), `dotnet build` / `npm run build` clean, no migration, no golden moved, live DB `integrity_check` `ok`.)
+
+**Previous pass (fourteenth):** 2026-12-02 — **recommendations plan Phase P0, operational hygiene**: the ranking call now runs with `think: false` by default (`OllamaCloud:ReasoningEffort = "off"`), so the completion budget is spent on the book rather than a trace that cost a corrective retry on every run; an unauthorised `/api/embed` latches embeddings off **for the process** after one recorded failure and one warning instead of repeating the `401` on every startup seed, upload and query; the terminal now exposes **More → Run All 4 Horizons** (`POST /api/signals/run-all`), which prices the whole session in one batched model call, reuses any stored book and reports newly-priced vs reused in the notice; and `POST /api/signals/train-all` was re-run live, so all four `TrainedHorizonModels` rows are re-fitted and **no horizon stays active on a negative-expectancy fit** — YEAR's stale `-0.0271R` `IsActive = 1` row is now `IsActive = 0`. Backend **793 passed + 1 skipped = 794** (+4 tests), frontend **104/104**, `dotnet build` and `npm run build` clean, no golden moved, SQLite `integrity_check` `ok`.)
+
+**Earlier pass (thirteenth):** the **screening-funnel audit**: `SignalFunnelEntries` + `ScreenDisposition` now persist one row per name the screen evaluated, `QuantitativeFilterService.Screen` returns the candidate list *and* the refused decisions through the same single loop, `ReferenceAtrPlanBuilder` is the one plan ladder for both the prompt and the funnel, and `SignalOutcomeService.ResolveFunnelEntry` grades a refused name through the very `ResolveItem` a pick goes through — so the PHP 5M floor, the trap screen, the 25-name cap and the model's ranking are finally falsifiable. Backend **789 passed + 1 skipped = 790** (+16 tests), frontend **104/104**, `dotnet build` 0 warnings, no golden moved, migration `AddSignalFunnelAudit` applied to the live DB; every repo document swept for the slice — `README.md`, `PRIVACY.md`, `projectbrief.md`, `productContext.md`, `progress.md`, `systemPatterns.md`, `techContext.md`)
 **Last feature pass:** 2026-12-02 (screening-funnel audit — `SignalFunnelEntries`, `ScreenDisposition`, `ScreenResult`, `ReferenceAtrPlanBuilder`, `ResolveFunnelEntry`)
-**Current task:** make the adviser *genuinely* progressive. Two slices of the ranked learning roadmap are done — the forecast is graded against the event it names with a deterministic cause (twelfth pass), and the refused half of every screen is now stored and graded in R (thirteenth pass). What is left on that roadmap: **publish** the funnel (no endpoint reads `SignalFunnelEntries` back yet), train on the desk's own ledger instead of a 5-year simulation (`MoneyManagerTrainingService.BuildTrials`), and persist provider-level skips (a name dropped for `< 200` bars or a stale Edge close never reaches `Screen`, so it has no row). Milestone 2 — Phase C: C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration). The audit backlog is **empty**: A-01 … A-14 are all fixed and documented. On the cost side, **both token-plan slices are done**: slice 1 made a stored book free to re-read and added `run-all`, slice 2 ranks the whole session in one model call. What is left there is measurement, not code — the real token saving needs one live `run-all` with the key loaded (the key exists in user-secrets; run the API in `Development`). The **universe pass** and its **strict follow-up** are done and verified live: nothing compiled decides who can be ranked, who gets attributed, or what the terminal can search. The **LLM is confirmed live** (eleventh pass): the ranking is model-produced, and the only open item on that path is the `401` from `/api/embed`.
+**Current task:** make the adviser *genuinely* progressive. Three slices of the ranked learning roadmap are done — the forecast is graded against the event it names with a deterministic cause (twelfth pass), the refused half of every screen is stored and graded in R (thirteenth pass), and that funnel is now **published** with its own endpoint and terminal tab (fifteenth pass). What is left on that roadmap: train on the desk's own ledger instead of a 5-year simulation (`MoneyManagerTrainingService.BuildTrials`), and persist provider-level skips (a name dropped for `< 200` bars or a stale Edge close never reaches `Screen`, so it has no row). Milestone 2 — Phase C: C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration). The audit backlog is **empty**: A-01 … A-14 are all fixed and documented. On the cost side, **both token-plan slices are done**: slice 1 made a stored book free to re-read and added `run-all`, slice 2 ranks the whole session in one model call. What is left there is measurement, not code — the real token saving needs one live `run-all` with the key loaded (the key exists in user-secrets; run the API in `Development`). The **universe pass** and its **strict follow-up** are done and verified live: nothing compiled decides who can be ranked, who gets attributed, or what the terminal can search. The **LLM is confirmed live** (eleventh pass): the ranking is model-produced, and the `401` from `/api/embed` no longer repeats — it is latched off for the process after one recorded failure (fourteenth pass).
+
+## Session note (2026-12-02, fifteenth pass) — Phase P1: the funnel is published
+
+Executing `recommendations_plan.md` phase by phase. P1 (screening-funnel audit API/UI) is done: the
+rows the thirteenth pass started writing are now readable, and the terminal shows them.
+
+- **`SignalOutcomeService.BuildFunnelAuditAsync(horizon)`** builds `SignalFunnelAuditDto`
+  (`Application/Models/FunnelAuditDtos.cs`) from the runs the repository already loads with
+  `.Include(r => r.Funnel)`, so no new query surface was added. It reports `RunCount`,
+  `TotalEvaluated`, `TotalWithReferencePlan`, `TotalGraded`, `TotalOpen`, the three cohorts, the
+  per-disposition table, the liquidity bands and the two highlight lists.
+- **Cohorts are the argument.** `PickedCohort` is the only cohort the scorecard also counts;
+  `CandidateNotPickedCohort` folds `CANDIDATE_NOT_PICKED` + the two `MODEL_DISCARDED_*` (the ranking
+  the model must beat); `ExcludedCohort` folds the four `EXCLUDED_*` (the screen's own decisions). A
+  surviving `CANDIDATE` row — a run that failed before its answer was built — belongs to none of
+  them and is visible only in `ByDisposition`.
+- **`UNFILLED` is counted, never scored.** Every cohort and every band goes through
+  `SignalOutcomeSemantics.IsGraded`/`IsProfitable`, so a reference limit that never traded reports in
+  `UnfilledCount` and adds nothing to win rate or R.
+- **Liquidity floor sensitivity** bands names by `min(AvgTurnover20dPhp, MedianTurnover20dPhp)` — the
+  floor demands both clear PHP 5,000,000 and that ≥ 16 of the last 20 sessions traded, so the weaker
+  figure is the one the rule actually tested. Bands: `< ₱1M`, `₱1M–₱3M`, `₱3M–₱5M`, `≥ ₱5M`. The
+  bands are published even when empty, so an empty universe is visible as zeros rather than silence.
+- **Highlights are refused rows only.** `BiggestAvoidedLosses` (worst first) and
+  `BiggestMissedWinners` (best first) both exclude `PICKED`: a loss the desk actually booked is not an
+  avoided one, and the picked cohort's own R is on the scorecard already.
+- **The invariant is a test.** A four-row funnel (picked win, ranked loss, liquidity loss, unfilled
+  trap) leaves `SignalScorecardDto.TotalPicks`, `ResolvedCount`, `WinRate` and `ActionableRecord`
+  untouched — the funnel cannot leak into the published record through the read path any more than it
+  can through the resolver.
+- **Endpoint** `GET /api/signals/funnel?horizon=` mirrors `scorecard` exactly (default `WEEK`,
+  `NormalizeHorizon`). **Frontend**: `signalsApi.funnel`, `queryKeys.funnel` (`signals:funnel:{horizon}`,
+  stale 30 s), `FunnelAuditPanel` (`components/FunnelAuditPanel.tsx`) as the second tab of
+  `ScorecardDialog` — "Screening funnel" / Simple mode "What it passed on" — plus
+  `describeScreenDisposition` / `explainScreenDisposition` in `plainAdvice.ts` and a `ScreenDisposition`
+  union in `types/signals.ts`. The panel renders an explicit empty state (`totalEvaluated === 0` → "this
+  page fills in from the first fresh book rather than back-filling history") instead of four empty
+  tables, which is exactly what the current live DB would otherwise show.
+
+**Why the live DB shows an empty funnel.** `SignalFunnelEntries` holds **zero** rows: no screening run
+has executed since the thirteenth pass wrote the write path, and a `run-all` costs a paid model call.
+So the live check ran against a **copy** of the dev DB with seven synthetic funnel rows attached to the
+existing WEEK run (`/tmp/pse_funnel_probe.db`, API on `:5241`): totals 7 evaluated / 6 with plan / 5
+graded / 1 open; cohorts picked 1 (1.63R, 100%), ranked-not-picked 2 (1 unfilled), excluded 4 (2/3
+wins, −0.2167R); bands `<₱1M` 1, `₱1M–₱3M` 1, `₱3M–₱5M` 0, `≥₱5M` 5; avoided losses TRAP −2.5R then
+MER −1.0R; missed winners THIN +1.5R then CAP +0.35R; `scorecard` in the same process still reported
+`totalPicks 17 / resolved 2` with unchanged verdict counts, which is the no-leak proof on real
+aggregation. The probe DB was deleted, the real DB verified untouched (`0` funnel rows,
+`integrity_check` `ok`) and both dev ports released.
+
+**Verification actually run** — `dotnet build` 0 warnings / 0 errors; `dotnet test` **798 passed,
+1 skipped, 799 total** (was 793+1; **+5**: three-cohort grading with the scorecard left untouched, the
+turnover bands including the median rule, the two highlight lists, an empty funnel with no divide-by-zero,
+and the commonest-reason collapse capped at three); `npm test` **105/105** (+1 for the disposition copy);
+`npm run build` clean; `PRAGMA integrity_check` → `ok`. No migration, no golden moved.
+
+**Next** — P2 (bear-tape & EV noise floor), then P3 (portfolio C2–C4) and P4 (progressive learning:
+train on the desk's own ledger, persist provider-level skips).
+
+## Session note (2026-12-02, fourteenth pass) — Phase P0: stop paying twice, latch the 401, and expose `run-all`
+
+Executing `recommendations_plan.md` phase by phase. P0 is the operational layer: three code
+changes that stop waste, plus one live re-fit of the money-manager books.
+
+- **`OllamaCloud:ReasoningEffort` is now `"off"`** in `appsettings.json` (was `""`, i.e. the
+  provider default). `ResolveThinkingMode` already maps `off` → `think: false`, so the 4,096-token
+  completion budget is spent on the JSON book instead of a reasoning trace. Observed live: every
+  stored run carried `ModelRetryCount = 1` because `deepseek-v4.1-flash` thought until `num_predict`
+  ran out, answered with an empty `content`, and was retried with thinking off. That retry is now
+  the default path instead of the recovery path. The engine still retries once and latches if a
+  model overruns anyway.
+- **One-shot embed auth latch.** `OllamaEmbeddingClient` keeps a **process-wide** latch keyed by
+  `baseUrl|apiKey|embeddingModel` (`ConcurrentDictionary`, because the typed client is transient
+  and an instance field would be reset by every request scope). `EmbedAsync` returns `null`
+  immediately once that credential has answered `401`/`403`, records one `FeedSource.Embeddings`
+  failure (`"HTTP 401/403 from /api/embed — embeddings disabled for this process; lexical BM25
+  active."`) and logs one warning. Other statuses (5xx, timeouts) are **not** latched: they stay
+  per-call so a transient outage still recovers.
+- **`POST /api/signals/run-all` is now reachable from the terminal.** `signalsApi.runAll(date,
+  force)` + a `Run All 4 Horizons` / `Run all horizons` action in `MoreMenu` and the phone
+  "Desk controls" sheet, wired to `handleRunAll` in `App.tsx`. It rides the existing `busy: 'run'`
+  state (elapsed clock + indeterminate bar), invalidates the four `signalsLatest` / `signalsByDate`
+  keys plus the wider `signals:` prefix, reloads the active view, refreshes the blotter, and prints
+  a notice naming how many horizons were newly priced, how many were reused and whether one batched
+  call produced them (`ModelProvenance.promptBatchSize > 1`, now typed on the TS side).
+- **`train-all` re-run live** (`Development`, `:5239`, `POST /api/signals/train-all`): all four books
+  re-fitted from the five-year tape — DAY 1,865/1,017 trials, WEEK 2,003/1,112, MONTH 2,303/1,298,
+  YEAR 2,378/1,427. Every one rejected promotion on its held-out Brier, so **all four rows are
+  `IsActive = 0`** and `GET /api/signals/model` now reports `isActive: false` for DAY/WEEK/MONTH/YEAR.
+  The stale YEAR row (`-0.0271R` validation expectancy, `IsActive = 1`, `PolicyExpectancyR` null) is
+  gone; YEAR's new fit has a positive `PolicyExpectancyR` (0.9914) but a worse Brier than its prior
+  (0.243626 vs 0.240055), so the gate correctly keeps the prior in charge.
+
+**Verification actually run** — `dotnet build backend/PseSignalDesk.slnx` 0 warnings / 0 errors;
+`dotnet test` **793 passed, 1 skipped, 794 total** (was 789+1; **+4** `OllamaEmbeddingClientTests`
+cases: a `401` stops the second call, the latch survives a new client instance of the same
+credential, a `5xx` is *not* latched, and a short answer is padded while an unconfigured client
+makes no call at all); `npm test` **104/104**; `npm run build` clean (`tsc --noEmit` + Vite);
+`sqlite3 -readonly … 'PRAGMA integrity_check;'` → `ok`; a timestamped backup was taken at
+`/tmp/pse_signals.db.bak-20261202083849` before the training writes. No migration, no golden move.
+
+**Docs touched for this pass** — `techContext.md` (the `ReasoningEffort` default and the embed
+latch), `progress.md` (this pass + the moved test counts), this file. The plan's remaining phases
+(P1 funnel API/UI, P2 bear-tape + noise floor, P3 portfolio C2–C4, P4 progressive learning) are
+untouched so far.
 
 ## Session note (2026-12-02, thirteenth pass) — the refused half of every screen is now stored and graded
 
@@ -43,8 +152,9 @@ never saw gets no row at all, so a hallucination cannot pad the denominator.
 `20261201235755_AddSignalFunnelAudit` to `src/PseSignalDesk.WebApi/pse_signals.db` — table created with 0 rows,
 7 runs and 67 items untouched, backup at `/tmp/pse_signals.db.bak-*`.
 
-**Not built (deliberate)** — no read path yet (the data is stored; nothing publishes it), no retention policy
-(~1,100 rows/session is trivial for SQLite), and provider-level skips still have no row.
+**Not built in this pass (the first item is now done — see the fifteenth pass)** — a read path (published
+by `GET /api/signals/funnel`), no retention policy (~1,100 rows/session is trivial for SQLite), and
+provider-level skips still have no row.
 
 **Docs refreshed in the same pass** — `README.md`: the intro now says the desk grades the names its own screen
 refused, the quant-filter bullet describes the funnel row and its nine dispositions, the self-grading bullet

@@ -329,6 +329,66 @@ export default function App() {
     }
   }, [horizon, selectedDate, refresh, refreshPortfolio, viewMode, viewingHistory]);
 
+  /**
+   * Ranks the whole session instead of one book. One model call prices all four horizons, so the
+   * tape, regime, breadth and rules are bought once; a book already stored for the day is reused
+   * rather than re-bought. The notice states exactly which of the two happened.
+   */
+  const handleRunAll = useCallback(async () => {
+    setBusy('run');
+    setNotice(null);
+    setError(null);
+
+    try {
+      const runs = await signalsApi.runAll(selectedDate, viewingHistory);
+      const priced = runs.filter((entry) => !entry.reused);
+      const reused = runs.length - priced.length;
+      // PromptBatchSize > 1 means one completion answered for several books; 1 means the book
+      // was asked for on its own (the batch fell back to a per-book call).
+      const batched = priced.some((entry) => (entry.modelProvenance?.promptBatchSize ?? 1) > 1);
+      const cleared = priced.reduce((total, entry) => total + entry.tradeCount + entry.smallSizeCount, 0);
+      const session = runs[0]?.runDate ?? selectedDate;
+      const horizonWord = runs.length === 1 ? 'horizon' : 'horizons';
+
+      setNotice(
+        viewMode === 'simple'
+          ? `${session ? `${formatWeekday(session)}: ` : ''}${priced.length} of ${runs.length} ${horizonWord} freshly priced${batched ? ' in one batched model call' : ''}${reused > 0 ? `, ${reused} reused from the stored session` : ''
+          }${cleared > 0 ? ` · ${cleared} name${cleared === 1 ? '' : 's'} cleared the fee-adjusted test` : ''
+          }.`
+          : `${runs.length} ${horizonWord}${session ? ` for ${formatWeekday(session)}` : ''} · ${priced.length} priced${batched ? ` in one batched call (${Math.max(
+            ...priced.map((entry) => entry.modelProvenance?.promptBatchSize ?? 1),
+          )} books)` : ' book by book'
+          } · ${reused} reused · ${cleared} endorsed name${cleared === 1 ? '' : 's'}.`,
+      );
+
+      // Every stored book for the day has just moved, so the cached reads, the scorecard and the
+      // server-sized tickets are all stale. Invalidate the four horizon keys explicitly, then the
+      // wider prefix, and reload the view on screen.
+      for (const option of ['DAY', 'WEEK', 'MONTH', 'YEAR'] as const) {
+        invalidateQueries(queryKeys.signalsLatest(option));
+        if (selectedDate) {
+          invalidateQueries(queryKeys.signalsByDate(selectedDate, option));
+        }
+        if (session) {
+          invalidateQueries(queryKeys.signalsByDate(session, option));
+        }
+      }
+      invalidateQueries('signals:');
+      invalidateQueries('research:item:');
+
+      if (session && selectedDate !== session) {
+        setSelectedDate(session);
+      }
+
+      setReloadToken((token) => token + 1);
+      refreshPortfolio();
+    } catch (caught) {
+      setError(describeFriendlyError(caught));
+    } finally {
+      setBusy(null);
+    }
+  }, [refreshPortfolio, selectedDate, viewMode, viewingHistory]);
+
   const run = data?.run ?? null;
   const items = run?.items ?? [];
   const drops = run?.drops ?? [];
@@ -587,6 +647,7 @@ export default function App() {
             setHorizon(next);
           }}
           onRunNow={handleRunNow}
+          onRunAll={handleRunAll}
           onOpenKnowledge={() => setKnowledgeOpen(true)}
           onOpenScorecard={() => setScorecardOpen(true)}
           onOpenResearch={() => {

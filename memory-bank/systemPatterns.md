@@ -117,6 +117,21 @@ the macro dials and the retrieved rules are prompt text the desk would otherwise
 - **The refused cohort is graded by the pick resolver itself.** `SignalOutcomeService.ResolveFunnelEntry` builds a detached `SignalItem` from the reference plan and hands it to the same `ResolveItem` a pick goes through (same fill rule, `MaxEntryWaitBars`, `+1R` ratchet, `+1.5R` trail, same `SignalOutcomeCause` taxonomy), then copies the ledger back field by field. `ResolveOpenSignalsAsync` grades open funnel rows on the same pass over the same loaded series and **still returns the pick count only**.
 - **Two hard rules, both pinned by tests.** (1) A funnel row is **never** a bet: it must not reach `SignalItems`, the scorecard, the Brier score, the calibration offset, the verdict counts or `DESK_TRACK_RECORD` — `ResolveOpenSignalsAsync` returns picks only, and a re-run replaces its own rows. (2) A ticker the screen never saw (a model hallucination) gets **no row at all**: rows exist for names the desk evaluated, never for names the model invented.
 - **Re-run safety.** `SaveSignalRunAsync` zeroes `Id`/`SignalRunId` on items, drops **and `Funnel`** before re-adding, because the same in-memory `SignalRun` is saved twice by a manual re-run and would otherwise collide on the unique `(SignalRunId, Ticker)` index. `UpdateResolvedFunnelAsync` copies the six outcome fields **by name**, the same way `UpdateResolvedOutcomesAsync` does — the shared-copy-helper shortcut is what once silently dropped `OutcomeCause`.
+- **The funnel is published, and published separately.** `SignalOutcomeService.BuildFunnelAuditAsync(horizon)` →
+  `SignalFunnelAuditDto` (`Application/Models/FunnelAuditDtos.cs`) is served by
+  `GET /api/signals/funnel?horizon=` (same default `WEEK` and `NormalizeHorizon` as `scorecard`). It
+  reports three cohorts (`Picked`, `CandidateNotPicked` = the two model discards +
+  `CANDIDATE_NOT_PICKED`, `Excluded` = the four `EXCLUDED_*`), a per-`ScreenDisposition` table with the
+  three commonest `Reason` strings, a **liquidity floor sensitivity** table (bands `<₱1M`, `₱1M–₱3M`,
+  `₱3M–₱5M`, `≥₱5M` over `min(AvgTurnover20dPhp, MedianTurnover20dPhp)`, matching the rule that demands
+  both clear the floor), and the five worst avoided losses / five best missed winners (refused rows
+  only — a `PICKED` row can never appear in either list). Grading goes through
+  `SignalOutcomeSemantics.IsGraded`/`IsProfitable`, so an `UNFILLED` reference limit is counted but
+  never scored. The DTO is deliberately **its own surface**: nothing in it feeds `SignalScorecardDto`,
+  `ActionableRecord`, Brier, calibration, the verdict counts or `DESK_TRACK_RECORD`, and a test asserts
+  a four-row funnel leaves `TotalPicks`/`ResolvedCount`/`ActionableRecord` untouched. Frontend:
+  `signalsApi.funnel`, `queryKeys.funnel` (stale 30 s), `FunnelAuditPanel` as the second tab of
+  `ScorecardDialog` ("Screening funnel" / Simple mode "What it passed on").
 - **Deliberately not built:** retention/pruning (~1,100 rows per session today, trivial for SQLite), and provider-level skips (a name dropped for `< 200` bars or a stale Edge close never reaches `Screen`, so it has no row yet).
 
 ### Self-training money manager (closed loop)
