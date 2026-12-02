@@ -43,6 +43,9 @@ public class PseSignalDbContext : DbContext
 
     public DbSet<TickerResearchNote> TickerResearchNotes => Set<TickerResearchNote>();
 
+    /// <summary>Persisted walk-forward LLM-versus-Quant benchmarks, newest first per horizon.</summary>
+    public DbSet<PromptEvalRun> PromptEvalRuns => Set<PromptEvalRun>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<DailyMarketSnapshot>(entity =>
@@ -288,6 +291,41 @@ public class PseSignalDbContext : DbContext
             entity.Property(e => e.SourceAttribution).HasMaxLength(160);
             entity.HasIndex(e => new { e.Ticker, e.AsOfDate });
             entity.HasIndex(e => e.AsOfDate);
+        });
+
+        modelBuilder.Entity<PromptEvalRun>(entity =>
+        {
+            entity.ToTable("PromptEvalRuns");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Horizon).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(e => e.Engine).HasMaxLength(128).IsRequired();
+            entity.Property(e => e.Model).HasMaxLength(128).IsRequired();
+
+            // Rates, R multiples and Brier scores stay well inside four decimal places; precision is
+            // explicit because SQLite ignores it but a future PostgreSQL target will not.
+            entity.Property(e => e.LlmFillRate).HasPrecision(9, 4);
+            entity.Property(e => e.LlmWinRate).HasPrecision(9, 4);
+            entity.Property(e => e.LlmMeanRealizedNetR).HasPrecision(9, 4);
+            entity.Property(e => e.LlmProfitFactor).HasPrecision(9, 4);
+            entity.Property(e => e.LlmBrierScore).HasPrecision(9, 4);
+            entity.Property(e => e.LlmTop3WinRate).HasPrecision(9, 4);
+            entity.Property(e => e.LlmTop3MeanRealizedNetR).HasPrecision(9, 4);
+            entity.Property(e => e.QuantFillRate).HasPrecision(9, 4);
+            entity.Property(e => e.QuantWinRate).HasPrecision(9, 4);
+            entity.Property(e => e.QuantMeanRealizedNetR).HasPrecision(9, 4);
+            entity.Property(e => e.QuantProfitFactor).HasPrecision(9, 4);
+            entity.Property(e => e.QuantBrierScore).HasPrecision(9, 4);
+            entity.Property(e => e.QuantTop3WinRate).HasPrecision(9, 4);
+            entity.Property(e => e.QuantTop3MeanRealizedNetR).HasPrecision(9, 4);
+            entity.Property(e => e.MeanSpearmanRho).HasPrecision(9, 4);
+            entity.Property(e => e.DeltaWinRatePct).HasPrecision(9, 4);
+            entity.Property(e => e.DeltaMeanRealizedNetR).HasPrecision(9, 4);
+            entity.Property(e => e.DeltaBrierScore).HasPrecision(9, 4);
+
+            entity.Property(e => e.ResultPayloadJson).IsRequired();
+
+            // History is always read for one book, newest first: the index serves both halves.
+            entity.HasIndex(e => new { e.Horizon, e.EvaluatedAtUtc });
         });
     }
 }

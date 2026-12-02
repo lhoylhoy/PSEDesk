@@ -290,6 +290,7 @@ builder.Services.AddScoped<ISignalRepository, SignalRepository>();
 builder.Services.AddScoped<IPortfolioRepository, PortfolioRepository>();
 builder.Services.AddScoped<ProbabilisticEdgeService>();
 builder.Services.AddScoped<SignalOutcomeService>();
+builder.Services.AddScoped<AccuracyReportService>();
 builder.Services.AddScoped<SignalPipelineService>();
 builder.Services.AddScoped<PortfolioService>();
 builder.Services.AddScoped<TickerResearchService>();

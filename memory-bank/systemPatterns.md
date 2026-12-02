@@ -134,6 +134,15 @@ the macro dials and the retrieved rules are prompt text the desk would otherwise
   `ScorecardDialog` ("Screening funnel" / Simple mode "What it passed on").
 - **Deliberately not built:** retention/pruning (~1,100 rows per session today, trivial for SQLite), and provider-level skips (a name dropped for `< 200` bars or a stale Edge close never reaches `Screen`, so it has no row yet).
 
+### The readiness report and the persisted benchmark (2026-12-02)
+- **Three evidence streams, one answer.** The scorecard grades what the desk bought, the funnel grades what it refused, and `PromptEvalRuns` grades the model against the deterministic screen. `AccuracyReportService.BuildAsync(asOfDate)` puts all three (plus the five-year holdout and the re-graded market-direction calls) into `AccuracyReportDto` — four `HorizonAccuracyRowDto` rows, each with the live ledger, the endorsed-only `ActionableRecordDto`, `FunnelLiftDto`, `HoldoutAccuracyDto`, the newest `PromptEvalHistoryItemDto`, five `ReadinessGateDto` and one verdict, plus the same five gates folded across all four books.
+- **`PENDING` is not a pass and `FAIL` is not a small sample.** `SAMPLE_SIZE` (≥ 30 graded endorsed picks), `POSITIVE_EXPECTANCY` (mean realized net R > 0 after fees), `CALIBRATION_HONEST` (profit Brier ≤ 0.25 and ECE ≤ 10 pp), `LLM_BEATS_QUANT` and `HOLDOUT_EDGE` (model active **and** trained Brier < prior). A gate with no measurement is `PENDING`; a gate is `FAIL` only on evidence that exists and is negative; `PROVEN` needs every gate to pass, `FAILING` needs one to fail, `UNPROVEN` is the honest remainder. Gates always read the endorsed record (`TRADE` + `SMALL_SIZE`) through `SignalOutcomeSemantics`, never the all-picks headline that includes negative-expectancy `WATCH_ONLY`.
+- **The newest stored benchmark outranks the live read.** `LLM_BEATS_QUANT` prefers the latest `PromptEvalRuns` row for the book (LLM top-three win rate ≥ quant **and** mean realized net R ≥ quant) and only falls back to the live `RankingQuality` top-three ledger when no run exists. `POST /api/signals/eval-llm` therefore **persists before it answers**; `GET /api/signals/eval-llm?horizon=&limit=` reads the history newest-first (limit clamped 1..50, repository clamps 1..200), and `GET /api/signals/accuracy` carries no horizon because the report is cross-horizon by design.
+- **Market direction is re-graded from the tape, not trusted from the stored call.** Each stored snapshot is re-evaluated by today's deterministic regime rules and graded on the PSEi return `ForwardWindowSessions = WEEK.ForwardWindowBars` stored sessions later. `BE_SELECTIVE` is neutral by construction (reported, never scored), a missing or zero close stays unresolved, and a call inside the last window sessions has no forward return yet — so the headline accuracy is over `resolvedCalls`, never over `calls`.
+- **Units live in the formatters.** Cohort rates are fractions (`0.66`) and calibration error is in points (`33.2`), so `FormatRate` × 100 and `FormatPct` does not; swapping them silently changes the sentence that justifies a gate. The terminal follows the same split (`formatProbability` for fractions, `pts` for points) and the copy lives in `lib/accuracyLabels.ts`, which falls back to the server's own string for an unknown gate/status/verdict.
+- **`ResultPayloadJson` is an audit trail, not a source of truth.** The flat columns are the queryable answer (`HasPrecision(9,4)` on every rate/R/Brier column, index `(Horizon, EvaluatedAtUtc)`); the payload is written with `JsonSerializerDefaults.Web` and replayed by `PromptEvalRunMapper.ToHistoryItem`, which degrades to an empty session list on a `JsonException` instead of failing the history read.
+- **`ISignalRepository` grew three default-implemented members** (`GetAllSnapshotsAsync`, `SavePromptEvalRunAsync`, `GetPromptEvalRunsAsync`) so the existing test doubles keep compiling; `SignalRepository` overrides them, and the new accuracy stub throws `NotSupportedException` on any unused member so a future accidental read is a failure rather than a silent zero.
+
 ### Self-training money manager (closed loop)
 - **One learned book per horizon.** `TrainedHorizonModel` stores an 18-factor logistic residual fit (`TrainedModelFeatures` 0..13 + `dist_from_sma150_pct`, `market_breadth_above_sma50_pct`, `index_realized_vol_20d_pct`, `sector_composite_score`), train-only means/scales, conditional payoff stats (`ConditionalAvgWinR`, `ConditionalAvgLossR`), and a winsorized Ridge `ExpectedR` head (`ExpectedRWeightsJson`). `MoneyManagerTrainingService.BuildTrials` builds a causal daily macro/breadth/sector context (`BuildCausalDailyContext`) and simulates execution with tick-grid plan, effective fee, `+1R`/`+1.5R` ladder, and causal index regime, keeping names clearing the PHP 5M turnover floor.
 - **The model learns a calibrated residual, without payoff weighting distortion or collinear redundancy.** `FitFeatureStats` auto-prunes low-coverage (`< 25`), near-constant, minority-class `< 25`, and `|r| >= 0.95` collinear features (`above_sma_150` drops cleanly when collinear with `stage_2`). `ComputeSampleWeights` uses cluster weighting (`1/√(signals that date)`) without `|RealizedR|` distortion so binary outcome probabilities stay unbiased. `LearnedEdgeModel.ResidualTilt` applies full `Intercept` calibration unclipped while keeping the 50%-blended `FeatureLogOdds` tilt capped at `±6pp`.
@@ -586,6 +595,19 @@ TrainedHorizonModel (unique Horizon)
   LiveDrift (enum as string, default STABLE), LiveDriftGradedPicks (int)
   (IsActive=false is a stored, published PRIOR_FALLBACK — never an input to live pricing;
    LiveDrift is the persisted throttle verdict, so its release hysteresis survives a restart)
+
+PromptEvalRun (append-only benchmark ledger; index Horizon + EvaluatedAtUtc)
+  Id, EvaluatedAtUtc, Horizon (enum as string, 16), Engine (128), Model (128),
+  LookbackDays, SessionsRequested, SessionsEvaluated,
+  Llm/Quant × (TotalPicks, FilledPicks, UnfilledPicks, FillRate, WinRate, MeanRealizedNetR,
+               ProfitFactor, BrierScore, Top3Resolved, Top3WinRate, Top3MeanRealizedNetR)
+               — every rate/R/Brier column HasPrecision(9,4),
+  MeanSpearmanRho (decimal? — null when too few sessions were ranked),
+  DeltaWinRatePct, DeltaMeanRealizedNetR, DeltaBrierScore,
+  TotalPromptTokens, TotalCompletionTokens, TotalLatencyMs,
+  ResultPayloadJson (per-session audit trail; flat columns are authoritative)
+  (a benchmark is evidence: a newer run is APPENDED, never a replacement, and the newest row
+   is the one LLM_BEATS_QUANT cites)
 ```
 
 ## Conventions

@@ -78,6 +78,7 @@ Philippine equity research is noisy: thin names can look technically perfect unt
 - Switching horizon visibly changes the mandate, the stance line and the retrieved playbooks, not just the label.
 - Every citation shown in the ticker dialog exists in the retrieved set; no thesis can cite a rule the desk did not supply.
 - Unreported upstream figures are visibly unreported rather than silently zeroed.
+- The desk answers "can this be trusted yet?" without being asked to look confident: one report names the five gates that would prove or break the claim, passes one only on evidence that exists, says "not proven yet" when the sample is too thin, and keeps every LLM-versus-Quant benchmark so a newer bad run cannot be hidden by an older good one.
 - A reviewer can explain every exit from the previous list using persisted data alone.
 - Every refusal is falsifiable, not just every bet: the names the screen filtered out are stored with the reason that removed them and the plan the desk would have issued, so the liquidity floor, the trap screen and the 25-name cap can be argued with evidence instead of taken on trust. A refused name is graded in R on the same ladder as a pick and never counted as one.
 

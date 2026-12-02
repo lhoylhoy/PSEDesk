@@ -1273,3 +1273,131 @@ export interface PromptEvalResult {
   sessions: PromptEvalSession[];
 }
 
+/**
+ * One persisted LLM-versus-Quant benchmark, re-read from history. A benchmark is evidence, so each
+ * run is kept: the flat summaries are the queryable answer and `sessions` is the audit trail that
+ * was stored with them.
+ */
+export interface PromptEvalHistoryItem {
+  id: number;
+  evaluatedAtUtc: string;
+  horizon: Horizon | string;
+  engine: string;
+  model: string;
+  lookbackDays: number;
+  sessionsRequested: number;
+  sessionsEvaluated: number;
+  llmSummary: PromptEvalCohortSummary;
+  quantBaselineSummary: PromptEvalCohortSummary;
+  meanSpearmanRho: number | null;
+  deltaWinRatePct: number;
+  deltaMeanRealizedNetR: number;
+  deltaBrierScore: number;
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
+  totalLatencyMs: number;
+  sessions: PromptEvalSession[];
+}
+
+/** PASS is earned evidence; FAIL is negative evidence; PENDING means nothing has been measured. */
+export type AccuracyGateStatus = 'PASS' | 'FAIL' | 'PENDING';
+
+export type AccuracyGateName =
+  | 'SAMPLE_SIZE'
+  | 'POSITIVE_EXPECTANCY'
+  | 'CALIBRATION_HONEST'
+  | 'LLM_BEATS_QUANT'
+  | 'HOLDOUT_EDGE';
+
+/** PROVEN needs every gate to pass; FAILING needs one gate to have failed on real evidence. */
+export type AccuracyVerdict = 'PROVEN' | 'UNPROVEN' | 'FAILING';
+
+/** One readiness gate, with the figures that decided it spelled out in `detail`. */
+export interface ReadinessGate {
+  gate: AccuracyGateName | string;
+  status: AccuracyGateStatus | string;
+  detail: string;
+}
+
+/** What the desk's own filter bought versus the names it refused, both measured in R. */
+export interface FunnelLift {
+  picked: FunnelCohortMetrics;
+  modelSkipped: FunnelCohortMetrics;
+  screenExcluded: FunnelCohortMetrics;
+  winRateLiftVsModelSkippedPct: number;
+  averageRealizedRLiftVsModelSkipped: number;
+  winRateLiftVsScreenExcludedPct: number;
+  averageRealizedRLiftVsScreenExcluded: number;
+}
+
+/** The five-year holdout model for one book. Inactive means the prior still prices the book. */
+export interface HoldoutAccuracy {
+  hasModel: boolean;
+  isActive: boolean;
+  status: TrainedModelStatus | string;
+  trainedAtUtc: string | null;
+  trainEndDate: string | null;
+  trainSampleCount: number;
+  validationSampleCount: number;
+  baselineBrierScore: number | null;
+  trainedBrierScore: number | null;
+  validationExpectancyR: number | null;
+}
+
+/** One book's half of the accuracy report. */
+export interface HorizonAccuracyRow {
+  horizon: Horizon | string;
+  totalPicks: number;
+  resolvedCount: number;
+  openCount: number;
+  winRate: number;
+  expectancyR: number;
+  profitFactor: number;
+  forecastedCount: number;
+  brierScore: number;
+  expectedCalibrationErrorPct: number;
+  /** TRADE + SMALL_SIZE only; null until at least one endorsed pick resolves. */
+  endorsed: ActionableRecord | null;
+  funnelLift: FunnelLift;
+  holdout: HoldoutAccuracy;
+  latestLlmEval: PromptEvalHistoryItem | null;
+  gates: ReadinessGate[];
+  verdict: AccuracyVerdict | string;
+}
+
+/** One market-call bucket. `BE_SELECTIVE` is neutral: a "do less" call, not a directional bet. */
+export interface MarketDirectionCallBucket {
+  call: MarketCall | string;
+  calls: number;
+  resolvedCalls: number;
+  correctCalls: number;
+  accuracyPct: number;
+  averageForwardReturnPct: number;
+  positiveForwardReturnPct: number;
+  isNeutral: boolean;
+}
+
+/**
+ * Did the market-direction call actually call the market? Each stored session is re-graded against
+ * the PSEi return `forwardWindowSessions` stored sessions later.
+ */
+export interface MarketDirectionAccuracy {
+  forwardWindowSessions: number;
+  totalSnapshots: number;
+  resolvedCalls: number;
+  correctCalls: number;
+  accuracyPct: number;
+  calls: MarketDirectionCallBucket[];
+}
+
+/** Cross-horizon accuracy and readiness: `GET /api/signals/accuracy`. */
+export interface AccuracyReport {
+  asOfDate: string;
+  generatedAtUtc: string;
+  overallVerdict: AccuracyVerdict | string;
+  horizons: HorizonAccuracyRow[];
+  overallGates: ReadinessGate[];
+  marketDirection: MarketDirectionAccuracy;
+}
+
+

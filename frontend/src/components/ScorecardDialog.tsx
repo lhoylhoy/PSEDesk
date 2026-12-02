@@ -9,6 +9,7 @@ import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../lib/query
 import { formatProbability, formatR } from '../lib/riskSizing';
 import type { ViewMode } from '../lib/viewMode';
 import { VerdictBadge } from './VerdictBadge';
+import { AccuracyBenchmarkPanel } from './AccuracyBenchmarkPanel';
 import { BacktestPanel } from './BacktestPanel';
 import { FunnelAuditPanel } from './FunnelAuditPanel';
 import { ModelTrainerPanel } from './ModelTrainerPanel';
@@ -93,7 +94,9 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
   const [scorecard, setScorecard] = useState<SignalScorecard | null>(null);
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<'scorecard' | 'replay' | 'trainer' | 'funnel'>('scorecard');
+  const [view, setView] = useState<
+    'scorecard' | 'replay' | 'trainer' | 'funnel' | 'accuracy'
+  >('scorecard');
 
   useEffect(() => {
     if (!open) {
@@ -202,10 +205,16 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
         </DialogStickyHeader>
 
         <div className="mt-3">
-          <Tabs value={view} onValueChange={(value) => setView(value as 'scorecard' | 'replay' | 'trainer' | 'funnel')}>
+          <Tabs
+            value={view}
+            onValueChange={(value) =>
+              setView(value as 'scorecard' | 'replay' | 'trainer' | 'funnel' | 'accuracy')
+            }
+          >
             <TabsList className="max-w-full">
               <TabsTrigger value="scorecard">{simple ? 'Past Results' : 'Forward scorecard'}</TabsTrigger>
               <TabsTrigger value="funnel">{simple ? 'What it passed on' : 'Screening funnel'}</TabsTrigger>
+              <TabsTrigger value="accuracy">{simple ? 'Can we trust it?' : 'Accuracy & AI test'}</TabsTrigger>
               <TabsTrigger value="replay">{simple ? 'Backtest (simulation)' : 'Walk-forward replay'}</TabsTrigger>
               <TabsTrigger value="trainer">{simple ? 'Desk Robot' : 'Learned edge'}</TabsTrigger>
             </TabsList>
@@ -666,6 +675,7 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
         ) : null}
 
         {view === 'funnel' ? <FunnelAuditPanel horizon={horizon} viewMode={viewMode} /> : null}
+        {view === 'accuracy' ? <AccuracyBenchmarkPanel horizon={horizon} viewMode={viewMode} /> : null}
         {view === 'replay' ? <BacktestPanel horizon={horizon} viewMode={viewMode} /> : null}
         {view === 'trainer' ? <ModelTrainerPanel horizon={horizon} viewMode={viewMode} /> : null}
       </DialogContent>

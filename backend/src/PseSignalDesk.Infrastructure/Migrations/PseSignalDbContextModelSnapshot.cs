@@ -553,6 +553,155 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.ToTable("PortfolioTrades", (string)null);
                 });
 
+            modelBuilder.Entity("PseSignalDesk.Domain.Entities.PromptEvalRun", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("DeltaBrierScore")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("DeltaMeanRealizedNetR")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("DeltaWinRatePct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Engine")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("EvaluatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Horizon")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("LlmBrierScore")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("LlmFillRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("LlmFilledPicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("LlmMeanRealizedNetR")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("LlmProfitFactor")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("LlmTop3MeanRealizedNetR")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("LlmTop3Resolved")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("LlmTop3WinRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("LlmTotalPicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("LlmUnfilledPicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("LlmWinRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("LookbackDays")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("MeanSpearmanRho")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("QuantBrierScore")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("QuantFillRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("QuantFilledPicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("QuantMeanRealizedNetR")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("QuantProfitFactor")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("QuantTop3MeanRealizedNetR")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("QuantTop3Resolved")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("QuantTop3WinRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("QuantTotalPicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("QuantUnfilledPicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("QuantWinRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResultPayloadJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SessionsEvaluated")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SessionsRequested")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TotalCompletionTokens")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TotalLatencyMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TotalPromptTokens")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Horizon", "EvaluatedAtUtc");
+
+                    b.ToTable("PromptEvalRuns", (string)null);
+                });
+
             modelBuilder.Entity("PseSignalDesk.Domain.Entities.SignalDrop", b =>
                 {
                     b.Property<int>("Id")

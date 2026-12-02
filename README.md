@@ -26,6 +26,7 @@ A full-stack research notebook for the Philippine Stock Exchange: a .NET 10 Clea
 - **Order tickets, not guesses.** Each pick carries a server-computed **order ticket** against the stored account equity: whole board lots, the all-in buy outlay including the buy leg, fee-paid peso risk and reward, and the break-even stop tick. The terminal renders those numbers; `lib/riskSizing.ts` only falls back to a local budget conversion for legacy runs with no ticket.
 - **Mandatory pre-mortem.** Each pick carries a `bear_case`: the specific tape action that invalidates the thesis, written before the trade. If the model omits it, the server writes a deterministic fallback naming the stop, the overhead resistance and the shrunk probability.
 - **Self-grading, and self-replaying.** A **forward-outcome ledger** re-reads the real OHLC sessions after each run date, grades every open pick (`WIN_TARGET` / `LOSS_STOP` / `EXPIRED_WIN` / `EXPIRED_LOSS` / `UNFILLED`, conservative on same-session stop+target ties and only grading a plan the tape actually filled), stores realized R after fees and exposes `GET /api/signals/scorecard`: win rate, expectancy in R, profit factor, **Brier calibration**, per-verdict breakdown and the recent resolved picks. `GET /api/signals/backtest` replays the horizon's **own** entry/stop/time-stop rules causally on the real tape with the live book's money rules — up to five concurrent slots, 6% portfolio heat, two names and 35% of equity per sector, fractional Kelly, a 5%/10% drawdown governor, board-lot slippage on every round trip and a `+1R` break-even → `+1.5R` EMA20 exit ladder — prefix-only with no look-ahead, and returns the equity curve against a **PSEi buy-and-hold benchmark** plus alpha, drawdown, expectancy, Sharpe/Calmar and every simulated round trip. The **refused cohort is graded too**: every funnel row carries the reference plan the screen would have issued for that name, and the same resolution pass walks it through the same barrier ladder a pick goes through, so the liquidity floor, the trap screen, the 25-name cap and the model's own ranking can be measured against what they turned away instead of assumed correct. A funnel row is never a bet — it stays out of the scorecard, the Brier score, the calibration offset, the verdict counts and the prompt's track record, and the pass still returns the pick count only.
+- **It answers "can this be trusted yet?" itself.** `GET /api/signals/accuracy` puts every evidence stream the desk owns into one payload — the live ledger, the **endorsed-only** record (TRADE + SMALL_SIZE, never the negative-expectancy WATCH_ONLY rows the headline also counts), the funnel lift, the five-year holdout, the newest persisted LLM-versus-Quant benchmark and the market-direction calls **re-graded today** from the stored tape — under five readiness gates: `SAMPLE_SIZE` (≥ 30 graded endorsed picks), `POSITIVE_EXPECTANCY`, `CALIBRATION_HONEST` (profit Brier ≤ 0.25 and calibration error ≤ 10 points), `LLM_BEATS_QUANT` and `HOLDOUT_EDGE`. A gate is `PASS` **only on evidence that exists**, `PENDING` when the measurement is missing and `FAIL` when the evidence is negative, so a thin book reads "not proven yet" instead of a flattering zero; the verdict is `PROVEN` only if every gate passes, `FAILING` if one fails. Every benchmark is stored in `PromptEvalRuns` (`GET`/`POST /api/signals/eval-llm`), so the gate cites the newest run rather than a memory of it, and the scorecard sheet's **Accuracy & AI test** tab shows the report and can run the paid test in place.
 - **Learns from its own ledger, inside published bounds.** One logistic money-manager model per horizon is refit weekly from the desk's own ATR-barrier history. It learns a **residual over the structural prior** (`eta = logit(prior) + β₀ + w·z`) on a purged, embargoed 70/30 split, and is promoted only when the held-out slice holds ≥25 trades, it beats the neutral prior's **Brier and log-loss**, and its policy expectancy is positive. Anything else is stored and shown as `PRIOR_FALLBACK` and is structurally unable to price (`LearnedEdgeModel.FromActive` returns `null`). A promoted model may tilt the live win probability by at most ±6 points and rescale the Quarter-Kelly stake — a bound the 2026-11-28 refit re-tested (it improved the held-out Brier on all four books but left funded expectancy negative on three) and left in place. A factor the **training slice itself never observed** carries no weight at all: a column seen in fewer than 25 training trades is stored with a neutral mean, unit scale and a zero coefficient, so live odds cannot be priced off a factor the fit never faced — which is exactly what keeps the trailing dividend yield honest today, because the exchange's dividends table only lists about a year of ex-dates and the fit's own slice ends before them. `GET /api/signals/model`, `POST /api/signals/train`, `POST /api/signals/train-all` and `GET /api/signals/desk-memory` publish the books, the refit and the realized record — win rate, expectancy, sectors that paid/bled, recent stop-outs, ranked factor weights — which the prompt prints as `DESK_TRACK_RECORD_AND_LEARNED_EDGE` and `RECENT_STOP_OUTS`. A rejected fit is never hidden.
 - **Two ways to read the same payload.** **Simple** (the default) is a **list of trade signals**: one compact call bar (traffic light, one instruction, one sentence — the score, reasons and sector money flows behind *Why this call*), then one row per pick with the company name, the verdict, the buy/target/cut-loss prices and where the price sits against the model's entry band. Clicking a row opens its detail sheet with the whole why: the thesis, the four-step plan (buy band, cut-loss, break-even lock, trail trigger), the server order ticket, the chance it reaches the target, what would prove it wrong and the raw math. **Pro** restores the dense 14-column table, nine regime tiles, rotation strip, governor/slippage tiles and the Knowledge Base action for readers who already work in odds, R:R and Kelly sizing. Both read the same run and the same endpoint; the choice persists per browser, the palette follows the reader's local clock (**light 06:00–18:00**, dark overnight), and one layout reflows from a 320px phone (bottom sheets, stacked rows, scrolling tab rail) to a 2560px desktop. A first-run legal gate must be accepted before anything renders.
 - **Research on demand.** `GET /api/research/{symbol}` prices any PSE ticker, in the catalog or not: live OHLCV, ATR plan snapped to the tick grid, calibrated odds, the server order ticket, trap flags, liquidity-floor verdict, recent disclosures and the pre-mortem. A ticker with no usable history answers `503` instead of a placeholder.
@@ -59,9 +60,10 @@ backend/
                                    # Ollama clients, RAG store, scheduler
     PseSignalDesk.WebApi/           # controllers (signals, research, portfolio, knowledge), compliance + 499
                                    # middleware, DI wiring, appsettings, EF migrations
-  tests/PseSignalDesk.Tests/        # 799 xUnit cases (798 run + 1 skipped benchmark): board lot, quant,
+  tests/PseSignalDesk.Tests/        # 808 xUnit cases (807 run + 1 skipped benchmark): board lot, quant,
                                    # edge, tickets, portfolio, research/backtest, golden snapshots,
-                                   # outcome/training/funnel audit, drift policy, market direction/wave,
+                                   # outcome/training/funnel audit, accuracy readiness gates + persisted
+                                   # benchmark, drift policy, market direction/wave,
                                    # classifier, parser, pipeline, knowledge,
                                    # provider + download cache, prompt, compliance, security headers,
                                    # calendar coverage, cancellation middleware
@@ -283,6 +285,21 @@ curl "http://localhost:5236/api/signals/funnel?horizon=WEEK"
 
 It reports the picked, ranked-but-not-picked and excluded cohorts side by side, the refusal reason behind every disposition, the same names banded by 20-day turnover so the PHP 5M floor can be re-tested, and the worst losses it avoided against the best winners it missed. It is a control group: its rows never enter the scorecard's KPIs, its Brier score or its verdict counts. Empty until a screening run has executed since the funnel table was added.
 
+The accuracy report answers the one question neither of those can:
+
+```bash
+curl "http://localhost:5236/api/signals/accuracy"
+```
+
+One payload for all four books: the live ledger, the endorsed-only record (TRADE + SMALL_SIZE), the funnel lift, the five-year holdout, the newest stored LLM-versus-Quant benchmark and a market-direction call re-graded from the stored tape — under five readiness gates (`SAMPLE_SIZE`, `POSITIVE_EXPECTANCY`, `CALIBRATION_HONEST`, `LLM_BEATS_QUANT`, `HOLDOUT_EDGE`) and one verdict. A gate is `PASS` only on evidence that exists, `PENDING` when the measurement is missing and `FAIL` when the evidence is negative, so a thin book reads "not proven yet" instead of a flattering zero. The verdict is `PROVEN` when every gate passes, `FAILING` when one fails and `UNPROVEN` otherwise.
+
+Every LLM-versus-Quant benchmark is persisted, so a run can be compared with the one before it and the `LLM_BEATS_QUANT` gate cites the newest one:
+
+```bash
+curl "http://localhost:5236/api/signals/eval-llm?horizon=WEEK&limit=10"
+curl -X POST "http://localhost:5236/api/signals/eval-llm?horizon=WEEK&sessions=5"   # one paid model call
+```
+
 ### 4. Curate the knowledge base
 
 ```bash
@@ -356,6 +373,9 @@ The blotter is paper-only: no broker connection, no order routing. It exists so 
 | `GET` | `/api/signals/ticker/{symbol}/history?horizon=WEEK` | Rank/conviction/level history for one ticker (incl. odds and realized R) |
 | `GET` | `/api/signals/scorecard?horizon=WEEK` | Forward-outcome scorecard: win rate, expectancy, profit factor, Brier calibration, verdict breakdown, recent resolved picks |
 | `GET` | `/api/signals/funnel?horizon=WEEK` | Screening-funnel audit: three graded cohorts (picked / ranked-not-picked / excluded), per-disposition reasons, liquidity-floor sensitivity bands, worst avoided losses and best missed winners — a control group, never part of the scorecard |
+| `GET` | `/api/signals/accuracy` | Cross-horizon accuracy and readiness: four books × five PASS/FAIL/PENDING gates, the endorsed-only record, funnel lift, holdout, newest stored benchmark and re-graded market-direction calls |
+| `GET` | `/api/signals/eval-llm?horizon=WEEK&limit=10` | Persisted LLM-versus-Quant benchmark history for one book, newest first |
+| `POST` | `/api/signals/eval-llm?horizon=WEEK&sessions=5` | Run one walk-forward benchmark (one paid model call) and **store it before answering** (`400` no key, `502` generation, `409` a run already in progress) |
 | `GET` | `/api/signals/backtest?horizon=WEEK` | Causal walk-forward replay of the horizon's own rules (multi-slot equity curve, benchmark/alpha, drawdown, expectancy, trades) |
 | `GET` | `/api/signals/model?horizon=WEEK` | Learned money-manager book(s): status, held-out scores, factor weights |
 | `POST` | `/api/signals/train?horizon=WEEK` | Refit one horizon's model from the live tape (`503` on an empty feed) |
@@ -394,8 +414,8 @@ Failures use RFC 7807 `ProblemDetails`: `400` missing Ollama key, bad input, emp
 ## Tests
 
 ```bash
-cd backend && dotnet test PseSignalDesk.slnx    # 798 passing + 1 skipped (manual replay benchmark)
-cd frontend && npm test                       # 105 passing (node:test, no DOM)
+cd backend && dotnet test PseSignalDesk.slnx    # 807 passing + 1 skipped (manual replay benchmark)
+cd frontend && npm test                       # 110 passing (node:test, no DOM)
 cd frontend && npm run build                  # tsc --noEmit + vite build
 ```
 

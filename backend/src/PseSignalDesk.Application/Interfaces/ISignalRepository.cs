@@ -66,6 +66,34 @@ public interface ISignalRepository
         IReadOnlyList<SignalFunnelEntry> entries,
         CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    /// <summary>
+    /// Every stored market snapshot, oldest first, used to grade the desk's market-direction calls
+    /// against the PSEi return that followed them. Defaulted so a test double that only serves a
+    /// single session keeps compiling; the real repository always implements it.
+    /// </summary>
+    Task<IReadOnlyList<DailyMarketSnapshot>> GetAllSnapshotsAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<DailyMarketSnapshot>>(Array.Empty<DailyMarketSnapshot>());
+
+    /// <summary>
+    /// Appends one completed LLM-versus-Quant benchmark. A benchmark is evidence, not a setting, so
+    /// every call is kept as its own history row instead of replacing the previous answer.
+    /// </summary>
+    Task SavePromptEvalRunAsync(
+        PromptEvalRun run,
+        CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
+    /// <summary>
+    /// Persisted benchmark history for one book, newest first. Defaulted so lightweight test doubles
+    /// written before the benchmark history existed still compile.
+    /// </summary>
+    Task<IReadOnlyList<PromptEvalRun>> GetPromptEvalRunsAsync(
+        SignalHorizon horizon,
+        int limit = 10,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<PromptEvalRun>>(Array.Empty<PromptEvalRun>());
+
     Task SaveMarketDataAsync(
         MarketDataBatch batch,
         IReadOnlyList<StockDailyMetric> metrics,

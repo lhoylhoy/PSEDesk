@@ -2,10 +2,12 @@
 
 **Status snapshot:** 2026-12-02 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, a **graded screening-funnel audit** (every name the screen evaluates is stored with the disposition that refused it and graded in R), benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
 
-**Latest verification:** **798 backend tests green + 1 skipped (799 total) / 105 frontend tests green**
-(2026-12-02; newest pass is the **Simple/Pro UI pass** — the scorecard family keeps its plain half on screen
-and pushes its mechanical half one drawer down in Simple, while Pro is unchanged: frontend **105/105**,
-`tsc --noEmit` + `npm run build` clean, backend untouched. Before it, **recommendations-plan Phase P1** — the screening funnel is published:
+**Latest verification:** **807 backend tests green + 1 skipped (808 total) / 110 frontend tests green**
+(2026-12-02; newest pass is the **accuracy & AI-test report** — `PromptEvalRuns` persists every
+LLM-versus-Quant benchmark, `GET /api/signals/accuracy` answers "can any of this be trusted yet?" across
+all four books with five PASS/FAIL/PENDING readiness gates, and the scorecard sheet gains a fifth tab
+("Accuracy & AI test" / Simple "Can we trust it?"). Before it, the **Simple/Pro UI pass** — the scorecard family keeps its plain half on screen
+and pushes its mechanical half one drawer down in Simple, while Pro is unchanged. Before it, **recommendations-plan Phase P1** — the screening funnel is published:
 `GET /api/signals/funnel?horizon=` grades the refused half of every screen into three cohorts, a
 per-disposition table with the commonest server-written reasons, a liquidity-floor sensitivity table
 (`<₱1M` / `₱1M–₱3M` / `₱3M–₱5M` / `≥₱5M` by `min(avg, median)` turnover) and the worst avoided losses /
@@ -21,6 +23,45 @@ and the model's own ranking stop being unfalsifiable (backend was 773+1 before i
 2026-12-01 calibration-semantics + outcome-cause pass: `WinProbability` is graded only against the event
 it actually names, “profitable after fees”, through one `SignalOutcomeSemantics` seam, and every
 resolution records a deterministic `SignalOutcomeCause`. **No golden snapshot moved.**)
+
+## Accuracy & AI-test report (2026-12-02 — "show me whether the desk is actually any good")
+
+The scorecard grades one book's picks and the funnel grades what the screen refused, but nothing
+answered the reader's real question, and every `LLM_BEATS_QUANT` benchmark was thrown away the moment
+the JSON left the process. This pass stores the benchmark and publishes one cross-horizon report.
+
+| Change | Where | Evidence |
+| --- | --- | --- |
+| `PromptEvalRun` entity + `PromptEvalRuns` table (flat cohort columns, `ResultPayloadJson` audit trail, index `(Horizon, EvaluatedAtUtc)`) | `Domain/Entities/PromptEvalRun.cs`, `PseSignalDbContext`, migration `20261202062717_AddPromptEvalRuns` | applied live, table created with 0 rows, `integrity_check` `ok` |
+| `GetAllSnapshotsAsync` / `SavePromptEvalRunAsync` / `GetPromptEvalRunsAsync` | `ISignalRepository` (default implementations) + `SignalRepository` | defaults keep every unrelated test double compiling; the new stub throws on unused members |
+| `AccuracyReportService.BuildAsync(asOfDate)` → `AccuracyReportDto` | `Application/Services/AccuracyReportService.cs`, `Application/Models/AccuracyDtos.cs` | 4 horizon rows × 5 gates + overall gates, `PROVEN`/`UNPROVEN`/`FAILING` |
+| `GET /api/signals/accuracy`, `GET /api/signals/eval-llm`, `POST /api/signals/eval-llm` now persists | `SignalsController` | POST saves before the response leaves |
+| `AccuracyBenchmarkPanel` as the fifth scorecard tab | `frontend/src/components/AccuracyBenchmarkPanel.tsx`, `ScorecardDialog.tsx` | `signalsApi.accuracy` + `evalLlmHistory`, `queryKeys.accuracy` (60 s) / `evalHistory` (30 s) |
+
+- **A gate may only pass on evidence that exists.** `SAMPLE_SIZE` (≥ 30 graded endorsed picks),
+  `POSITIVE_EXPECTANCY`, `CALIBRATION_HONEST` (profit Brier ≤ 0.25, ECE ≤ 10 pp),
+  `LLM_BEATS_QUANT` and `HOLDOUT_EDGE`. Missing measurement is `PENDING`; `FAIL` means the evidence
+  exists and points the wrong way; `UNPROVEN` is "nothing failed, not everything is measured yet".
+- **Endorsed record only.** Every gate reads `TRADE + SMALL_SIZE` rows through `SignalOutcomeSemantics`;
+  the all-picks headline (which includes negative-expectancy `WATCH_ONLY`) can never make a gate pass.
+- **The newest stored benchmark outranks the live ranking read.** `LLM_BEATS_QUANT` prefers
+  `PromptEvalRuns` for the book and falls back to the live top-three ledger only when no run exists.
+- **Market direction is re-graded, not trusted.** Each stored session is re-evaluated by today's
+  deterministic rules and graded on the PSEi return `ForwardWindowSessions` stored sessions later
+  (`WEEK.ForwardWindowBars`); `BE_SELECTIVE` is neutral and excluded; a missing/zero close stays unresolved.
+- **Units are pinned.** Cohort rates are fractions and calibration error is in points, so `FormatRate`
+  multiplies by 100 and `FormatPct` does not; the two formatters must never be swapped.
+- **Live proof** (`:5242`/`:5244`, dev DB): `GET /api/signals/accuracy` → `FAILING`,
+  `SAMPLE_SIZE PENDING (3 endorsed graded / 30 needed)`, `POSITIVE_EXPECTANCY FAIL (-1.00R)`,
+  `CALIBRATION_HONEST FAIL (0.0888 Brier, 33.2pp worst ECE)`, `LLM_BEATS_QUANT PENDING`,
+  `HOLDOUT_EDGE FAIL`; market direction `3 calls / 0 resolved` on a `STAY_IN_CASH` book with no forward
+  close yet; `GET /api/signals/eval-llm?horizon=WEEK` → `[]`. Then
+  `POST /api/signals/eval-llm?horizon=WEEK&sessions=2` → **200 in 63 s** (`deepseek-v4.1-flash`,
+  top-three 0.1667 vs 0.1667, Δ mean realized R **−0.1975**), the run persisted (`Id 1`, `LookbackDays
+  730`, payload 1,305 chars) and `accuracy` flipped `LLM_BEATS_QUANT` to **FAIL** on that evidence.
+- **Verified:** `dotnet build` 0 warnings / 0 errors, `dotnet test` **807 passed + 1 skipped (808)**,
+  `npm test` **110/110**, `npm run build` clean, `PRAGMA integrity_check` `ok`, backup at
+  `/tmp/pse_signals.db.bak-20261202144224`.
 
 ## Simple/Pro UI pass (2026-12-02 — "keep it simple for normal view, technical on Pro")
 

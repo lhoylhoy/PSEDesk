@@ -1,14 +1,102 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-12-02 (sixteenth pass — **Simple is simple, Pro stays technical**: an audit of the plain-English surface found the scorecard family still speaking in R multiples and calibration terms to a reader who never asked for them. `FunnelAuditPanel` now keeps only the three plain cohorts and the two avoided-loss / missed-winner lists on screen — the per-`ScreenDisposition` table and the liquidity-floor sensitivity bands moved behind one `OptionalDisclosure enabled={simple}` drawer ("How the screen graded them"), every column head reads `Looked at / Checked / Never bought / Made money / Typical result / All together` in Simple, the `avg screen score` chip is Pro-only and the closing Brier/calibration disclaimer became one plain sentence. `ScorecardDialog` drops the `PF`/`Brier` chips and the raw *Forecast accuracy* KPI tile from Simple (kept in Pro, drawer re-titled "The maths behind these grades"), words `P(win)` as "chance it gave", hides the `avg` R chip on outcome causes and re-words the legacy/odds-migration notice. `ModelTrainerPanel` loses "12-factor statistical odds model / barrier history", the raw logistic weight and impact % per factor, the "win R ÷ loss R" detail and the Brier/calibration-bias tail of the Simple desk-memory line; "Embargo / bars" became "Cooling-off gap / trading days". Frontend **105/105**, `tsc --noEmit` clean, `npm run build` clean. No backend change, no migration, no golden moved.)
+**Last updated:** 2026-12-02 (seventeenth pass — **the desk now says whether it can be trusted**: every LLM-versus-Quant benchmark is persisted in `PromptEvalRuns` (migration `AddPromptEvalRuns`, applied live, `integrity_check` `ok`) and `GET /api/signals/accuracy` publishes one cross-horizon report — four book rows × five PASS/FAIL/PENDING gates (`SAMPLE_SIZE`, `POSITIVE_EXPECTANCY`, `CALIBRATION_HONEST`, `LLM_BEATS_QUANT`, `HOLDOUT_EDGE`), the endorsed-only record, the funnel lift, the five-year holdout, the newest stored benchmark and a market-direction tape re-graded by today's rules — under one `PROVEN`/`UNPROVEN`/`FAILING` verdict that never turns a missing measurement into a pass; `GET`/`POST /api/signals/eval-llm` read and append that history, a paid run is stored before the response leaves, and the scorecard sheet gains a fifth tab (`Accuracy & AI test` / Simple `Can we trust it?`). Backend **807 passed + 1 skipped (808)**, frontend **110/110**. The previous pass, the sixteenth, was the **Simple/Pro audit**: an audit of the plain-English surface found the scorecard family still speaking in R multiples and calibration terms to a reader who never asked for them. `FunnelAuditPanel` now keeps only the three plain cohorts and the two avoided-loss / missed-winner lists on screen — the per-`ScreenDisposition` table and the liquidity-floor sensitivity bands moved behind one `OptionalDisclosure enabled={simple}` drawer ("How the screen graded them"), every column head reads `Looked at / Checked / Never bought / Made money / Typical result / All together` in Simple, the `avg screen score` chip is Pro-only and the closing Brier/calibration disclaimer became one plain sentence. `ScorecardDialog` drops the `PF`/`Brier` chips and the raw *Forecast accuracy* KPI tile from Simple (kept in Pro, drawer re-titled "The maths behind these grades"), words `P(win)` as "chance it gave", hides the `avg` R chip on outcome causes and re-words the legacy/odds-migration notice. `ModelTrainerPanel` loses "12-factor statistical odds model / barrier history", the raw logistic weight and impact % per factor, the "win R ÷ loss R" detail and the Brier/calibration-bias tail of the Simple desk-memory line; "Embargo / bars" became "Cooling-off gap / trading days". Frontend **105/105**, `tsc --noEmit` clean, `npm run build` clean. No backend change, no migration, no golden moved.)
 
-**Previous pass (fifteenth):** 2026-12-02 — **recommendations plan Phase P1, the funnel is published**: `GET /api/signals/funnel?horizon=` reads `SignalFunnelEntries` back through `SignalOutcomeService.BuildFunnelAuditAsync` as three graded cohorts (picked / ranked-but-not-picked / excluded), a per-`ScreenDisposition` table with the commonest server-written reasons, a **liquidity floor sensitivity** table and the five worst avoided losses / five best missed winners (refused rows only). The DTO is its own surface — nothing touches `SignalScorecardDto`, `ActionableRecord`, Brier, calibration, the verdict counts or `DESK_TRACK_RECORD` — and the scorecard sheet reads it in a second tab ("Screening funnel" / Simple "What it passed on"). Backend **798 + 1 skipped = 799**, frontend **105/105**.
+**Earlier pass (fifteenth):** 2026-12-02 — **recommendations plan Phase P1, the funnel is published**: `GET /api/signals/funnel?horizon=` reads `SignalFunnelEntries` back through `SignalOutcomeService.BuildFunnelAuditAsync` as three graded cohorts (picked / ranked-but-not-picked / excluded), a per-`ScreenDisposition` table with the commonest server-written reasons, a **liquidity floor sensitivity** table and the five worst avoided losses / five best missed winners (refused rows only). The DTO is its own surface — nothing touches `SignalScorecardDto`, `ActionableRecord`, Brier, calibration, the verdict counts or `DESK_TRACK_RECORD` — and the scorecard sheet reads it in a second tab ("Screening funnel" / Simple "What it passed on"). Backend **798 + 1 skipped = 799**, frontend **105/105**.
 
 **Earlier pass (fourteenth):** 2026-12-02 — **recommendations plan Phase P0, operational hygiene**: the ranking call now runs with `think: false` by default (`OllamaCloud:ReasoningEffort = "off"`), so the completion budget is spent on the book rather than a trace that cost a corrective retry on every run; an unauthorised `/api/embed` latches embeddings off **for the process** after one recorded failure and one warning instead of repeating the `401` on every startup seed, upload and query; the terminal now exposes **More → Run All 4 Horizons** (`POST /api/signals/run-all`), which prices the whole session in one batched model call, reuses any stored book and reports newly-priced vs reused in the notice; and `POST /api/signals/train-all` was re-run live, so all four `TrainedHorizonModels` rows are re-fitted and **no horizon stays active on a negative-expectancy fit** — YEAR's stale `-0.0271R` `IsActive = 1` row is now `IsActive = 0`. Backend **793 passed + 1 skipped = 794** (+4 tests), frontend **104/104**, `dotnet build` and `npm run build` clean, no golden moved, SQLite `integrity_check` `ok`.)
 
 **Earlier pass (thirteenth):** the **screening-funnel audit**: `SignalFunnelEntries` + `ScreenDisposition` now persist one row per name the screen evaluated, `QuantitativeFilterService.Screen` returns the candidate list *and* the refused decisions through the same single loop, `ReferenceAtrPlanBuilder` is the one plan ladder for both the prompt and the funnel, and `SignalOutcomeService.ResolveFunnelEntry` grades a refused name through the very `ResolveItem` a pick goes through — so the PHP 5M floor, the trap screen, the 25-name cap and the model's ranking are finally falsifiable. Backend **789 passed + 1 skipped = 790** (+16 tests), frontend **104/104**, `dotnet build` 0 warnings, no golden moved, migration `AddSignalFunnelAudit` applied to the live DB; every repo document swept for the slice — `README.md`, `PRIVACY.md`, `projectbrief.md`, `productContext.md`, `progress.md`, `systemPatterns.md`, `techContext.md`)
-**Last feature pass:** 2026-12-02 (screening-funnel audit — `SignalFunnelEntries`, `ScreenDisposition`, `ScreenResult`, `ReferenceAtrPlanBuilder`, `ResolveFunnelEntry`)
+**Last feature pass:** 2026-12-02 (accuracy & AI-test report — `PromptEvalRun`/`PromptEvalRuns`, `AccuracyReportService`, `GET /api/signals/accuracy`, `GET`/`POST /api/signals/eval-llm` persistence, `AccuracyBenchmarkPanel`)
 **Current task:** make the adviser *genuinely* progressive. Three slices of the ranked learning roadmap are done — the forecast is graded against the event it names with a deterministic cause (twelfth pass), the refused half of every screen is stored and graded in R (thirteenth pass), and that funnel is now **published** with its own endpoint and terminal tab (fifteenth pass). What is left on that roadmap: train on the desk's own ledger instead of a 5-year simulation (`MoneyManagerTrainingService.BuildTrials`), and persist provider-level skips (a name dropped for `< 200` bars or a stale Edge close never reaches `Screen`, so it has no row). Milestone 2 — Phase C: C1 is done and verified; the remaining slices are C2 beta exposure, C3 swap analyzer, C4a capital sleeves (migration) and C4b dividend ledger (migration). The audit backlog is **empty**: A-01 … A-14 are all fixed and documented. On the cost side, **both token-plan slices are done**: slice 1 made a stored book free to re-read and added `run-all`, slice 2 ranks the whole session in one model call. What is left there is measurement, not code — the real token saving needs one live `run-all` with the key loaded (the key exists in user-secrets; run the API in `Development`). The **universe pass** and its **strict follow-up** are done and verified live: nothing compiled decides who can be ranked, who gets attributed, or what the terminal can search. The **LLM is confirmed live** (eleventh pass): the ranking is model-produced, and the `401` from `/api/embed` no longer repeats — it is latched off for the process after one recorded failure (fourteenth pass).
+
+## Session note (2026-12-02, seventeenth pass) — "can any of this be trusted yet?" is now a published answer
+
+Owner asked for persisted benchmark history plus one accuracy/readiness report across all four books.
+Three evidence streams already existed and none was comparable: the scorecard graded what the desk bought,
+the funnel graded what it refused, and the LLM-versus-Quant benchmark was printed once and thrown away.
+This pass stores the third and publishes the comparison.
+
+**What landed**
+
+- **`PromptEvalRun` → `PromptEvalRuns`** (`Domain/Entities/PromptEvalRun.cs`, migration
+  `20261202062717_AddPromptEvalRuns`). A benchmark is evidence, so every run is appended, never replaced:
+  `EvaluatedAtUtc`, `Horizon` (string-converted), `Engine`/`Model`, `LookbackDays`, sessions
+  requested/evaluated, the two flat cohort summaries (10 columns each), `MeanSpearmanRho`, the three
+  deltas, token/latency totals, and `ResultPayloadJson` — the per-session audit trail, written with
+  `JsonSerializerDefaults.Web`. Rate/R/Brier columns are `HasPrecision(9,4)`; index
+  `(Horizon, EvaluatedAtUtc)`; the flat columns are authoritative and the JSON is replay only.
+- **`ISignalRepository` gained three members with default implementations** (`GetAllSnapshotsAsync`,
+  `SavePromptEvalRunAsync`, `GetPromptEvalRunsAsync`), so the existing test doubles keep compiling;
+  `SignalRepository` implements them for real (snapshots `TradeDate` asc; history filtered by horizon,
+  `EvaluatedAtUtc` desc then `Id` desc, limit clamped 1..200; save inserts then `ChangeTracker.Clear()`
+  because the mapper builds a detached entity).
+- **`AccuracyReportService.BuildAsync(asOfDate)`** (`Application/Services/AccuracyReportService.cs`,
+  DTOs in `Application/Models/AccuracyDtos.cs`). Per book: the live ledger, the endorsed-only record
+  (`TRADE` + `SMALL_SIZE`), funnel lift, the five-year holdout, the newest stored benchmark, five gates
+  and a verdict; then the same five gates across all four books.
+- **Honesty is the invariant.** A gate passes only on evidence that exists: `PENDING` when the
+  measurement is missing, `FAIL` only when the evidence is negative, `PROVEN` only when every gate
+  passed, `UNPROVEN` when nothing failed but something is still unmeasured. The live report proves it —
+  `SAMPLE_SIZE PENDING (3 graded / 30 needed)` sits next to `POSITIVE_EXPECTANCY FAIL (-1.00R)` instead
+  of being averaged into one comforting number.
+- **The newest stored benchmark outranks the live ranking read.** `LLM_BEATS_QUANT` prefers
+  `PromptEvalRuns` for the book (top-three win rate ≥ quant **and** mean realized R ≥ quant) and only
+  falls back to the live top-three ledger when no run exists — so the run the reader just triggered is
+  the one the badge cites.
+- **Market direction is re-graded, not trusted.** Each stored session is re-evaluated deterministically,
+  then graded on the PSEi return `ForwardWindowSessions` (`WEEK.ForwardWindowBars`) sessions later.
+  `BE_SELECTIVE` is neutral by construction (reported, never scored); a missing/zero close stays
+  unresolved rather than being graded against a fabricated level.
+- **Units are pinned by formatters.** Cohort rates are fractions (`0.66`) while calibration error is in
+  points (`33.2`), so `FormatRate` × 100 and `FormatPct` does not; the two must never be swapped. The
+  panel follows the same rule (`formatProbability` for fractions, `pts` for points).
+- **Endpoints.** `GET /api/signals/accuracy` (no horizon — the report is cross-horizon);
+  `GET /api/signals/eval-llm?horizon=&limit=` (clamped 1..50, newest first); `POST /api/signals/eval-llm`
+  now **persists before returning**, so the report can cite exactly the run the operator saw.
+- **Terminal.** `AccuracyBenchmarkPanel` is the scorecard sheet's fifth tab (`Accuracy & AI test` /
+  Simple `Can we trust it?`): the verdict, the five checks with tooltips, a market-direction table, one
+  all-four-books table (endorsed only), the stored benchmark with a *Run the test* button (5 sessions,
+  one paid call) and the history list. Simple explains each gate in a sentence and folds the raw numbers
+  into `OptionalDisclosure`; Pro shows the figures inline. New copy lives in `lib/accuracyLabels.ts`,
+  which is total — an unknown gate/status/verdict falls back to the server's own string instead of
+  inventing a word.
+
+**Verified live** (dev DB, `:5242`/`:5244`, backup `/tmp/pse_signals.db.bak-20261202144224`, WAL
+checkpointed, no listener left behind). `GET /api/signals/accuracy` → `FAILING` with `SAMPLE_SIZE
+PENDING (3 endorsed pick(s) graded across all four books (10 endorsed in total); 30 needed)`,
+`POSITIVE_EXPECTANCY FAIL (-1.00R)`, `CALIBRATION_HONEST FAIL (0.0888 profit Brier; worst book ECE
+33.2pp)`, `LLM_BEATS_QUANT PENDING`, `HOLDOUT_EDGE FAIL`; market direction `3 snapshots / 3
+STAY_IN_CASH / 0 resolved` (the stored tape ends 2026-11-27, so no call can be graded yet);
+`GET /api/signals/eval-llm?horizon=WEEK` → `[]`. Then `POST /api/signals/eval-llm?horizon=WEEK&
+sessions=2` → **200 in 63 s** (`deepseek-v4.1-flash`, LLM top-three 0.1667 vs quant 0.1667, Δ mean
+realized R **−0.1975**); the row persisted (`Id 1`, `LookbackDays 730`, payload 1,305 chars) and
+`accuracy` immediately flipped `LLM_BEATS_QUANT` to **FAIL** — *"model-versus-quant proof fails on WEEK
+— the evidence exists and it is negative"*. That is the point of the pass: a paid run now leaves a
+durable, falsifiable mark.
+
+**Tests** — `AccuracyReportServiceTests` (6): an empty ledger is all-`PENDING`/`UNPROVEN` with no
+divide-by-zero; 30 endorsed wins pass the three evidence gates but stay `UNPROVEN` while the LLM and
+holdout gates are unmeasured; 30 endorsed losses are `FAILING`; the **newest** stored benchmark decides
+the LLM gate (an older good run cannot mask a newer bad one); bearish and bullish market calls grade
+correctly and `BE_SELECTIVE` is excluded. `SqlitePromptEvalPersistenceTests` (3): a second run appends
+and never replaces, history filters by horizon with the limit clamped, and the payload replays session
+by session. Frontend `accuracyLabels.test.ts` (5) pins the gate names/explanations, that `PENDING` never
+reads as a pass, that `UNPROVEN` is distinct from `FAILING`, and that the benchmark sentence agrees with
+the gate's own two conditions.
+
+**Verification actually run** — `dotnet build` 0 warnings / 0 errors; `dotnet test` **807 passed,
+1 skipped, 808 total** (was 798+1, **+9**); `npx tsc --noEmit` clean; `npm test` **110/110** (was 105,
+**+5**); `npm run build` clean; `dotnet ef database update` applied `AddPromptEvalRuns` to the live DB
+(table created empty); `PRAGMA integrity_check` → `ok`; 8 `SignalRuns` / 74 `SignalItems` untouched. No
+golden moved. **Note:** `eslint`/`prettier` are not installed in `frontend/` (only `tsc`, `node --test`
+and Vite are), so `npx eslint` hangs trying to fetch the package — type-check plus `npm run build` is
+the lint gate here.
+
+**Open** — the panel's *Run the test* button spends one paid model call and there is no per-day cap on
+runs beyond the existing `_workGate`; the report is recomputed per request (five aggregate reads) and
+cached client-side for 60 s, which is fine at this book size but is the first thing to revisit if the
+ledger grows. Market direction stays `0 resolved` until the tape has ten sessions after 2026-11-27.
 
 ## Session note (2026-12-02, sixteenth pass) — Simple reads like advice, Pro reads like a terminal
 

@@ -1,4 +1,5 @@
 import type {
+  AccuracyReport,
   BacktestResult,
   CatalogStock,
   CreateMacroCalendarEventRequest,
@@ -11,6 +12,7 @@ import type {
   MacroCalendarEvent,
   OrderTicket,
   ProblemDetails,
+  PromptEvalHistoryItem,
   PromptEvalResult,
   QuotationReportImportResult,
   SignalFunnelAudit,
@@ -274,6 +276,30 @@ export const signalsApi = {
       `/api/signals/eval-llm?${horizonQuery(horizon)}&sessions=${sessions}${lookback}`,
       { method: 'POST' },
     );
+  },
+
+  /**
+   * Stored benchmark history for one book, newest first. A benchmark is evidence, so the server
+   * appends each run instead of replacing the previous answer.
+   */
+  evalLlmHistory(
+    horizon: Horizon,
+    limit = 10,
+    signal?: AbortSignal,
+  ): Promise<PromptEvalHistoryItem[]> {
+    return request<PromptEvalHistoryItem[]>(
+      `/api/signals/eval-llm?${horizonQuery(horizon)}&limit=${limit}`,
+      { signal },
+    );
+  },
+
+  /**
+   * Cross-horizon accuracy and readiness: the live ledger, the endorsed-only record, the funnel
+   * lift, the five-year holdout and the latest stored LLM-versus-Quant benchmark, with one
+   * PASS/FAIL/PENDING verdict per gate. A gate with no evidence is PENDING, never a silent pass.
+   */
+  accuracy(signal?: AbortSignal): Promise<AccuracyReport> {
+    return request<AccuracyReport>('/api/signals/accuracy', { signal });
   },
 
   macroCalendar(from?: string, to?: string, signal?: AbortSignal): Promise<MacroCalendarEvent[]> {

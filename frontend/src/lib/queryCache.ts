@@ -24,6 +24,10 @@ export const queryKeys = {
   scorecard: (horizon: Horizon) => `signals:scorecard:${horizon}`,
   /** The screening funnel audit — a control group, spelled separately from the scorecard. */
   funnel: (horizon: Horizon) => `signals:funnel:${horizon}`,
+  /** Cross-horizon accuracy and readiness report: one payload, no horizon in the key. */
+  accuracy: 'signals:accuracy',
+  /** Persisted LLM-versus-Quant benchmark history for one book. */
+  evalHistory: (horizon: Horizon) => `signals:eval-history:${horizon}`,
   models: 'signals:models',
   deskMemory: (horizon: Horizon) => `signals:memory:${horizon}`,
   backtest: (horizon: Horizon, lookbackDays?: number) =>
@@ -55,6 +59,9 @@ export const queryStaleTime = {
   signals: 30_000,
   scorecard: 30_000,
   funnel: 30_000,
+  /** The report walks four books' stored runs, so a longer window saves four rebuilds. */
+  accuracy: 60_000,
+  evalHistory: 30_000,
   models: 30_000,
   deskMemory: 30_000,
   /** The replay is heavy and only ever requested by an explicit tap, never prefetched. */

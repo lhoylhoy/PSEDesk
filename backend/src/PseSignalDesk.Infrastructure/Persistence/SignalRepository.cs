@@ -33,6 +33,54 @@ public sealed class SignalRepository : ISignalRepository
             .OrderByDescending(s => s.TradeDate)
             .FirstOrDefaultAsync(cancellationToken);
 
+    /// <summary>
+    /// Every stored session, oldest first. Market-direction grading needs the whole ordered tape:
+    /// a call can only be graded against the session that followed it.
+    /// </summary>
+    public async Task<IReadOnlyList<DailyMarketSnapshot>> GetAllSnapshotsAsync(
+        CancellationToken cancellationToken = default) =>
+        await _db.DailyMarketSnapshots
+            .AsNoTracking()
+            .OrderBy(s => s.TradeDate)
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// Appends one completed LLM-versus-Quant benchmark. A benchmark is evidence, not a setting, so
+    /// the row is inserted rather than replacing an earlier answer — the history is the point.
+    /// </summary>
+    public async Task SavePromptEvalRunAsync(
+        PromptEvalRun run,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+
+        run.Id = 0;
+        _db.PromptEvalRuns.Add(run);
+        await _db.SaveChangesAsync(cancellationToken);
+        _db.ChangeTracker.Clear();
+    }
+
+    /// <summary>
+    /// Persisted benchmark history for one book, newest first. The limit is clamped to a positive
+    /// value so a caller cannot accidentally stream the whole table, and it is applied after the
+    /// ordering so the newest run is always the one the readiness gate reads.
+    /// </summary>
+    public async Task<IReadOnlyList<PromptEvalRun>> GetPromptEvalRunsAsync(
+        SignalHorizon horizon,
+        int limit = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var take = Math.Clamp(limit, 1, 200);
+
+        return await _db.PromptEvalRuns
+            .AsNoTracking()
+            .Where(run => run.Horizon == horizon)
+            .OrderByDescending(run => run.EvaluatedAtUtc)
+            .ThenByDescending(run => run.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<StockDailyMetric>> GetMetricsAsync(
         DateOnly tradeDate,
         CancellationToken cancellationToken = default) =>
