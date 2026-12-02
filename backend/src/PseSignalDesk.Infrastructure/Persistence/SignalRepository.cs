@@ -126,6 +126,7 @@ public sealed class SignalRepository : ISignalRepository
         var query = _db.SignalRuns
             .AsNoTracking()
             .Include(r => r.Items)
+            .Include(r => r.Funnel)
             .AsQueryable();
 
         if (horizon is SignalHorizon requested)
@@ -181,6 +182,45 @@ public sealed class SignalRepository : ISignalRepository
             entity.BarsHeld = item.BarsHeld;
             // The diagnosis is written by the resolver on the same pass, so it travels with the grade.
             entity.OutcomeCause = item.OutcomeCause;
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        _db.ChangeTracker.Clear();
+    }
+
+    /// <summary>
+    /// Copies the graded outcome fields of the funnel's reference plans onto the stored rows. Only the
+    /// outcome ledger is touched, exactly as <see cref="UpdateResolvedOutcomesAsync"/> does for picks:
+    /// every field is named explicitly so a later column can never be silently dropped by a shared
+    /// copy helper.
+    /// </summary>
+    public async Task UpdateResolvedFunnelAsync(
+        IReadOnlyList<SignalFunnelEntry> entries,
+        CancellationToken cancellationToken = default)
+    {
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        var ids = entries.Select(entry => entry.Id).Distinct().ToList();
+        var stored = await _db.SignalFunnelEntries
+            .Where(entry => ids.Contains(entry.Id))
+            .ToDictionaryAsync(entry => entry.Id, cancellationToken);
+
+        foreach (var entry in entries)
+        {
+            if (!stored.TryGetValue(entry.Id, out var entity))
+            {
+                continue;
+            }
+
+            entity.OutcomeStatus = entry.OutcomeStatus;
+            entity.OutcomeDate = entry.OutcomeDate;
+            entity.OutcomeExitPrice = entry.OutcomeExitPrice;
+            entity.RealizedNetR = entry.RealizedNetR;
+            entity.BarsHeld = entry.BarsHeld;
+            entity.OutcomeCause = entry.OutcomeCause;
         }
 
         await _db.SaveChangesAsync(cancellationToken);
@@ -294,6 +334,15 @@ public sealed class SignalRepository : ISignalRepository
         {
             drop.Id = 0;
             drop.SignalRunId = 0;
+        }
+
+        // The funnel is deleted with the run it belongs to, but a re-used in-memory entity keeps its
+        // identity: without the reset the second save of the same (date, horizon) collides with the
+        // unique (SignalRunId, Ticker) index instead of replacing its own screen.
+        foreach (var funnelEntry in run.Funnel)
+        {
+            funnelEntry.Id = 0;
+            funnelEntry.SignalRunId = 0;
         }
 
         _db.SignalRuns.Add(run);

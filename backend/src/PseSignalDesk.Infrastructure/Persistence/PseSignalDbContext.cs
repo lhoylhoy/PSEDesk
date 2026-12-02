@@ -23,6 +23,8 @@ public class PseSignalDbContext : DbContext
 
     public DbSet<SignalDrop> SignalDrops => Set<SignalDrop>();
 
+    public DbSet<SignalFunnelEntry> SignalFunnelEntries => Set<SignalFunnelEntry>();
+
     public DbSet<KnowledgeDocument> KnowledgeDocuments => Set<KnowledgeDocument>();
 
     public DbSet<KnowledgeChunk> KnowledgeChunks => Set<KnowledgeChunk>();
@@ -137,6 +139,11 @@ public class PseSignalDbContext : DbContext
                 .WithOne(d => d.SignalRun)
                 .HasForeignKey(d => d.SignalRunId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(e => e.Funnel)
+                .WithOne(f => f.SignalRun)
+                .HasForeignKey(f => f.SignalRunId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<SignalItem>(entity =>
@@ -167,6 +174,25 @@ public class PseSignalDbContext : DbContext
             entity.Property(e => e.DropCategory).HasConversion<string>().HasMaxLength(16).IsRequired();
             entity.Property(e => e.Reason).HasMaxLength(1000).IsRequired();
             entity.HasIndex(e => e.Ticker);
+        });
+
+        modelBuilder.Entity<SignalFunnelEntry>(entity =>
+        {
+            entity.ToTable("SignalFunnelEntries");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Ticker).HasMaxLength(16).IsRequired();
+            entity.Property(e => e.Disposition).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(e => e.Reason).HasMaxLength(1000).IsRequired();
+            entity.Property(e => e.TrapFlagsCsv).HasMaxLength(256);
+            entity.Property(e => e.GateDetail).HasMaxLength(128);
+            entity.Property(e => e.OutcomeStatus).HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(e => e.OutcomeCause).HasConversion<string>().HasMaxLength(32).IsRequired();
+            // One row per name per run: a re-run of the same (date, horizon) replaces its own screen
+            // verdict rather than stacking a second denominator underneath the same picks.
+            entity.HasIndex(e => new { e.SignalRunId, e.Ticker }).IsUnique();
+            entity.HasIndex(e => e.Ticker);
+            entity.HasIndex(e => e.OutcomeStatus);
+            entity.HasIndex(e => e.Disposition);
         });
 
         modelBuilder.Entity<PortfolioAccount>(entity =>

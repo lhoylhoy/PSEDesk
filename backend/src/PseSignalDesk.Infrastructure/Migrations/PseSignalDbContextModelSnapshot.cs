@@ -589,6 +589,104 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.ToTable("SignalDrops", (string)null);
                 });
 
+            modelBuilder.Entity("PseSignalDesk.Domain.Entities.SignalFunnelEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ActiveTradingDays20d")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("AvgTurnover20dPhp")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("BarsHeld")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Disposition")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GateDetail")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("HorizonScore")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("MedianTurnover20dPhp")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OutcomeCause")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("OutcomeDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("OutcomeExitPrice")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OutcomeStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("QuantPreScore")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("QuantRank")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("RealizedNetR")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("ReferenceEntryPrice")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("ReferenceNetRiskReward")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("ReferenceStopLoss")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("ReferenceTargetPrice")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SignalRunId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Ticker")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TrapFlagsCsv")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Disposition");
+
+                    b.HasIndex("OutcomeStatus");
+
+                    b.HasIndex("Ticker");
+
+                    b.HasIndex("SignalRunId", "Ticker")
+                        .IsUnique();
+
+                    b.ToTable("SignalFunnelEntries", (string)null);
+                });
+
             modelBuilder.Entity("PseSignalDesk.Domain.Entities.SignalItem", b =>
                 {
                     b.Property<int>("Id")
@@ -1315,6 +1413,17 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.Navigation("SignalRun");
                 });
 
+            modelBuilder.Entity("PseSignalDesk.Domain.Entities.SignalFunnelEntry", b =>
+                {
+                    b.HasOne("PseSignalDesk.Domain.Entities.SignalRun", "SignalRun")
+                        .WithMany("Funnel")
+                        .HasForeignKey("SignalRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SignalRun");
+                });
+
             modelBuilder.Entity("PseSignalDesk.Domain.Entities.SignalItem", b =>
                 {
                     b.HasOne("PseSignalDesk.Domain.Entities.SignalRun", "SignalRun")
@@ -1334,6 +1443,8 @@ namespace PseSignalDesk.Infrastructure.Migrations
             modelBuilder.Entity("PseSignalDesk.Domain.Entities.SignalRun", b =>
                 {
                     b.Navigation("Drops");
+
+                    b.Navigation("Funnel");
 
                     b.Navigation("Items");
                 });

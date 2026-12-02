@@ -25,6 +25,13 @@ public class SignalRun
     public List<SignalDrop> Drops { get; set; } = new();
 
     /// <summary>
+    /// Every name this book's screen evaluated, with the disposition that decided its fate. The
+    /// picks in <see cref="Items"/> are the numerators; these rows are the denominator, which is
+    /// what lets a filter be graded instead of merely trusted.
+    /// </summary>
+    public List<SignalFunnelEntry> Funnel { get; set; } = new();
+
+    /// <summary>
     /// Recommended portfolio cash reserve for this run, in percent. Set by the pipeline
     /// from the tape character, breadth and how many setups actually cleared the
     /// expected-value gate. Zero on runs persisted before the field existed.

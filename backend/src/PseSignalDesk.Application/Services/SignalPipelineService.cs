@@ -263,6 +263,7 @@ public sealed class SignalPipelineService
         DailyMarketSnapshot Snapshot,
         IReadOnlyList<StockDailyMetric> HorizonMetrics,
         IReadOnlyList<StockDailyMetric> Candidates,
+        IReadOnlyList<ScreenDecision> ScreenDecisions,
         SignalRun? PreviousRun,
         IReadOnlyList<KnowledgeSnippet> Playbooks,
         MarketBreadth Breadth,
@@ -462,11 +463,14 @@ public sealed class SignalPipelineService
         }
 
         var preScreenContext = await LoadPreScreenInstitutionalContextAsync(runDate, horizonMetrics, cancellationToken);
-        var candidates = _quantFilter.SelectCandidates(
+        // One screen call, two outputs: the capped candidate list the model sees and the disposition
+        // of every name it did not. The second is what makes the filter itself gradeable.
+        var screen = _quantFilter.Screen(
             horizonMetrics,
             horizon,
             QuantitativeFilterService.MaxCandidates,
             preScreenContext.Count > 0 ? preScreenContext : null);
+        var candidates = screen.Candidates;
         if (candidates.Count == 0)
         {
             throw new MarketDataUnavailableException(
@@ -551,6 +555,7 @@ public sealed class SignalPipelineService
             snapshot,
             horizonMetrics,
             candidates,
+            screen.Decisions,
             previousRun,
             playbooks,
             marketBreadth,
@@ -582,6 +587,7 @@ public sealed class SignalPipelineService
             book.Horizon,
             book.HorizonMetrics,
             book.Candidates,
+            book.ScreenDecisions,
             book.PreviousRun,
             result.Output,
             book.Playbooks,
@@ -1626,6 +1632,7 @@ public sealed class SignalPipelineService
         SignalHorizon horizon,
         IReadOnlyList<StockDailyMetric> metrics,
         IReadOnlyList<StockDailyMetric> candidates,
+        IReadOnlyList<ScreenDecision> screenDecisions,
         SignalRun? previousRun,
         OllamaSignalOutput output,
         IReadOnlyList<KnowledgeSnippet> playbooks,
@@ -1656,6 +1663,11 @@ public sealed class SignalPipelineService
             .ToDictionary(entry => entry.Ticker, entry => entry.Rank, StringComparer.OrdinalIgnoreCase);
         var priorByTicker = previousRun?.Items.ToDictionary(i => i.Ticker, StringComparer.OrdinalIgnoreCase)
                             ?? new Dictionary<string, SignalItem>(StringComparer.OrdinalIgnoreCase);
+
+        // The funnel is the run's denominator: one row per name the screen evaluated, carrying the
+        // reason it left. The dispositions below are rewritten as the model's answer is processed, so
+        // a refused candidate stays gradable against the pick it never became.
+        var funnelByTicker = BuildFunnel(screenDecisions, metricByTicker, profile);
         var bearCaseByTicker = (output.Top10 ?? new List<OllamaTopPick>())
             .Where(pick => !string.IsNullOrWhiteSpace(pick.BearCase))
             .GroupBy(pick => (pick.Ticker ?? string.Empty).Trim().ToUpperInvariant(), StringComparer.OrdinalIgnoreCase)
@@ -1686,6 +1698,11 @@ public sealed class SignalPipelineService
 
             if (string.IsNullOrWhiteSpace(pick.Thesis))
             {
+                RecordFunnel(
+                    funnelByTicker,
+                    ticker,
+                    ScreenDisposition.MODEL_DISCARDED_NO_THESIS,
+                    "the model ranked it without a thesis");
                 _logger.LogWarning("Discarding {Ticker} from the model response: the pick has no thesis.", ticker);
                 continue;
             }
@@ -1693,6 +1710,11 @@ public sealed class SignalPipelineService
             if (priorByTicker.TryGetValue(ticker, out var priorItem) &&
                 IsResolvedPosition(candidate, priorItem, out var hitTarget))
             {
+                RecordFunnel(
+                    funnelByTicker,
+                    ticker,
+                    ScreenDisposition.EXCLUDED_ALREADY_RESOLVED,
+                    $"yesterday's {(hitTarget ? "target" : "stop")} was already reached at {candidate.ClosePrice}");
                 _logger.LogInformation(
                     "Excluding {Ticker}: yesterday's {Level} was already reached ({Close}).",
                     ticker,
@@ -1758,6 +1780,16 @@ public sealed class SignalPipelineService
                 var netRiskReward = PseBoardLotService.ComputeNetRiskReward(plan.Entry, plan.StopLoss, plan.Target);
                 if (netRiskReward < profile.MinimumNetRiskReward)
                 {
+                    RecordFunnel(
+                        funnelByTicker,
+                        ticker,
+                        ScreenDisposition.MODEL_DISCARDED_NET_RR,
+                        $"the {horizon} fee-adjusted reward-to-risk gate rejected it",
+                        gateDetail: string.Format(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            "net R:R {0:0.00} < {1:0.00}",
+                            netRiskReward,
+                            profile.MinimumNetRiskReward));
                     _logger.LogInformation(
                         "Discarding {Ticker}: net reward-to-risk {NetRiskReward} after round-trip fees is below the " +
                         "{Horizon} gate of {Gate}.",
@@ -1771,6 +1803,7 @@ public sealed class SignalPipelineService
 
             usedTickers.Add(ticker);
             modelDeviationByTicker[ticker] = pick.DeviationReason;
+            RecordFunnel(funnelByTicker, ticker, ScreenDisposition.PICKED, "ranked and published in the book");
             items.Add(CreateItem(
                 candidate,
                 items.Count + 1,
@@ -1783,13 +1816,28 @@ public sealed class SignalPipelineService
                 quantRankByTicker.TryGetValue(ticker, out var quantRank) ? quantRank : null));
         }
 
+        // Anything still at CANDIDATE never became a pick: the model either ranked it below the
+        // ten-pick ceiling or did not rank it at all. Both are failures of the ranking to convert its
+        // own candidate list, and a graded funnel is the only thing that can tell them apart.
+        var rankedTickers = (output.Top10 ?? new List<OllamaTopPick>())
+            .Select(pick => (pick.Ticker ?? string.Empty).Trim().ToUpperInvariant())
+            .Where(ranked => ranked.Length > 0)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var entry in funnelByTicker.Values.Where(row => row.Disposition == ScreenDisposition.CANDIDATE))
+        {
+            entry.Disposition = ScreenDisposition.CANDIDATE_NOT_PICKED;
+            entry.Reason = rankedTickers.Contains(entry.Ticker)
+                ? "the model ranked it below the desk's ten-pick ceiling"
+                : "the model did not rank this candidate";
+        }
+
         if (items.Count == 0)
         {
             throw new SignalGenerationException(
                 "The model response did not contain any tradeable ticker from the liquid candidate set. " +
                 "No quant-only picks are added: the buy list is either model-ranked or it fails.");
         }
-
         // The probability, the expected value, the Quarter-Kelly stake, the verdict and the
         // pre-mortem are all server-owned: the model never gets to write its own odds.
         foreach (var item in items)
@@ -1941,6 +1989,10 @@ public sealed class SignalPipelineService
             RawModelResponseJson = JsonSerializer.Serialize(output, AuditJsonOptions),
             Items = items,
             Drops = drops,
+            Funnel = funnelByTicker.Values
+                .OrderBy(entry => entry.QuantRank ?? int.MaxValue)
+                .ThenBy(entry => entry.Ticker, StringComparer.Ordinal)
+                .ToList(),
             RecommendedCashPct = ProbabilisticEdgeService.ComputeRecommendedCashPct(
                 regime,
                 breadth.AboveSma50Pct,
@@ -1952,6 +2004,73 @@ public sealed class SignalPipelineService
             Stage2Count = breadth.Stage2Count,
             EvaluatedStockCount = breadth.EvaluatedStockCount
         };
+    }
+
+    /// <summary>
+    /// Turns the screen's decisions into the rows persisted alongside the picks. Every entry gets the
+    /// reason it left the funnel and, when the tape allows one, the same reference ATR plan a pick is
+    /// issued — so the refused cohort can be graded in R on the same ladder rather than merely counted.
+    /// </summary>
+    private static Dictionary<string, SignalFunnelEntry> BuildFunnel(
+        IReadOnlyList<ScreenDecision> decisions,
+        IReadOnlyDictionary<string, StockDailyMetric> metricByTicker,
+        HorizonProfile profile)
+    {
+        var funnel = new Dictionary<string, SignalFunnelEntry>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var decision in decisions)
+        {
+            var entry = new SignalFunnelEntry
+            {
+                Ticker = decision.Ticker,
+                Disposition = decision.Disposition,
+                Reason = decision.Reason,
+                QuantPreScore = decision.QuantPreScore,
+                QuantRank = decision.QuantRank,
+                HorizonScore = decision.HorizonScore,
+                TrapFlagsCsv = decision.TrapFlags.Count == 0 ? null : string.Join(", ", decision.TrapFlags),
+                AvgTurnover20dPhp = decision.AvgTurnover20dPhp,
+                MedianTurnover20dPhp = decision.MedianTurnover20dPhp,
+                ActiveTradingDays20d = decision.ActiveTradingDays20d,
+                OutcomeStatus = SignalOutcomeStatus.OPEN,
+                OutcomeCause = SignalOutcomeCause.NONE
+            };
+
+            if (metricByTicker.TryGetValue(decision.Ticker, out var metric) &&
+                ReferenceAtrPlanBuilder.Build(metric, profile) is { } plan)
+            {
+                entry.ReferenceEntryPrice = plan.Entry;
+                entry.ReferenceStopLoss = plan.StopLoss;
+                entry.ReferenceTargetPrice = plan.Target;
+                entry.ReferenceNetRiskReward = plan.NetRiskReward;
+            }
+
+            funnel[decision.Ticker] = entry;
+        }
+
+        return funnel;
+    }
+
+    /// <summary>
+    /// Rewrites one funnel row with the model's verdict. A ticker the screen never saw is ignored on
+    /// purpose: an invented name is a hallucination, not a candidate the desk refused, and giving it a
+    /// row would let the model pad its own denominator.
+    /// </summary>
+    private static void RecordFunnel(
+        Dictionary<string, SignalFunnelEntry> funnel,
+        string ticker,
+        ScreenDisposition disposition,
+        string reason,
+        string? gateDetail = null)
+    {
+        if (!funnel.TryGetValue(ticker, out var entry))
+        {
+            return;
+        }
+
+        entry.Disposition = disposition;
+        entry.Reason = reason;
+        entry.GateDetail = gateDetail;
     }
 
     /// <summary>

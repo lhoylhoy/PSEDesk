@@ -1009,6 +1009,83 @@ public sealed class SignalOutcomeServiceTests
             .ToList()
     };
 
+    [Fact]
+    public void ResolveFunnelEntry_grades_a_refused_name_with_the_same_ladder_as_a_pick()
+    {
+        // The control group has to be measured by the pick resolver itself. Same plan, same forward
+        // bars, same exit rules — otherwise a difference between picked and refused is arithmetic.
+        var item = BuildItem();
+        var entry = new SignalFunnelEntry
+        {
+            Ticker = item.Ticker,
+            ReferenceEntryPrice = item.EntryPrice,
+            ReferenceStopLoss = item.StopLoss,
+            ReferenceTargetPrice = item.TargetPrice
+        };
+
+        var forward = new List<StockDailyMetric>
+        {
+            BuildSession(RunDate.AddDays(1), close: 101m, high: 101.5m, low: 99.8m),
+            BuildSession(RunDate.AddDays(2), close: 110m, high: 111m, low: 105m)
+        };
+
+        Assert.True(SignalOutcomeService.ResolveItem(item, forward, forwardWindowBars: 10));
+        Assert.True(SignalOutcomeService.ResolveFunnelEntry(entry, forward, forwardWindowBars: 10));
+
+        Assert.Equal(item.OutcomeStatus, entry.OutcomeStatus);
+        Assert.Equal(item.OutcomeDate, entry.OutcomeDate);
+        Assert.Equal(item.OutcomeExitPrice, entry.OutcomeExitPrice);
+        Assert.Equal(item.RealizedNetR, entry.RealizedNetR);
+        Assert.Equal(item.BarsHeld, entry.BarsHeld);
+        Assert.Equal(item.OutcomeCause, entry.OutcomeCause);
+        Assert.Equal(SignalOutcomeStatus.WIN_TARGET, entry.OutcomeStatus);
+    }
+
+    [Fact]
+    public void ResolveFunnelEntry_leaves_a_row_without_a_reference_plan_open()
+    {
+        var entry = new SignalFunnelEntry { Ticker = "ICT", ReferenceEntryPrice = null };
+        var forward = new List<StockDailyMetric> { BuildSession(RunDate.AddDays(1), 110m, 111m, 105m) };
+
+        Assert.False(SignalOutcomeService.ResolveFunnelEntry(entry, forward, forwardWindowBars: 10));
+        Assert.Equal(SignalOutcomeStatus.OPEN, entry.OutcomeStatus);
+        Assert.Null(entry.RealizedNetR);
+    }
+
+    [Fact]
+    public async Task ResolveOpenSignalsAsync_grades_open_funnel_rows_without_counting_them_as_picks()
+    {
+        var repository = new FakeSignalRepository();
+        var run = new SignalRun { RunDate = RunDate, Horizon = SignalHorizon.WEEK };
+        run.Funnel.Add(new SignalFunnelEntry
+        {
+            Ticker = "ICT",
+            ReferenceEntryPrice = 100m,
+            ReferenceStopLoss = 95m,
+            ReferenceTargetPrice = 110m,
+            ReferenceNetRiskReward = 2m
+        });
+        // A row the desk could never have priced stays OPEN forever and is excluded from the ledger.
+        run.Funnel.Add(new SignalFunnelEntry { Ticker = "NOATR" });
+        repository.Runs.Add(run);
+
+        repository.Metrics.Add(BuildSession(RunDate, 100m, 100.5m, 99.5m));
+        repository.Metrics.Add(BuildSession(RunDate.AddDays(1), close: 101m, high: 101.5m, low: 99.8m));
+        repository.Metrics.Add(BuildSession(RunDate.AddDays(2), close: 110m, high: 111m, low: 105m));
+
+        var graded = await new SignalOutcomeService(repository).ResolveOpenSignalsAsync(SignalHorizon.WEEK);
+
+        // The return value counts picks only: a funnel row is never a bet.
+        Assert.Equal(0, graded);
+        Assert.Empty(repository.Updated);
+
+        var row = Assert.Single(repository.UpdatedFunnel);
+        Assert.Equal("ICT", row.Ticker);
+        Assert.Equal(SignalOutcomeStatus.WIN_TARGET, row.OutcomeStatus);
+        Assert.Equal(1.6349m, row.RealizedNetR);
+        Assert.Equal(2, row.BarsHeld);
+    }
+
     private static SignalItem BuildItem() =>
         new()
         {
@@ -1194,6 +1271,16 @@ public sealed class SignalOutcomeServiceTests
             CancellationToken cancellationToken = default)
         {
             Updated.AddRange(items);
+            return Task.CompletedTask;
+        }
+
+        public List<SignalFunnelEntry> UpdatedFunnel { get; } = new();
+
+        public Task UpdateResolvedFunnelAsync(
+            IReadOnlyList<SignalFunnelEntry> entries,
+            CancellationToken cancellationToken = default)
+        {
+            UpdatedFunnel.AddRange(entries);
             return Task.CompletedTask;
         }
 

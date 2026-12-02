@@ -403,15 +403,42 @@ public sealed class QuantitativeFilterService
         IEnumerable<StockDailyMetric> metrics,
         SignalHorizon horizon,
         int maxCandidates,
-        IReadOnlyDictionary<string, FundamentalEdgeContext>? institutionalContext)
+        IReadOnlyDictionary<string, FundamentalEdgeContext>? institutionalContext) =>
+        Screen(metrics, horizon, maxCandidates, institutionalContext).Candidates;
+
+    /// <summary>
+    /// The same ranking <see cref="SelectCandidates(IEnumerable{StockDailyMetric}, SignalHorizon, int, IReadOnlyDictionary{string, FundamentalEdgeContext}?)"/>
+    /// has always produced, plus one decision per evaluated name saying why it left the funnel.
+    /// </summary>
+    /// <remarks>
+    /// The candidate list is the ordered head of the same sequence, so persisting the funnel can
+    /// never change what the model is shown. The decisions are the denominator that makes the screen
+    /// gradeable: a refused name is recorded with the reason and the liquidity figures it failed on,
+    /// so the floor can be re-tested later against what those names actually did.
+    /// </remarks>
+    public ScreenResult Screen(
+        IEnumerable<StockDailyMetric> metrics,
+        SignalHorizon horizon,
+        int maxCandidates,
+        IReadOnlyDictionary<string, FundamentalEdgeContext>? institutionalContext = null)
     {
+        ArgumentNullException.ThrowIfNull(metrics);
+
         var profile = HorizonProfile.For(horizon);
-        var eligible = new List<(StockDailyMetric Metric, decimal Score)>();
+        var eligible = new List<(StockDailyMetric Metric, decimal Score, IReadOnlyList<PseTrapFlag> Traps)>();
+        var decisions = new List<ScreenDecision>();
 
         foreach (var metric in metrics)
         {
             if (!MeetsLiquidityFloor(metric.AvgTurnover20dPhp, metric.MedianTurnover20dPhp, metric.ActiveTradingDays20d))
             {
+                decisions.Add(Decision(
+                    metric,
+                    ScreenDisposition.EXCLUDED_LIQUIDITY,
+                    DescribeLiquidityFailure(metric),
+                    quantRank: null,
+                    horizonScore: null,
+                    traps: Array.Empty<PseTrapFlag>()));
                 continue;
             }
 
@@ -419,23 +446,99 @@ public sealed class QuantitativeFilterService
             var trapFlags = PseDisclosureClassifier.DetectTrapFlags(disclosures);
             if (PseDisclosureClassifier.HasHardDisqualifier(trapFlags))
             {
+                var hard = trapFlags.Where(PseDisclosureClassifier.IsHardDisqualifier).ToList();
+                decisions.Add(Decision(
+                    metric,
+                    ScreenDisposition.EXCLUDED_HARD_TRAP,
+                    $"hard structural trap on file: {string.Join(", ", hard)}",
+                    quantRank: null,
+                    horizonScore: null,
+                    traps: trapFlags));
                 continue;
             }
 
             FundamentalEdgeContext? ctx = null;
             institutionalContext?.TryGetValue(metric.Ticker, out ctx);
 
-            eligible.Add((metric, ComputeRankScore(metric, profile, ctx)));
+            eligible.Add((metric, ComputeRankScore(metric, profile, ctx), trapFlags));
         }
 
-        return eligible
+        var ordered = eligible
             .OrderByDescending(entry => entry.Score)
             .ThenByDescending(entry => entry.Metric.AvgTurnover20dPhp)
             .ThenBy(entry => entry.Metric.Ticker, StringComparer.Ordinal)
-            .Take(maxCandidates)
-            .Select(entry => entry.Metric)
             .ToList();
+
+        var candidates = new List<StockDailyMetric>(Math.Min(maxCandidates, ordered.Count));
+        for (var index = 0; index < ordered.Count; index++)
+        {
+            var (metric, score, traps) = ordered[index];
+            var isCandidate = index < maxCandidates;
+
+            if (isCandidate)
+            {
+                candidates.Add(metric);
+            }
+
+            decisions.Add(Decision(
+                metric,
+                isCandidate ? ScreenDisposition.CANDIDATE : ScreenDisposition.EXCLUDED_RANK_CAP,
+                isCandidate
+                    ? "inside the candidate cap handed to the model"
+                    : $"rank {index + 1} of {ordered.Count} is outside the top {maxCandidates} the model sees",
+                quantRank: isCandidate ? index + 1 : null,
+                horizonScore: score,
+                traps: traps));
+        }
+
+        return new ScreenResult(candidates, decisions);
     }
+
+    /// <summary>The plain-words reason a name failed the liquidity gate, naming the figure that failed it.</summary>
+    private static string DescribeLiquidityFailure(StockDailyMetric metric)
+    {
+        var floor = LiquidityFloorPhp.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
+        if (metric.AvgTurnover20dPhp < LiquidityFloorPhp)
+        {
+            return $"average 20-day turnover is below the PHP {floor} floor";
+        }
+
+        if (metric.MedianTurnover20dPhp <= 0m || metric.ActiveTradingDays20d <= 0)
+        {
+            // History stored before the robust columns existed reports zero for both, so the mean is
+            // the only figure there is and the name is judged on it alone.
+            return $"average 20-day turnover is below the PHP {floor} floor";
+        }
+
+        if (metric.MedianTurnover20dPhp < LiquidityFloorPhp)
+        {
+            return $"median 20-day turnover is below the PHP {floor} floor";
+        }
+
+        return $"only {metric.ActiveTradingDays20d} of the last 20 sessions traded (minimum {MinimumActiveTradingDays20d})";
+    }
+
+    /// <summary>Projects one metric plus its verdict into the record the pipeline persists.</summary>
+    private static ScreenDecision Decision(
+        StockDailyMetric metric,
+        ScreenDisposition disposition,
+        string reason,
+        int? quantRank,
+        decimal? horizonScore,
+        IReadOnlyList<PseTrapFlag> traps) =>
+        new(
+            metric.Ticker,
+            disposition,
+            reason,
+            metric.QuantPreScore,
+            quantRank,
+            horizonScore,
+            traps,
+            metric.AvgTurnover20dPhp,
+            metric.MedianTurnover20dPhp,
+            metric.ActiveTradingDays20d);
+
 
     /// <summary>
     /// Bounded institutional adjustment ([-12, +14]) for candidate ranking:

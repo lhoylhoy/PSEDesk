@@ -79,4 +79,5 @@ Philippine equity research is noisy: thin names can look technically perfect unt
 - Every citation shown in the ticker dialog exists in the retrieved set; no thesis can cite a rule the desk did not supply.
 - Unreported upstream figures are visibly unreported rather than silently zeroed.
 - A reviewer can explain every exit from the previous list using persisted data alone.
+- Every refusal is falsifiable, not just every bet: the names the screen filtered out are stored with the reason that removed them and the plan the desk would have issued, so the liquidity floor, the trap screen and the 25-name cap can be argued with evidence instead of taken on trust. A refused name is graded in R on the same ladder as a pick and never counted as one.
 

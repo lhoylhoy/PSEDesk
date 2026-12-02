@@ -235,32 +235,12 @@ public static class MarketDataMapper
                 2,
                 MidpointRounding.AwayFromZero);
 
-            if (metric.ClosePrice > 0m && metric.Atr14 > 0m)
+            if (ReferenceAtrPlanBuilder.Build(metric, profile) is { } referencePlan)
             {
-                var rawEntry = PseBoardLotService.RoundToValidTick(metric.ClosePrice);
-                var rawStop = rawEntry - (profile.AtrStopMultiplier * metric.Atr14);
-                var rawTarget = rawEntry + (profile.AtrTargetMultiplier * metric.Atr14);
-                var plan = profile.Horizon == Domain.Enums.SignalHorizon.DAY
-                    ? PseBoardLotService.NormalizeTradePlanWithinStaticLimits(rawEntry, rawEntry, rawStop, rawTarget)
-                    : PseBoardLotService.NormalizeTradePlan(rawEntry, rawStop, rawTarget);
-
-                if (plan.Entry > 0m && plan.StopLoss > 0m && plan.Target > plan.Entry)
-                {
-                    var effectiveFeeRate = PseBoardLotService.ComputeEffectiveRoundTripFeeRate(
-                        plan.Entry,
-                        SignalPipelineService.DefaultPositionBudgetPhp,
-                        metric.AvgTurnover20dPhp,
-                        metric.AtrPct);
-
-                    refEntry = plan.Entry;
-                    refStop = plan.StopLoss;
-                    refTarget = plan.Target;
-                    refNetRr = PseBoardLotService.ComputeNetRiskReward(
-                        plan.Entry,
-                        plan.StopLoss,
-                        plan.Target,
-                        effectiveFeeRate);
-                }
+                refEntry = referencePlan.Entry;
+                refStop = referencePlan.StopLoss;
+                refTarget = referencePlan.Target;
+                refNetRr = referencePlan.NetRiskReward;
             }
         }
 

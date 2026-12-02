@@ -16,7 +16,7 @@ The product is research tooling, **not investment advice**, and it is **not a li
 1. **Live data only.** Every candle comes from a public exchange feed — the Yahoo Finance v8 chart endpoint (`PHP=X` and the `^TNX`/`BZ=F`/`EPHE` dials) and, for every PSE equity and the equal-weight index proxy, **PSE Edge's own daily history** (`common/DisclosureCht.ax`), because Yahoo stopped publishing `{TICKER}.PS` charts — and every disclosure from PSE Edge (the market-wide announcement page plus each screened candidate's own company page). No synthetic series, no demo tape, no offline engine, no quant top-up: a missing feed is an error (`503`), not an excuse to invent data.
 2. **Grounded, not free-form.** The reasoning model sees only retrieved `knowledge-base/` sections (mandatory PSE guardrails + horizon/sector/trap-matched playbooks) plus a deterministic candidate table. A citation the retrieval did not supply is dropped server-side.
 3. **Quant filter first.** Compute a deterministic technical picture per ticker from the live daily OHLCV: Wilder RSI-14, ATR-14, EMA-20, SMA-50/150/200, 52-week high, Weinstein stage, 20-day turnover, volume ratio, support/resistance and a 0–100 pre-score. The 15-point foreign-flow pillar is scored only when the official PSE Daily Quotation Report was parsed for the session; otherwise it stays `null` and the verified 85 technical points are rescaled.
-4. **Hard liquidity floor.** Exclude any ticker below **PHP 5,000,000 average 20-day turnover**. Send at most the **top 25** survivors to the signal engine.
+4. **Hard liquidity floor.** Exclude any ticker below **PHP 5,000,000 average 20-day turnover**. Send at most the **top 25** survivors to the signal engine. Every name the screen evaluates — refused or sent — is persisted with the disposition that decided its fate and a reference ATR plan, so the floor, the trap screen, the cap and the model's own ranking can be graded against the names they turned away.
 5. **LLM ranking with guardrails.** Ollama Cloud returns strict JSON; parsing is defensive (fences, prose, numeric strings); unknown tickers, thesis-less picks and picks tripped by a **hard trap** (`SRO_DILUTION`, `TENDER_OFFER_PIN`, `TRADING_HALT_RISK`) are discarded; one corrective retry on malformed output; drift and drops are always recomputed server-side; zero valid picks fails the run (`502`).
 6. **PSE-orderable plans only.** The plan is normalized through the **15-tier board-lot/tick table**, clamped inside the **static `+50% / -30%` band** for `DAY`, must clear `target > entry > stop`, and sized in **whole board lots** by the server (`OrderTicketCalculator`: risk budget, free cash, single-position cap, 2% of 20-day turnover) into an order ticket the UI renders verbatim. `DAY` plans must also clear a **net (fee-adjusted) R:R ≥ 2.0**.
 7. **Exit accountability.** Every ticker that left the Top 10 gets exactly one category: `INVALIDATED`, `TARGET_HIT` or `DISPLACED`.
@@ -37,6 +37,7 @@ The product is research tooling, **not investment advice**, and it is **not a li
 | SQLite RAG knowledge base: 8 built-in Markdown documents (PSE rules + 6 playbooks + engineering references, 46 chunks), upload/reindex/delete behind a rights attestation | Multi-user editing, per-document ownership, versioned document history |
 | PSE 15-tier board-lot/tick table, static price band, net-R:R gate, board-lot sizing | A licensed, redistributable market-data feed (the desk reads Yahoo/PSE Edge under a personal posture and refuses non-loopback traffic by default) |
 | Official PSE Daily Quotation Report ingestion (live templates + operator upload) for net foreign flow | A stable, guaranteed exchange DQR URL (operator supplies or mirrors it) |
+| Screening-funnel audit: one persisted row per evaluated name (`9` dispositions), the liquidity figures the floor tested, a reference ATR plan, graded in R on the same ladder as a pick | A published funnel view — the table is stored and graded, but no endpoint or tile reads it back yet |
 | Deterministic disclosure classification + structural trap flags | Fundamental database (the model reads uploaded books, the desk stores no financials) |
 | PSEi regime strip (close, SMA50/200, foreign flow with provenance, USD/PHP, and the nine cross-asset dials) | Full PSE universe (discovered live from the exchange's company directory: 283 equities on 2026-12-01; research reaches any ticker) |
 | SQLite single-file persistence, single-user desk (one paper account) | Server database, multi-tenant hosting, auth |
@@ -45,7 +46,7 @@ The product is research tooling, **not investment advice**, and it is **not a li
 
 ## Success criteria
 
-- `dotnet test backend/PseSignalDesk.slnx` passes (**773 tests + 1 skipped manual benchmark = 774** as of 2026-12-01), including the golden snapshots that pin the replay's published numbers byte-for-byte.
+- `dotnet test backend/PseSignalDesk.slnx` passes (**789 tests + 1 skipped manual benchmark = 790** as of 2026-12-02), including the golden snapshots that pin the replay's published numbers byte-for-byte.
 - `npm test` in `frontend/` passes (**104 `node:test` cases**: `lib/__tests__/plainAdvice.test.ts`, which also covers `lib/pseNicknames.ts`, `lib/sessionSelection.ts` and the `riskSizing.ts` formatters, plus `legalConsent`, `queryCache`, `formatters` (a value always carries its unit, unreported renders `—` and never `0`), `deskMark` (three ascending candles that never touch, exactly one full-strength candle, every shape inside the 32-unit tile), `shortcuts`, `howToRead`, `theme`, `institutionalAdvice`, `screenerFilters` and `operatorKey`).
 - `npm run build` in `frontend/` passes (`tsc --noEmit` + Vite build), with each dialog and the Pro table in their own chunk.
 - The terminal is usable one-thumbed on a 320px phone and dense on a 2560px desktop from the **same payload**: dialogs become bottom sheets, wide tables fall back to cards, and no mobile variant fetches a different endpoint. Simple mode carries its own type floor (12px labels, 13px explanatory notes, both scoped to `[data-view-mode='simple']`) and one polite live region announces every run, result and failure.
@@ -77,10 +78,10 @@ backend/
                                    # with its per-URL download cache, Ollama clients, RAG, scheduler
     PseSignalDesk.WebApi/          # controllers (signals, research, portfolio, knowledge), compliance + 499 middleware,
                                    # DI wiring, appsettings, EF migrations
-  tests/PseSignalDesk.Tests/        # 774 cases (773 run + 1 skipped benchmark): board lot, quant, edge, tickets,
-                                   # portfolio, research/backtest, golden snapshots, outcome, training, drift policy,
-                                   # direction/wave, classifier, parser, pipeline, knowledge, provider + download cache,
-                                   # prompt, compliance, cancellation middleware
+  tests/PseSignalDesk.Tests/        # 790 cases (789 run + 1 skipped benchmark): board lot, quant, edge, tickets,
+                                   # portfolio, research/backtest, golden snapshots, outcome, funnel audit, training,
+                                   # drift policy, direction/wave, classifier, parser, pipeline, knowledge, provider +
+                                   # download cache, prompt, compliance, cancellation middleware
 frontend/
   public/       # favicon.svg / favicon.ico (16+32+48) / apple-touch-icon.png — generated by `npm run icons`;
                 # fonts/ = outfit-latin.woff2 (variable 100–900) + OFL.txt, vendored by `npm run fonts`

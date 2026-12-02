@@ -859,6 +859,121 @@ public sealed class SignalPipelineServiceTests
             DeviationReason = string.Empty
         };
 
+    [Fact]
+    public async Task RunAsync_persists_one_funnel_row_for_every_screened_name()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Snapshots[DayTwo] = BuildSnapshot(DayTwo);
+
+        var illiquid = BuildMetric(DayTwo, "ILLQ", close: 12m, score: 60);
+        illiquid.AvgTurnover20dPhp = 1_000_000m;
+        illiquid.MedianTurnover20dPhp = 900_000m;
+        illiquid.ActiveTradingDays20d = 20;
+
+        repository.Metrics[DayTwo] = new List<StockDailyMetric>
+        {
+            BuildMetric(DayTwo, "AAA", close: 104m, score: 90),
+            BuildMetric(DayTwo, "BBB", close: 46m, score: 70),
+            illiquid
+        };
+
+        var engine = new FakeSignalEngine(new OllamaSignalOutput
+        {
+            Top10 = { BuildPick("AAA", entry: 100m, stop: 95m, target: 115m) }
+        });
+
+        await CreatePipeline(repository, engine).RunAsync(DayTwo, SignalHorizon.WEEK);
+
+        var run = Assert.IsType<SignalRun>(repository.SavedRun);
+        Assert.Equal(3, run.Funnel.Count);
+        Assert.Equal(
+            new[] { "AAA", "BBB", "ILLQ" },
+            run.Funnel.Select(entry => entry.Ticker).OrderBy(ticker => ticker, StringComparer.Ordinal));
+
+        var refused = run.Funnel.Single(entry => entry.Ticker == "ILLQ");
+        Assert.Equal(ScreenDisposition.EXCLUDED_LIQUIDITY, refused.Disposition);
+        Assert.Null(refused.QuantRank);
+        Assert.Equal(SignalOutcomeStatus.OPEN, refused.OutcomeStatus);
+
+        // The refused name still carries the plan the desk would have issued, so the floor is measured
+        // in R against the same ladder as the picks — not merely counted.
+        Assert.NotNull(refused.ReferenceEntryPrice);
+        Assert.NotNull(refused.ReferenceStopLoss);
+        Assert.NotNull(refused.ReferenceTargetPrice);
+        Assert.NotNull(refused.ReferenceNetRiskReward);
+    }
+
+    [Fact]
+    public async Task RunAsync_marks_the_published_pick_as_picked_and_the_unranked_candidate_as_not_picked()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Snapshots[DayTwo] = BuildSnapshot(DayTwo);
+        repository.Metrics[DayTwo] = new List<StockDailyMetric>
+        {
+            BuildMetric(DayTwo, "AAA", close: 104m, score: 90),
+            BuildMetric(DayTwo, "BBB", close: 46m, score: 70)
+        };
+
+        var engine = new FakeSignalEngine(new OllamaSignalOutput
+        {
+            Top10 = { BuildPick("AAA", entry: 100m, stop: 95m, target: 115m) }
+        });
+
+        await CreatePipeline(repository, engine).RunAsync(DayTwo, SignalHorizon.WEEK);
+
+        var run = Assert.IsType<SignalRun>(repository.SavedRun);
+
+        var picked = run.Funnel.Single(entry => entry.Ticker == "AAA");
+        Assert.Equal(ScreenDisposition.PICKED, picked.Disposition);
+        Assert.Equal(1, picked.QuantRank);
+
+        var unranked = run.Funnel.Single(entry => entry.Ticker == "BBB");
+        Assert.Equal(ScreenDisposition.CANDIDATE_NOT_PICKED, unranked.Disposition);
+        Assert.Contains("did not rank", unranked.Reason, StringComparison.Ordinal);
+        Assert.NotNull(unranked.ReferenceEntryPrice);
+    }
+
+    [Fact]
+    public async Task RunAsync_never_bets_on_a_name_the_screen_refused_and_never_grades_an_invented_one()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Snapshots[DayTwo] = BuildSnapshot(DayTwo);
+
+        var illiquid = BuildMetric(DayTwo, "ILLQ", close: 12m, score: 95);
+        illiquid.AvgTurnover20dPhp = 1_000_000m;
+        illiquid.MedianTurnover20dPhp = 900_000m;
+        illiquid.ActiveTradingDays20d = 20;
+
+        repository.Metrics[DayTwo] = new List<StockDailyMetric>
+        {
+            BuildMetric(DayTwo, "AAA", close: 104m, score: 90),
+            illiquid
+        };
+
+        var engine = new FakeSignalEngine(new OllamaSignalOutput
+        {
+            Top10 =
+            {
+                BuildPick("ILLQ", entry: 12m, stop: 11.5m, target: 13.5m),
+                BuildPick("ZZZ", entry: 10m, stop: 9m, target: 13m),
+                BuildPick("AAA", entry: 100m, stop: 95m, target: 115m)
+            }
+        });
+
+        await CreatePipeline(repository, engine).RunAsync(DayTwo, SignalHorizon.WEEK);
+
+        var run = Assert.IsType<SignalRun>(repository.SavedRun);
+
+        // A refused name is a control group, never a bet: the funnel row exists, the pick does not.
+        Assert.DoesNotContain(run.Items, item => item.Ticker == "ILLQ");
+        Assert.Equal("AAA", Assert.Single(run.Items).Ticker);
+        Assert.Equal(ScreenDisposition.EXCLUDED_LIQUIDITY, run.Funnel.Single(entry => entry.Ticker == "ILLQ").Disposition);
+
+        // An invented ticker gets no row at all: it is not a candidate the desk refused.
+        Assert.DoesNotContain(run.Funnel, entry => entry.Ticker == "ZZZ");
+        Assert.Equal(2, run.Funnel.Count);
+    }
+
     private static OllamaTopPick BuildPick(string ticker, decimal entry, decimal stop, decimal target) =>
         new()
         {

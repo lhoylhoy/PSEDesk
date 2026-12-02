@@ -36,12 +36,26 @@ public sealed class SignalOutcomeService
                 .Select(item => (Run: run, Item: item)))
             .ToList();
 
-        if (open.Count == 0)
+        // The refused half of every screen is graded on the same pass and with the same ladder. A row
+        // without a reference plan (no usable close or ATR on the run date) stays OPEN forever and is
+        // excluded from every statistic: the desk does not grade an entry it could not have taken.
+        var openFunnel = runs
+            .SelectMany(run => run.Funnel
+                .Where(entry => entry.OutcomeStatus == SignalOutcomeStatus.OPEN &&
+                                entry.ReferenceEntryPrice is not null &&
+                                entry.ReferenceStopLoss is not null &&
+                                entry.ReferenceTargetPrice is not null)
+                .Select(entry => (Run: run, Entry: entry)))
+            .ToList();
+
+        if (open.Count == 0 && openFunnel.Count == 0)
         {
             return 0;
         }
 
-        var earliest = open.Min(entry => entry.Run.RunDate);
+        var earliest = open.Select(entry => entry.Run.RunDate)
+            .Concat(openFunnel.Select(entry => entry.Run.RunDate))
+            .Min();
         var metrics = await _repository.GetMetricsRangeAsync(earliest, cancellationToken);
 
         var seriesByTicker = metrics
@@ -82,13 +96,92 @@ public sealed class SignalOutcomeService
             }
         }
 
-        if (resolved.Count == 0)
+        if (resolved.Count > 0)
         {
-            return 0;
+            await _repository.UpdateResolvedOutcomesAsync(resolved, cancellationToken);
         }
 
-        await _repository.UpdateResolvedOutcomesAsync(resolved, cancellationToken);
+        var gradedFunnel = new List<SignalFunnelEntry>();
+        foreach (var (run, entry) in openFunnel)
+        {
+            if (!seriesByTicker.TryGetValue(entry.Ticker, out var series))
+            {
+                continue;
+            }
+
+            var forward = series
+                .Where(metric => metric.TradeDate > run.RunDate)
+                .ToList();
+
+            var profile = HorizonProfile.For(run.Horizon);
+
+            if (ResolveFunnelEntry(
+                    entry,
+                    forward,
+                    profile.ForwardWindowBars,
+                    maxEntryWaitBars: profile.MaxEntryWaitBars,
+                    useSma50Trail: profile.UsesSma50Trail,
+                    diagnosis: BuildDiagnosisContext(series, run, sectorCloses, profile)))
+            {
+                gradedFunnel.Add(entry);
+            }
+        }
+
+        if (gradedFunnel.Count > 0)
+        {
+            await _repository.UpdateResolvedFunnelAsync(gradedFunnel, cancellationToken);
+        }
+
         return resolved.Count;
+    }
+
+    /// <summary>
+    /// Grades one funnel row's reference plan against the sessions that followed its run date, writing
+    /// the outcome back onto the row. Returns true when the row changed.
+    /// </summary>
+    /// <remarks>
+    /// The plan is handed to the very same <see cref="ResolveItem"/> a published pick goes through, on a
+    /// detached item. That is the whole point of the funnel: the control group is measured with one
+    /// ladder, one entry-wait window and one set of exit rules, so a difference between the picked and
+    /// the refused cohort is a difference in the screen — never in the arithmetic.
+    /// </remarks>
+    public static bool ResolveFunnelEntry(
+        SignalFunnelEntry entry,
+        IReadOnlyList<StockDailyMetric> forwardSessions,
+        int forwardWindowBars,
+        int? maxEntryWaitBars = null,
+        bool useSma50Trail = false,
+        SignalDiagnosisContext? diagnosis = null)
+    {
+        if (entry.ReferenceEntryPrice is not decimal entryPrice ||
+            entry.ReferenceStopLoss is not decimal stopLoss ||
+            entry.ReferenceTargetPrice is not decimal targetPrice)
+        {
+            return false;
+        }
+
+        var probe = new SignalItem
+        {
+            Ticker = entry.Ticker,
+            EntryPrice = entryPrice,
+            StopLoss = stopLoss,
+            TargetPrice = targetPrice,
+            OutcomeStatus = SignalOutcomeStatus.OPEN,
+            OutcomeCause = SignalOutcomeCause.NONE
+        };
+
+        if (!ResolveItem(probe, forwardSessions, forwardWindowBars, maxEntryWaitBars, useSma50Trail, diagnosis))
+        {
+            return false;
+        }
+
+        entry.OutcomeStatus = probe.OutcomeStatus;
+        entry.OutcomeDate = probe.OutcomeDate;
+        entry.OutcomeExitPrice = probe.OutcomeExitPrice;
+        entry.RealizedNetR = probe.RealizedNetR;
+        entry.BarsHeld = probe.BarsHeld;
+        entry.OutcomeCause = probe.OutcomeCause;
+        return true;
     }
 
     /// <summary>

@@ -58,6 +58,14 @@ public interface ISignalRepository
         IReadOnlyList<SignalItem> items,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Persists resolved outcome fields on already-stored funnel rows. Defaulted so a test double
+    /// that only grades picks keeps compiling; the real repository always implements it.
+    /// </summary>
+    Task UpdateResolvedFunnelAsync(
+        IReadOnlyList<SignalFunnelEntry> entries,
+        CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     Task SaveMarketDataAsync(
         MarketDataBatch batch,
         IReadOnlyList<StockDailyMetric> metrics,

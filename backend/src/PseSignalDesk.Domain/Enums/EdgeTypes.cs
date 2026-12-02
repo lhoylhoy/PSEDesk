@@ -106,3 +106,49 @@ public enum SignalOutcomeCause
     /// <summary>The limit entry never traded inside the entry-wait window, so no position was ever held.</summary>
     UNFILLED
 }
+
+/// <summary>
+/// What the screen did with one name on one book's run date. The desk ranks at most ten names and
+/// refuses the rest, so without this record every filter — the liquidity floor, the hard-trap screen,
+/// the candidate cap and the model's own choice — is unfalsifiable: only the bets are graded, and a
+/// filter can only ever be judged against the trades it let through. One row per screened name per
+/// book makes the refused half of the funnel a measurable control group.
+/// </summary>
+public enum ScreenDisposition
+{
+    /// <summary>
+    /// Inside the candidate cap handed to the model, and the model's answer has not been processed
+    /// yet. A persisted row keeps this value only when the run failed before its answer was built.
+    /// </summary>
+    CANDIDATE,
+
+    /// <summary>The model ranked it, it cleared every gate, and it is in the published book.</summary>
+    PICKED,
+
+    /// <summary>
+    /// Inside the candidate cap, but the model did not rank it (or ranked it below the desk's
+    /// ten-pick ceiling). The model's own rejection, which is exactly what a ranking has to beat.
+    /// </summary>
+    CANDIDATE_NOT_PICKED,
+
+    /// <summary>The model ranked it without a thesis, so the desk discarded it.</summary>
+    MODEL_DISCARDED_NO_THESIS,
+
+    /// <summary>
+    /// The model ranked it, but the fee-adjusted reward-to-risk failed the horizon's gate.
+    /// <c>GateDetail</c> carries the ratio that failed and the gate it missed.
+    /// </summary>
+    MODEL_DISCARDED_NET_RR,
+
+    /// <summary>A prior plan on the same name had already touched its stop or target.</summary>
+    EXCLUDED_ALREADY_RESOLVED,
+
+    /// <summary>Below the turnover floor (average, median or traded-session count).</summary>
+    EXCLUDED_LIQUIDITY,
+
+    /// <summary>Carries a hard trap (rights offering, tender offer, trading halt risk).</summary>
+    EXCLUDED_HARD_TRAP,
+
+    /// <summary>Liquid and trap-clean, but scored outside the candidate cap the model saw.</summary>
+    EXCLUDED_RANK_CAP
+}

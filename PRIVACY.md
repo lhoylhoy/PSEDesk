@@ -4,14 +4,14 @@ PSE Signal Desk runs on your own machine, stores its data in a local SQLite file
 no analytics, no cookies for tracking and no telemetry. This notice describes what is stored where,
 and which requests leave your machine.
 
-Last reviewed: 2026-12-01. The reader-facing summary is the first-run gate in
+Last reviewed: 2026-12-02. The reader-facing summary is the first-run gate in
 `frontend/src/lib/legalConsent.ts`.
 
 ## 1. What the desk stores locally
 
 | Where | What | Why |
 | --- | --- | --- |
-| `backend/**/pse_signals.db` (SQLite, plus its `-wal`/`-shm` sidecars) | Market snapshots, per-session metrics, disclosures, published signals, the forward-outcome ledger, the paper blotter and its settings, knowledge chunks and their embeddings, and model run metadata | The pipeline, the scorecard and the paper blotter read from it. Nothing is uploaded. The file is `0600` (owner-only) on macOS/Linux, set at startup. |
+| `backend/**/pse_signals.db` (SQLite, plus its `-wal`/`-shm` sidecars) | Market snapshots, per-session metrics, disclosures, published signals, the **screening-funnel audit** (which names a screen refused, why, and the reference plan it would have issued for them), the forward-outcome ledger, the paper blotter and its settings, knowledge chunks and their embeddings, and model run metadata | The pipeline, the scorecard and the paper blotter read from it. Nothing is uploaded. The file is `0600` (owner-only) on macOS/Linux, set at startup. |
 | `backend/knowledge-base/*.md` | Hand-written PSE rules and playbooks shipped with the repo | Retrieval corpus for the model |
 | Browser `localStorage` | `psedesk.legalAcceptedVersion`, `psedesk.viewMode`, `psedesk.welcomeDismissed`, `psedesk.howToReadDismissed` | Remember the consent version, the Simple/Pro choice and two dismissed first-run hints. The colour palette is **not** stored — it follows the local clock (light 06:00–18:00, dark otherwise). |
 | Process environment / user-secrets | `OllamaCloud:ApiKey` (or the `OLLAMA_API_KEY` alias), `PSEDESK_OPERATOR_API_KEY` | Credentials. Never persisted by the app, never logged and never returned by an endpoint. The other `OLLAMA_*` variables only override model, base URL and embedding settings. |

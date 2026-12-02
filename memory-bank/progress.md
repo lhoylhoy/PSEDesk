@@ -1,14 +1,64 @@
 # Progress — PSE Signal Desk
 
-**Status snapshot:** 2026-12-01 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
+**Status snapshot:** 2026-12-02 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, a **graded screening-funnel audit** (every name the screen evaluates is stored with the disposition that refused it and graded in R), benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
 
-**Latest verification:** **773 backend tests green + 1 skipped (774 total) / 104 frontend tests green**
-(2026-12-01; newest pass is the **calibration-semantics + outcome-cause pass** — `WinProbability` is now
-graded only against the event it actually names, "profitable after fees", through one
-`SignalOutcomeSemantics` seam, and every resolution records a deterministic `SignalOutcomeCause`. Backend
-was 746+1 before it; **no golden snapshot moved**.
+**Latest verification:** **789 backend tests green + 1 skipped (790 total) / 104 frontend tests green**
+(2026-12-02; newest pass is the **funnel-audit slice** — every name the screen evaluates is now persisted
+with the disposition that decided its fate, and the refused cohort is graded in R on the same ladder as a
+pick, so the PHP 5M floor, the trap screen, the 25-name cap and the model's own ranking stop being
+unfalsifiable. Backend was 773+1 before it. Builds on the 2026-12-01 calibration-semantics + outcome-cause
+pass: `WinProbability` is graded only against the event it actually names, "profitable after fees", through
+one `SignalOutcomeSemantics` seam, and every resolution records a deterministic `SignalOutcomeCause`.
+**No golden snapshot moved.**)
+
+## Screening-funnel audit (2026-12-02 — the refused half of every screen is now a gradable control group)
+
+**Why.** The 2026-12-01 live audit (`audit-2026-12-01-signal-reliability.md`) read the real book: 7 runs,
+67 picks, **0 `TRADE` ever**, 7 resolutions all `LOSS_STOP` −1.0R at `BarsHeld=1`, 3 distinct bets behind
+those 7 losses, 57 open, 0 `OutcomeCause` rows. The desk could not tell a bad *screen* from a bad *model*:
+only the picks were stored, so every filter could only ever be judged against what it let through.
+
+**What landed**
+
+| Piece | Where |
+| --- | --- |
+| `SignalFunnelEntry` entity + `SignalRun.Funnel` | `Domain/Entities/SignalFunnelEntry.cs`, `SignalRun.cs` |
+| `ScreenDisposition` (9 values) | `Domain/Enums/EdgeTypes.cs` |
+| `ScreenDecision` / `ScreenResult` records | `Application/Models/ScreenDecision.cs` |
+| `ReferenceAtrPlanBuilder.Build` (one ladder, two callers) | `Application/Services/ReferenceAtrPlanBuilder.cs` |
+| `QuantitativeFilterService.Screen` (`SelectCandidates` now a thin wrapper) | `Application/Services/QuantitativeFilterService.cs` |
+| `PreparedBook.ScreenDecisions`; funnel build + disposition rewriting in `BuildRun` | `Application/Services/SignalPipelineService.cs` |
+| `ResolveFunnelEntry`; funnel grading inside `ResolveOpenSignalsAsync` | `Application/Services/SignalOutcomeService.cs` |
+| `UpdateResolvedFunnelAsync`; `Funnel` id-reset on re-save; `Include(r => r.Funnel)` | `Infrastructure/Persistence/SignalRepository.cs` |
+| DbSet + entity config (unique `SignalRunId + Ticker`, cascade) | `Infrastructure/Persistence/PseSignalDbContext.cs` |
+| `20261201235755_AddSignalFunnelAudit` | `Infrastructure/Migrations/` |
+
+**Verified**
+- `dotnet build PseSignalDesk.slnx` → **0 warnings, 0 errors**.
+- `dotnet test` → **789 passed / 1 skipped / 790 total** (was 773 + 1; **+16 new tests**).
+- `npm test` → **104/104** (frontend untouched).
+- `QuantitativeFilterGoldenTests` unchanged and green — the candidate list the model sees did not move.
+- `dotnet ef database update` applied `AddSignalFunnelAudit` to `src/PseSignalDesk.WebApi/pse_signals.db`:
+  `SignalFunnelEntries` created (0 rows), 7 `SignalRuns` / 67 `SignalItems` untouched. A timestamped backup
+  was taken at `/tmp/pse_signals.db.bak-*` first.
+
+**New tests (16)** — 8 in `QuantitativeFilterServiceTests` (all-horizon `SelectCandidates` parity, liquidity
+refusal plus the figures it tested, median-vs-mean attribution, hard-trap flag, rank cap, 1-based candidate
+numbering, prompt-plan parity for `ReferenceAtrPlanBuilder`, null plan on unusable ATR), 3 in
+`SignalPipelineServiceTests` (one row per screened name, picked/not-picked dispositions, refused-and-invented
+names never become bets), 3 in `SignalOutcomeServiceTests` (same-ladder grading, plan-less row stays `OPEN`,
+funnel graded without being counted as picks), 2 in `SqliteSignalOutcomePersistenceTests` (same-day re-run does
+not collide on the unique index; six-field outcome copy).
+
+**Next on this thread** — publish the funnel: a `GET /api/signals/funnel` (or a scorecard section) reporting,
+per disposition, the resolved R and win rate of the refused cohort against the picked cohort. The data is
+being stored now; nothing yet reads it back. Two neighbouring slices are unchanged: train on the desk's own
+ledger instead of a 5-year simulation, and persist provider-level skips (a name dropped for `< 200` bars or a
+stale Edge close never reaches `Screen`, so it has no row today).
 
 ## Calibration semantics & the loss/gain taxonomy (2026-12-01, twelfth pass)
+
+
 
 **The defect that mattered most.** The desk publishes `WinProbability` as the probability that a filled
 pick ends *profitable after fees under the desk's own exit ladder* — `ProbabilisticEdgeService`'s base

@@ -1060,6 +1060,172 @@ public sealed class QuantitativeFilterServiceTests
         Assert.Empty(service.SelectDisclosureFanout(new[] { liquid }, SignalHorizon.DAY, 0));
     }
 
+    // ---------------------------------------------------------------------------------------
+    // Funnel audit: the screen has to say what it refused, not only what it kept.
+    // ---------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Screen_returns_exactly_the_candidates_SelectCandidates_has_always_returned()
+    {
+        // The candidate list is what the model sees, so persisting the funnel must not move it by one
+        // name or one position on any horizon. The refused rows are additive or the feature is a lie.
+        var illiquid = BuildRankedMetric("ILLQ", 95, avgTurnover: 1_000_000m, medianTurnover: 900_000m, activeDays: 20);
+        var barelyTraded = BuildRankedMetric("THIN", 85, avgTurnover: 30_000_000m, medianTurnover: 30_000_000m, activeDays: 6);
+        var metrics = new List<StockDailyMetric>
+        {
+            BuildMetric("AAA", 90),
+            illiquid,
+            BuildMetric("CCC", 70),
+            barelyTraded,
+            BuildMetric("EEE", 50)
+        };
+
+        foreach (var horizon in new[]
+                 {
+                     SignalHorizon.DAY, SignalHorizon.WEEK, SignalHorizon.MONTH, SignalHorizon.YEAR
+                 })
+        {
+            var expected = _service.SelectCandidates(metrics, horizon, 3);
+            var screen = _service.Screen(metrics, horizon, 3);
+
+            Assert.Equal(expected.Select(metric => metric.Ticker), screen.Candidates.Select(metric => metric.Ticker));
+            Assert.Equal(metrics.Count, screen.Decisions.Count);
+        }
+    }
+
+    [Fact]
+    public void Screen_records_a_liquidity_refusal_with_the_figures_the_floor_tested()
+    {
+        var illiquid = BuildRankedMetric("ILLQ", 95, avgTurnover: 1_250_000m, medianTurnover: 800_000m, activeDays: 11);
+
+        var screen = _service.Screen(new[] { illiquid }, SignalHorizon.WEEK, 25);
+
+        Assert.Empty(screen.Candidates);
+
+        var decision = Assert.Single(screen.Decisions);
+        Assert.Equal(ScreenDisposition.EXCLUDED_LIQUIDITY, decision.Disposition);
+        Assert.Contains("below the PHP 5,000,000 floor", decision.Reason, StringComparison.Ordinal);
+        Assert.Null(decision.QuantRank);
+        Assert.Null(decision.HorizonScore);
+
+        // The figures travel with the refusal so the floor can be re-tested at another threshold
+        // without refetching a single session.
+        Assert.Equal(1_250_000m, decision.AvgTurnover20dPhp);
+        Assert.Equal(800_000m, decision.MedianTurnover20dPhp);
+        Assert.Equal(11, decision.ActiveTradingDays20d);
+    }
+
+    [Fact]
+    public void Screen_names_the_figure_that_failed_when_the_mean_clears_the_floor()
+    {
+        // A name whose average clears PHP 5M on one block trade but whose median does not is refused
+        // for the median, and the reason has to say so — otherwise the log blames the wrong column.
+        var blockTraded = BuildRankedMetric("BLK", 80, avgTurnover: 40_000_000m, medianTurnover: 900_000m, activeDays: 20);
+
+        var screen = _service.Screen(new[] { blockTraded }, SignalHorizon.WEEK, 25);
+
+        var decision = Assert.Single(screen.Decisions);
+        Assert.Equal(ScreenDisposition.EXCLUDED_LIQUIDITY, decision.Disposition);
+        Assert.Contains("median 20-day turnover", decision.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Screen_records_a_hard_trap_refusal_by_its_flag()
+    {
+        var trapped = BuildMetric("SRO", 99);
+        trapped.RecentDisclosuresJson = MarketDataMapper.SerializeDisclosures(new[]
+        {
+            new StockDisclosure(
+                new DateOnly(2026, 11, 20),
+                "Stock rights offering priced at PHP 5.00 per share",
+                "Rights")
+        });
+
+        var screen = _service.Screen(new[] { trapped }, SignalHorizon.WEEK, 25);
+
+        Assert.Empty(screen.Candidates);
+
+        var decision = Assert.Single(screen.Decisions);
+        Assert.Equal(ScreenDisposition.EXCLUDED_HARD_TRAP, decision.Disposition);
+        Assert.Contains(PseTrapFlag.SRO_DILUTION, decision.TrapFlags);
+        Assert.Contains("SRO_DILUTION", decision.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Screen_marks_the_names_outside_the_cap_as_rank_cap_and_leaves_them_unranked()
+    {
+        var metrics = Enumerable.Range(0, 4)
+            .Select(index => BuildMetric($"T{index}", score: 90 - index))
+            .ToList();
+
+        var screen = _service.Screen(metrics, SignalHorizon.WEEK, maxCandidates: 2);
+
+        Assert.Equal(new[] { "T0", "T1" }, screen.Candidates.Select(metric => metric.Ticker));
+
+        var capped = screen.Decisions
+            .Where(decision => decision.Disposition == ScreenDisposition.EXCLUDED_RANK_CAP)
+            .ToList();
+
+        Assert.Equal(2, capped.Count);
+        Assert.All(capped, decision => Assert.Null(decision.QuantRank));
+        Assert.All(capped, decision => Assert.NotNull(decision.HorizonScore));
+        Assert.Contains("outside the top 2", capped[0].Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Screen_numbers_every_candidate_from_one_in_the_order_the_prompt_prints()
+    {
+        var metrics = Enumerable.Range(0, 3)
+            .Select(index => BuildMetric($"T{index}", score: 70 + index))
+            .ToList();
+
+        var screen = _service.Screen(metrics, SignalHorizon.MONTH, 25);
+
+        var ranked = screen.Decisions
+            .Where(decision => decision.Disposition == ScreenDisposition.CANDIDATE)
+            .ToList();
+
+        Assert.Equal(new int?[] { 1, 2, 3 }, ranked.Select(decision => decision.QuantRank));
+        Assert.Equal(new[] { "T2", "T1", "T0" }, ranked.Select(decision => decision.Ticker));
+        Assert.All(ranked, decision => Assert.True(decision.IsCandidate));
+    }
+
+    [Fact]
+    public void ReferenceAtrPlanBuilder_matches_the_reference_plan_printed_in_the_prompt()
+    {
+        // One ladder, two callers. If these ever disagree the funnel grades its control group against
+        // a plan the model never saw, and every comparison between picked and refused is void.
+        var metric = BuildMetric("AAA", 90);
+
+        foreach (var horizon in Enum.GetValues<SignalHorizon>())
+        {
+            var profile = HorizonProfile.For(horizon);
+
+            var plan = ReferenceAtrPlanBuilder.Build(metric, profile);
+            var candidate = MarketDataMapper.ToCandidate(metric, profile: profile);
+
+            Assert.NotNull(plan);
+            Assert.Equal(candidate.ReferenceEntryPrice, plan!.Entry);
+            Assert.Equal(candidate.ReferenceStopLoss, plan.StopLoss);
+            Assert.Equal(candidate.ReferenceTargetPrice, plan.Target);
+            Assert.Equal(candidate.ReferenceNetRiskReward, plan.NetRiskReward);
+        }
+    }
+
+    [Fact]
+    public void ReferenceAtrPlanBuilder_returns_null_when_the_atr_cannot_support_a_stop()
+    {
+        var flat = BuildMetric("FLAT", 50);
+        flat.Atr14 = 0m;
+
+        Assert.Null(ReferenceAtrPlanBuilder.Build(flat, HorizonProfile.For(SignalHorizon.WEEK)));
+
+        var unpriced = BuildMetric("NOPRICE", 50);
+        unpriced.ClosePrice = 0m;
+
+        Assert.Null(ReferenceAtrPlanBuilder.Build(unpriced, HorizonProfile.For(SignalHorizon.WEEK)));
+    }
+
     private static StockDailyMetric BuildMetric(string ticker, int score) =>
         new()
         {
