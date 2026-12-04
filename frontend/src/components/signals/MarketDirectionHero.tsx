@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Horizon, MarketDirectionForecast, RegimeSnapshot, SignalRun, TrustPulse } from '../../types/signals';
 import { cn } from '../../lib/cn';
 import { formatWeekday } from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
 import { describeMacroEventCountdown, describeMarketCall, describeMarketMood, describeTrustPulse } from '../../lib/plainAdvice';
 import { DisclosurePill, TechnicalDisclosure } from '../ui/TechnicalDisclosure';
 import { IndicatorTiles, RotationStrip } from './RegimeStrip';
@@ -156,7 +157,7 @@ export function MarketDirectionHero({
           <>
             <DisclosurePill>PSEi {regime.pseiClose.toLocaleString('en-PH', { maximumFractionDigits: 2 })}</DisclosurePill>
             {run ? <DisclosurePill>Cash {run.recommendedCashPct.toFixed(0)}%</DisclosurePill> : null}
-            <DisclosurePill>{horizon.toUpperCase()}</DisclosurePill>
+            <DisclosurePill>{horizonMeta[horizon].friendlyTab}</DisclosurePill>
           </>
         }
       >
@@ -228,10 +229,10 @@ export function MarketDirectionHero({
 
         {footer ? <div className="mt-4 border-t border-line/60 pt-4">{footer}</div> : null}
 
-        <div className="mt-4 border-t border-line/60 pt-4">
+        <TechnicalDisclosure title="Full market data & sector rotation" className="mt-4">
           <IndicatorTiles regime={regime} run={run} horizon={horizon} />
           <RotationStrip rotation={regime.sectorRotation ?? []} />
-        </div>
+        </TechnicalDisclosure>
       </TechnicalDisclosure>
     </section>
   );

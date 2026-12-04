@@ -10,6 +10,7 @@ import {
   formatPrice,
 } from '../../lib/formatters';
 import { horizonMeta } from '../../lib/horizons';
+import { companyLabel } from '../../lib/pseNicknames';
 import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../../lib/queryCache';
 import {
   DEFAULT_SCREENER_FILTER,
@@ -29,6 +30,7 @@ import {
   DialogStickyHeader,
   DialogTitle,
 } from '../ui/Dialog';
+import { InfoTip } from '../ui/InfoTip';
 import { Select } from '../ui/Select';
 
 interface CompsScreenerDialogProps {
@@ -68,6 +70,45 @@ function quadrantBadgeClass(quadrant: string | null | undefined): string {
   }
 }
 
+function friendlyQuadrantLabel(quadrant: string | null | undefined): string {
+  switch (quadrant) {
+    case 'LEADING':
+      return 'Leading';
+    case 'IMPROVING':
+      return 'Picking up';
+    case 'WEAKENING':
+      return 'Cooling off';
+    case 'LAGGING':
+      return 'Trailing';
+    default:
+      return quadrant ?? '';
+  }
+}
+
+function friendlyValuationLabel(tag: string): string {
+  switch (tag) {
+    case 'DISCOUNT':
+      return 'Cheaper than peers';
+    case 'PREMIUM':
+      return 'Pricier than peers';
+    default:
+      return 'In-line with peers';
+  }
+}
+
+function describeSmartMoneySummary(row: ScreenerUniverseResponse['rows'][number]): string {
+  const parts: string[] = [];
+  if (row.insiderSignal === 'NET_BUYING' && row.insiderNetValue30dPhp != null) {
+    parts.push(`Insiders +${formatCompactPeso(row.insiderNetValue30dPhp)}`);
+  } else if (row.insiderSignal === 'NET_SELLING' && row.insiderNetValue30dPhp != null) {
+    parts.push(`Insiders ${formatCompactPeso(row.insiderNetValue30dPhp)}`);
+  }
+  if (row.foreignNet5dPhp != null && row.foreignNet5dPhp !== 0) {
+    parts.push(`Foreign ${row.foreignNet5dPhp > 0 ? '+' : ''}${formatCompactPeso(row.foreignNet5dPhp)}`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : 'Quiet';
+}
+
 function SortableHeader({
   label,
   sortKey,
@@ -75,6 +116,7 @@ function SortableHeader({
   sortDir,
   onSort,
   align = 'right',
+  stickyClass,
 }: {
   label: string;
   sortKey: ScreenerSortKey;
@@ -82,6 +124,7 @@ function SortableHeader({
   sortDir: 'asc' | 'desc';
   onSort: (key: ScreenerSortKey) => void;
   align?: 'left' | 'right';
+  stickyClass?: string;
 }) {
   const active = activeKey === sortKey;
   return (
@@ -89,6 +132,7 @@ function SortableHeader({
       className={cn(
         'whitespace-nowrap px-2.5 py-2 type-eyebrow text-fg-subtle',
         align === 'left' ? 'text-left' : 'text-right',
+        stickyClass,
       )}
     >
       <button
@@ -124,6 +168,17 @@ export function CompsScreenerDialog({
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<ScreenerFilterState>(DEFAULT_SCREENER_FILTER);
+  const [showAllColumns, setShowAllColumns] = useState(false);
+
+  const isFiltered =
+    filter.preset !== DEFAULT_SCREENER_FILTER.preset ||
+    filter.sector !== DEFAULT_SCREENER_FILTER.sector ||
+    filter.search.trim() !== DEFAULT_SCREENER_FILTER.search ||
+    filter.liquidOnly !== DEFAULT_SCREENER_FILTER.liquidOnly ||
+    filter.hideTraps !== DEFAULT_SCREENER_FILTER.hideTraps ||
+    filter.notesOnly !== DEFAULT_SCREENER_FILTER.notesOnly ||
+    filter.sortKey !== DEFAULT_SCREENER_FILTER.sortKey ||
+    filter.sortDir !== DEFAULT_SCREENER_FILTER.sortDir;
 
   const load = useCallback(
     async (signal?: AbortSignal, force = false) => {
@@ -269,7 +324,11 @@ export function CompsScreenerDialog({
 
         {universe && universe.asOfDate === null ? (
           <div className="mt-4 rounded-xl border border-line/60 bg-ink-850/60 p-4 text-xs text-fg-muted">
-            No stored trading session exists yet. Press <span className="font-semibold text-fg">Run screen</span> once to populate market prices, sector medians, and PSE Edge fundamentals.
+            No stored trading session exists yet. Press{' '}
+            <span className="font-semibold text-fg">
+              {simple ? 'Run Latest Screen' : 'Run screen'}
+            </span>{' '}
+            once to populate market prices, sector medians, and PSE Edge fundamentals.
           </div>
         ) : null}
 
@@ -326,7 +385,7 @@ export function CompsScreenerDialog({
                   onChange={(e) => setFilter((c) => ({ ...c, liquidOnly: e.target.checked }))}
                   className="size-3.5 accent-mint-400"
                 />
-                <span>Liquid only</span>
+                <span>{simple ? 'Active stocks only' : 'Liquid only'}</span>
               </label>
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-fg-muted">
                 <input
@@ -335,20 +394,42 @@ export function CompsScreenerDialog({
                   onChange={(e) => setFilter((c) => ({ ...c, hideTraps: e.target.checked }))}
                   className="size-3.5 accent-mint-400"
                 />
-                <span>Hide traps</span>
+                <span>{simple ? 'Hide flagged stocks' : 'Hide traps'}</span>
               </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-fg-muted">
-                <input
-                  type="checkbox"
-                  checked={filter.notesOnly}
-                  onChange={(e) => setFilter((c) => ({ ...c, notesOnly: e.target.checked }))}
-                  className="size-3.5 accent-mint-400"
-                />
-                <span>Has vault notes</span>
-              </label>
-              <span className="ml-auto tabular type-caption text-fg-subtle">
-                {filteredRows.length} / {universe.rows.length} names · {formatDate(universe.asOfDate)}
-              </span>
+              {!simple || showAllColumns ? (
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-fg-muted">
+                  <input
+                    type="checkbox"
+                    checked={filter.notesOnly}
+                    onChange={(e) => setFilter((c) => ({ ...c, notesOnly: e.target.checked }))}
+                    className="size-3.5 accent-mint-400"
+                  />
+                  <span>{simple ? 'Has my notes' : 'Has vault notes'}</span>
+                </label>
+              ) : null}
+              <div className="ml-auto flex flex-wrap items-center gap-2.5">
+                {simple ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllColumns((prev) => !prev)}
+                    className="hidden type-caption font-semibold text-fg-muted underline decoration-line underline-offset-2 transition hover:text-mint-400 md:inline"
+                  >
+                    {showAllColumns ? 'Simple columns' : 'All 12 quant columns'}
+                  </button>
+                ) : null}
+                {isFiltered ? (
+                  <button
+                    type="button"
+                    onClick={() => setFilter(DEFAULT_SCREENER_FILTER)}
+                    className="type-caption font-semibold text-mint-400 underline decoration-line underline-offset-2 transition hover:text-fg"
+                  >
+                    Reset filters
+                  </button>
+                ) : null}
+                <span className="tabular type-caption text-fg-subtle">
+                  {filteredRows.length} / {universe.rows.length} names · {formatDate(universe.asOfDate)}
+                </span>
+              </div>
             </div>
 
             {visibleSectorMedians.length > 0 ? (
@@ -376,7 +457,7 @@ export function CompsScreenerDialog({
                         <span className="truncate text-xs font-semibold text-fg">{med.sector}</span>
                         {med.sectorQuadrant ? (
                           <span className={cn('rounded border px-1 py-0.5 type-badge', quadrantBadgeClass(med.sectorQuadrant))}>
-                            {med.sectorQuadrant}
+                            {simple ? friendlyQuadrantLabel(med.sectorQuadrant) : med.sectorQuadrant}
                           </span>
                         ) : null}
                       </div>
@@ -394,11 +475,196 @@ export function CompsScreenerDialog({
               </section>
             ) : null}
 
-            <div className="scroll-x mt-3 rounded-xl border border-line/70 bg-ink-850/40">
+            {/* Mobile & small tablet: stacked cards so 12 columns never overflow a 360px screen. */}
+            {filteredRows.length === 0 ? (
+              <p className="mt-3 rounded-xl border border-line/70 bg-ink-850/40 px-4 py-6 text-center text-xs text-fg-subtle md:hidden">
+                No PSE names match the active filters on this session.
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-2 md:hidden">
+                {filteredRows.map((row) => (
+                  <li
+                    key={row.ticker}
+                    className="rounded-xl border border-line/70 bg-ink-850/60 p-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-semibold text-fg">
+                            {simple ? companyLabel(row.ticker, row.companyName) : row.ticker}
+                          </span>
+                          <span className="rounded border border-line/70 bg-ink-900 px-1 py-0.5 font-mono text-2xs text-fg-muted">
+                            {row.ticker}
+                          </span>
+                          {row.latestRank != null ? (
+                            <span className="rounded border border-mint-400/40 bg-mint-400/10 px-1 py-0.5 type-badge text-mint-400">
+                              #{row.latestRank}
+                            </span>
+                          ) : null}
+                          {row.trapFlags.length > 0 ? (
+                            <span className="rounded border border-amber-400/40 bg-amber-400/10 px-1 py-0.5 type-badge text-amber-400">
+                              {simple ? 'Flagged' : 'TRAP'}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 truncate type-caption text-fg-subtle">
+                          {simple ? row.sector : `${row.companyName} · ${row.sector}`}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right leading-tight">
+                        <p className="tabular text-sm font-semibold text-fg">{formatPrice(row.closePrice)}</p>
+                        <p className={cn('tabular type-caption', row.changePct >= 0 ? 'text-mint-400' : 'text-rose-400')}>
+                          {formatDeltaPercent(row.changePct, 2)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <dl className="mt-2.5 grid grid-cols-3 gap-1.5">
+                      <div className="rounded-lg border border-line/60 bg-ink-900/50 px-2 py-1.5">
+                        <dt className="type-eyebrow text-fg-faint">{simple ? 'Value' : 'P/E · P/B'}</dt>
+                        <dd className="tabular mt-0.5 type-caption text-fg">
+                          {simple
+                            ? `${fmtMultiple(row.peRatio)} · ${friendlyValuationLabel(row.relativeValuationTag)}`
+                            : `${fmtMultiple(row.peRatio)} / ${fmtMultiple(row.pbRatio, 2)}`}
+                        </dd>
+                      </div>
+                      <div className="rounded-lg border border-line/60 bg-ink-900/50 px-2 py-1.5">
+                        <dt className="type-eyebrow text-fg-faint">{simple ? 'Div yield' : 'ROE · RS63'}</dt>
+                        <dd className="tabular mt-0.5 type-caption text-fg">
+                          {simple
+                            ? formatPercent(row.trailingDividendYieldPct, 2, false)
+                            : `${formatPercent(row.roePct, 0, false)} · ${formatPercent(row.relativeStrength63d, 1)}`}
+                        </dd>
+                      </div>
+                      <div className="rounded-lg border border-line/60 bg-ink-900/50 px-2 py-1.5">
+                        <dt className="type-eyebrow text-fg-faint">{simple ? 'Activity' : 'Turn 20D'}</dt>
+                        <dd className="mt-0.5 truncate type-caption text-fg-muted">
+                          {simple
+                            ? describeSmartMoneySummary(row)
+                            : formatCompactPeso(row.avgTurnover20dPhp)}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <div className="mt-2.5 flex justify-end">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="h-8 w-full px-3 text-xs"
+                        onClick={() => onResearchTicker(row.ticker)}
+                      >
+                        {simple ? 'Check stock' : 'Research'}
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="scroll-x mt-3 hidden rounded-xl border border-line/70 bg-ink-850/40 md:block">
+              {simple && !showAllColumns ? (
+                <table className="w-full border-collapse text-xs">
+                  <thead className="border-b border-line/70 bg-ink-900/70">
+                    <tr>
+                      <SortableHeader label="Company" sortKey="ticker" activeKey={filter.sortKey} sortDir={filter.sortDir} onSort={toggleSort} align="left" stickyClass="sticky-col" />
+                      <SortableHeader label="Price / 1D" sortKey="closePrice" activeKey={filter.sortKey} sortDir={filter.sortDir} onSort={toggleSort} />
+                      <th className="whitespace-nowrap px-2.5 py-2 text-right type-eyebrow text-fg-subtle">
+                        <span className="inline-flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => toggleSort('peRatio')}
+                            className={cn('inline-flex items-center gap-1 transition hover:text-fg', filter.sortKey === 'peRatio' && 'text-mint-400')}
+                          >
+                            <span>Value vs peers</span>
+                            {filter.sortKey === 'peRatio' ? <span aria-hidden>{filter.sortDir === 'asc' ? '▲' : '▼'}</span> : null}
+                          </button>
+                          <InfoTip term="Value vs peers" label="Compares the stock's price-to-earnings ratio (P/E) against its sector median." />
+                        </span>
+                      </th>
+                      <SortableHeader label="Div yield" sortKey="trailingDividendYieldPct" activeKey={filter.sortKey} sortDir={filter.sortDir} onSort={toggleSort} />
+                      <th className="whitespace-nowrap px-2.5 py-2 text-left type-eyebrow text-fg-subtle">
+                        <span className="inline-flex items-center gap-1">
+                          <span>Smart money</span>
+                          <InfoTip term="Smart money" label="Shows recent net buying or selling by company insiders (Form 13-1) and foreign investors (5D DQR flow)." />
+                        </span>
+                      </th>
+                      <th className="px-2.5 py-2 text-right type-eyebrow text-fg-subtle">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line/50">
+                    {filteredRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-6 text-center text-xs text-fg-subtle">
+                          No PSE names match the active filters on this session.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredRows.map((row) => (
+                        <tr key={row.ticker} className="transition hover:bg-ink-850/70">
+                          <td className="sticky-col px-2.5 py-2.5 align-top">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-fg">
+                                {companyLabel(row.ticker, row.companyName)}
+                              </span>
+                              <span className="rounded border border-line/70 bg-ink-850 px-1 py-0.5 font-mono text-2xs text-fg-muted">
+                                {row.ticker}
+                              </span>
+                              {row.latestRank != null ? (
+                                <span className="rounded border border-mint-400/40 bg-mint-400/10 px-1 py-0.5 type-badge text-mint-400">
+                                  #{row.latestRank}
+                                </span>
+                              ) : null}
+                              {row.trapFlags.length > 0 ? (
+                                <span
+                                  title={row.trapFlags.join(', ')}
+                                  className="rounded border border-amber-400/40 bg-amber-400/10 px-1 py-0.5 type-badge text-amber-400"
+                                >
+                                  Flagged
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="max-w-52 truncate text-2xs text-fg-subtle">{row.sector}</p>
+                          </td>
+                          <td className="tabular px-2.5 py-2.5 text-right align-top">
+                            <span className="font-medium text-fg">{formatPrice(row.closePrice)}</span>
+                            <span className={cn('block text-2xs', row.changePct >= 0 ? 'text-mint-400' : 'text-rose-400')}>
+                              {formatDeltaPercent(row.changePct, 2)}
+                            </span>
+                          </td>
+                          <td className="tabular px-2.5 py-2.5 text-right align-top">
+                            <span className={cn('font-medium', valuationTagClass(row.relativeValuationTag))}>
+                              {friendlyValuationLabel(row.relativeValuationTag)}
+                            </span>
+                            <span className="block text-2xs text-fg-subtle">
+                              P/E {fmtMultiple(row.peRatio)}
+                            </span>
+                          </td>
+                          <td className="tabular px-2.5 py-2.5 text-right align-top text-fg-muted">
+                            {formatPercent(row.trailingDividendYieldPct, 2, false)}
+                          </td>
+                          <td className="px-2.5 py-2.5 align-top text-fg-muted">
+                            {describeSmartMoneySummary(row)}
+                          </td>
+                          <td className="px-2.5 py-2.5 text-right align-top">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              className="h-7 px-2.5 text-2xs"
+                              onClick={() => onResearchTicker(row.ticker)}
+                            >
+                              Check stock
+                            </Button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              ) : (
               <table className="w-full border-collapse text-xs">
                 <thead className="border-b border-line/70 bg-ink-900/70">
                   <tr>
-                    <SortableHeader label="Ticker" sortKey="ticker" activeKey={filter.sortKey} sortDir={filter.sortDir} onSort={toggleSort} align="left" />
+                    <SortableHeader label="Ticker" sortKey="ticker" activeKey={filter.sortKey} sortDir={filter.sortDir} onSort={toggleSort} align="left" stickyClass="sticky-col" />
                     <SortableHeader label="Sector" sortKey="sector" activeKey={filter.sortKey} sortDir={filter.sortDir} onSort={toggleSort} align="left" />
                     <SortableHeader label="Close / Chg" sortKey="closePrice" activeKey={filter.sortKey} sortDir={filter.sortDir} onSort={toggleSort} />
                     <SortableHeader label="P/E (TTM)" sortKey="peRatio" activeKey={filter.sortKey} sortDir={filter.sortDir} onSort={toggleSort} />
@@ -422,7 +688,7 @@ export function CompsScreenerDialog({
                   ) : (
                     filteredRows.map((row) => (
                       <tr key={row.ticker} className="transition hover:bg-ink-850/70">
-                        <td className="px-2.5 py-2 align-top">
+                        <td className="sticky-col px-2.5 py-2 align-top">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-mono font-semibold text-fg">{row.ticker}</span>
                             {row.latestRank != null ? (
@@ -540,7 +806,7 @@ export function CompsScreenerDialog({
                             className="h-7 px-2 text-2xs"
                             onClick={() => onResearchTicker(row.ticker)}
                           >
-                            Research
+                            {simple ? 'Check stock' : 'Research'}
                           </Button>
                         </td>
                       </tr>
@@ -548,6 +814,7 @@ export function CompsScreenerDialog({
                   )}
                 </tbody>
               </table>
+              )}
             </div>
           </>
         ) : null}

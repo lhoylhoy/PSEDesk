@@ -22,6 +22,7 @@ import {
   formatTimestamp,
 } from '../../lib/formatters';
 import { formatR } from '../../lib/riskSizing';
+import { horizonMeta } from '../../lib/horizons';
 import {
   fetchQuery,
   getSnapshot,
@@ -46,7 +47,7 @@ import { companyLabel } from '../../lib/pseNicknames';
 import type { ViewMode } from '../../lib/viewMode';
 import { Button } from '../ui/Button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogStickyHeader, DialogTitle } from '../ui/Dialog';
-import { TechnicalDisclosure } from '../ui/TechnicalDisclosure';
+import { OptionalDisclosure, TechnicalDisclosure } from '../ui/TechnicalDisclosure';
 import { Select } from '../ui/Select';
 import { Tabs, TabsList, TabsTrigger } from '../ui/Tabs';
 import { Tooltip } from '../ui/Tooltip';
@@ -100,10 +101,20 @@ const horizonOptions = [
   { value: 'YEAR', label: 'Year' },
 ];
 
+const simpleHorizonOptions: { value: Horizon; label: string }[] = (
+  ['DAY', 'WEEK', 'MONTH', 'YEAR'] as const
+).map((h) => ({ value: h, label: horizonMeta[h].friendlyTab }));
+
 const verdictOptions = [
   { value: 'TRADE', label: 'Trade' },
   { value: 'SMALL_SIZE', label: 'Small size' },
   { value: 'WATCH_ONLY', label: 'Watch only' },
+];
+
+const simpleVerdictOptions = [
+  { value: 'TRADE', label: 'Qualifies (Full)' },
+  { value: 'SMALL_SIZE', label: 'Qualifies (Half)' },
+  { value: 'WATCH_ONLY', label: 'Watch Only' },
 ];
 
 function emptyForm(): OpenTradeInput {
@@ -218,12 +229,20 @@ function PositionCard({
   pending,
   onAct,
   showR = false,
+  simple = true,
+  confirmingClose = false,
+  onRequestClose,
+  onCancelClose,
 }: {
   position: OpenPosition;
   pending: string | null;
   onAct: (position: OpenPosition, kind: PositionAct) => void;
   /** Pro mode adds the fee-paid R multiple the blotter table shows. */
   showR?: boolean;
+  simple?: boolean;
+  confirmingClose?: boolean;
+  onRequestClose: () => void;
+  onCancelClose: () => void;
 }) {
   const action = describePositionAction(position.action);
 
@@ -272,15 +291,40 @@ function PositionCard({
         >
           {action.label}
         </span>
-        <Button
-          variant="secondary"
-          className="ml-auto h-7 px-2 text-2xs"
-          busy={pending === `close-${position.id}`}
-          disabled={pending !== null}
-          onClick={() => onAct(position, 'close')}
-        >
-          Sell @ {formatPrice(position.lastPrice)}
-        </Button>
+        {confirmingClose ? (
+          <span className="ml-auto inline-flex items-center gap-1.5">
+            <Button
+              variant="secondary"
+              className="h-7 border-rose-400/50 bg-rose-400/10 px-2 text-2xs text-rose-400 hover:bg-rose-400/20"
+              busy={pending === `close-${position.id}`}
+              disabled={pending !== null}
+              onClick={() => {
+                onCancelClose();
+                onAct(position, 'close');
+              }}
+            >
+              {simple ? 'Confirm sell' : 'Confirm close'} @ {formatPrice(position.lastPrice)}
+            </Button>
+            <Button
+              variant="ghost"
+              className="h-7 px-2 text-2xs"
+              disabled={pending !== null}
+              onClick={onCancelClose}
+            >
+              Cancel
+            </Button>
+          </span>
+        ) : (
+          <Button
+            variant="secondary"
+            className="ml-auto h-7 px-2 text-2xs"
+            busy={pending === `close-${position.id}`}
+            disabled={pending !== null}
+            onClick={onRequestClose}
+          >
+            {simple ? 'Sell' : 'Close'} @ {formatPrice(position.lastPrice)}
+          </Button>
+        )}
         {position.recommendedTrimShares > 0 ? (
           <Button
             variant="ghost"
@@ -345,6 +389,11 @@ function BookTab({
   simple: boolean;
 }) {
   const account = summary.account;
+  const [confirmCloseId, setConfirmCloseId] = useState<number | null>(null);
+
+  useEffect(() => {
+    setConfirmCloseId(null);
+  }, [summary.positions.length]);
 
   // Simple mode keeps three plain headline numbers on screen and moves the guardrail math
   // into a drawer; Pro mode shows the whole panel at once.
@@ -495,6 +544,10 @@ function BookTab({
                 pending={pending}
                 onAct={onAct}
                 showR={!simple}
+                simple={simple}
+                confirmingClose={confirmCloseId === position.id}
+                onRequestClose={() => setConfirmCloseId(position.id)}
+                onCancelClose={() => setConfirmCloseId(null)}
               />
             ))}
           </ul>
@@ -614,15 +667,40 @@ function BookTab({
                           {simple ? 'Raise stop with price' : 'Trail EMA20'}
                         </Button>
                       ) : null}
-                      <Button
-                        variant="secondary"
-                        className="h-7 px-2 text-2xs"
-                        busy={pending === `close-${position.id}`}
-                        disabled={pending !== null}
-                        onClick={() => onAct(position, 'close')}
-                      >
-                        {simple ? 'Sell' : 'Close'} @ {formatPrice(position.lastPrice)}
-                      </Button>
+                      {confirmCloseId === position.id ? (
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="secondary"
+                            className="h-7 border-rose-400/50 bg-rose-400/10 px-2 text-2xs text-rose-400 hover:bg-rose-400/20"
+                            busy={pending === `close-${position.id}`}
+                            disabled={pending !== null}
+                            onClick={() => {
+                              setConfirmCloseId(null);
+                              onAct(position, 'close');
+                            }}
+                          >
+                            {simple ? 'Confirm sell' : 'Confirm close'}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            className="h-7 px-2 text-2xs"
+                            disabled={pending !== null}
+                            onClick={() => setConfirmCloseId(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          className="h-7 px-2 text-2xs"
+                          busy={pending === `close-${position.id}`}
+                          disabled={pending !== null}
+                          onClick={() => setConfirmCloseId(position.id)}
+                        >
+                          {simple ? 'Sell' : 'Close'} @ {formatPrice(position.lastPrice)}
+                        </Button>
+                      )}
                       {position.recommendedTrimShares > 0 ? (
                         <Tooltip
                           label={`Banks ${formatInteger(
@@ -730,29 +808,55 @@ function ClosedTab({ summary, simple }: { summary: PortfolioSummary; simple: boo
             value={formatPrice(summary.totalEquityPhp)}
             detail="cash + marked positions"
           />
-          <StatTile
-            label={simple ? 'Average trade' : 'Expectancy'}
-            value={formatR(summary.expectancyR)}
-            detail={simple ? 'after broker fees' : 'per settled trade, in R'}
-            tone={summary.expectancyR >= 0 ? 'text-mint-400' : 'text-rose-400'}
-          />
-          <StatTile
-            label="Profit factor"
-            value={summary.profitFactor.toFixed(2)}
-            detail={simple ? 'wins vs losses · above 1.00 is good' : 'gross wins ÷ losses'}
-          />
-          <StatTile
-            label={simple ? 'Winner vs loser size' : 'Payoff ratio'}
-            value={formatRatio(summary.payoffRatio)}
-            detail={simple ? 'average win ÷ average loss' : 'avg winner R ÷ avg loser R'}
-          />
+          {simple ? null : (
+            <>
+              <StatTile
+                label="Expectancy"
+                value={formatR(summary.expectancyR)}
+                detail="per settled trade, in R"
+                tone={summary.expectancyR >= 0 ? 'text-mint-400' : 'text-rose-400'}
+              />
+              <StatTile
+                label="Profit factor"
+                value={summary.profitFactor.toFixed(2)}
+                detail="gross wins ÷ losses"
+              />
+              <StatTile
+                label="Payoff ratio"
+                value={formatRatio(summary.payoffRatio)}
+                detail="avg winner R ÷ avg loser R"
+              />
+            </>
+          )}
         </div>
       </div>
 
       {simple ? (
-        <p className="mt-2 type-caption measure text-fg-subtle">
-          {describePayoffRatio(summary.payoffRatio)}
-        </p>
+        <>
+          <p className="mt-2 type-caption measure text-fg-subtle">
+            {describePayoffRatio(summary.payoffRatio)}
+          </p>
+          <OptionalDisclosure enabled title="Performance ratios" className="mt-3">
+            <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <StatTile
+                label="Average trade"
+                value={formatR(summary.expectancyR)}
+                detail="after broker fees, in risk units"
+                tone={summary.expectancyR >= 0 ? 'text-mint-400' : 'text-rose-400'}
+              />
+              <StatTile
+                label="Profit factor"
+                value={summary.profitFactor.toFixed(2)}
+                detail="wins vs losses · above 1.00 is good"
+              />
+              <StatTile
+                label="Winner vs loser size"
+                value={formatRatio(summary.payoffRatio)}
+                detail="average win ÷ average loss"
+              />
+            </dl>
+          </OptionalDisclosure>
+        </>
       ) : null}
 
       {closed.length === 0 ? (
@@ -970,33 +1074,35 @@ function SettingsTab({
           </div>
         </div>
       ) : null}
-      <div className="mt-1 grid gap-3 rounded-xl border border-line/70 bg-ink-850/60 p-3 sm:grid-cols-2 lg:grid-cols-3">
-        {numberField('startingCapitalPhp', 'Starting capital', 'reference equity, PHP')}
-        {numberField('cashBalancePhp', 'Cash balance', 'what the next order can spend, PHP')}
-        {numberField('maxRiskPerTradePct', 'Risk per trade', 'percent of equity at the stop, e.g. 1.00')}
-        {numberField(
-          'smallSizeRiskMultiplier',
-          simple ? 'Small-position factor' : 'SMALL_SIZE factor',
-          'multiplier applied to the risk budget',
-        )}
-        {numberField('maxPositionPct', 'Max position', 'per-name cap on the buy outlay, percent of equity')}
-        {numberField('maxPortfolioHeatPct', 'Max portfolio heat', 'total open risk allowed, percent of equity')}
-      </div>
+      <OptionalDisclosure enabled={simple} title="Fine-tune individual limits" className="mt-3">
+        <div className="grid gap-3 rounded-xl border border-line/70 bg-ink-850/60 p-3 sm:grid-cols-2 lg:grid-cols-3">
+          {numberField('startingCapitalPhp', 'Starting capital', 'reference equity, PHP')}
+          {numberField('cashBalancePhp', 'Cash balance', 'what the next order can spend, PHP')}
+          {numberField('maxRiskPerTradePct', 'Risk per trade', 'percent of equity at the stop, e.g. 1.00')}
+          {numberField(
+            'smallSizeRiskMultiplier',
+            simple ? 'Small-position factor' : 'SMALL_SIZE factor',
+            'multiplier applied to the risk budget',
+          )}
+          {numberField('maxPositionPct', 'Max position', 'per-name cap on the buy outlay, percent of equity')}
+          {numberField('maxPortfolioHeatPct', 'Max portfolio heat', 'total open risk allowed, percent of equity')}
+        </div>
 
-      <p className="mt-3 type-eyebrow text-fg-subtle">
-        {simple ? 'Safety limits' : 'Pod-shop guardrails'}
-      </p>
-      <div className="mt-1 grid gap-3 rounded-xl border border-line/70 bg-ink-850/60 p-3 sm:grid-cols-2 lg:grid-cols-3">
-        {numberField('maxSectorExposurePct', 'Max sector exposure', 'percent of equity in one sector')}
-        {numberField('maxPositionsPerSector', 'Names per sector', 'max open positions in one sector')}
-        {numberField('softDrawdownThresholdPct', 'Soft drawdown', 'risk halved past this drawdown, percent')}
-        {numberField('hardDrawdownThresholdPct', 'Hard drawdown', 'new risk halted past this drawdown, percent')}
-        {numberField(
-          'targetAnnualVolPct',
-          simple ? 'Target yearly swing' : 'Target annual vol',
-          'book volatility the budget is scaled to',
-        )}
-      </div>
+        <p className="mt-3 type-eyebrow text-fg-subtle">
+          {simple ? 'Safety limits' : 'Pod-shop guardrails'}
+        </p>
+        <div className="mt-1 grid gap-3 rounded-xl border border-line/70 bg-ink-850/60 p-3 sm:grid-cols-2 lg:grid-cols-3">
+          {numberField('maxSectorExposurePct', 'Max sector exposure', 'percent of equity in one sector')}
+          {numberField('maxPositionsPerSector', 'Names per sector', 'max open positions in one sector')}
+          {numberField('softDrawdownThresholdPct', 'Soft drawdown', 'risk halved past this drawdown, percent')}
+          {numberField('hardDrawdownThresholdPct', 'Hard drawdown', 'new risk halted past this drawdown, percent')}
+          {numberField(
+            'targetAnnualVolPct',
+            simple ? 'Target yearly swing' : 'Target annual vol',
+            'book volatility the budget is scaled to',
+          )}
+        </div>
+      </OptionalDisclosure>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-2xs text-fg-faint">
@@ -1052,7 +1158,10 @@ function TakeTradeTab({
       </p>
 
       <div className="mt-3 grid gap-3 rounded-xl border border-line/70 bg-ink-850/60 p-3 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="Ticker" hint="PSE symbol, e.g. SM, BDO, ALI">
+        <Field
+          label={simple ? 'Stock symbol' : 'Ticker'}
+          hint={simple ? 'PSE symbol, e.g. JFC, SM, BDO' : 'PSE symbol, e.g. SM, BDO, ALI'}
+        >
           <input
             type="text"
             value={form.ticker}
@@ -1061,7 +1170,10 @@ function TakeTradeTab({
             className={inputClass}
           />
         </Field>
-        <Field label="Shares" hint="must be a multiple of the board lot">
+        <Field
+          label={simple ? 'Number of shares' : 'Shares'}
+          hint={simple ? 'whole board lots only' : 'must be a multiple of the board lot'}
+        >
           <input
             type="number"
             inputMode="numeric"
@@ -1072,16 +1184,19 @@ function TakeTradeTab({
             className={inputClass}
           />
         </Field>
-        <Field label="Horizon">
+        <Field label={simple ? 'Holding period' : 'Horizon'}>
           <Select
-            ariaLabel="Position horizon"
+            ariaLabel={simple ? 'Holding period' : 'Position horizon'}
             value={form.horizon}
-            options={horizonOptions}
+            options={simple ? simpleHorizonOptions : horizonOptions}
             className="w-full"
             onChange={(value) => onChange({ horizon: value as Horizon })}
           />
         </Field>
-        <Field label="Entry price" hint="tick-aligned planned fill">
+        <Field
+          label={simple ? 'Buy price' : 'Entry price'}
+          hint={simple ? 'planned entry price in pesos' : 'tick-aligned planned fill'}
+        >
           <input
             type="number"
             inputMode="decimal"
@@ -1092,7 +1207,10 @@ function TakeTradeTab({
             className={inputClass}
           />
         </Field>
-        <Field label="Stop loss" hint="below entry; the stop defines the risk">
+        <Field
+          label={simple ? 'Cut-loss price' : 'Stop loss'}
+          hint={simple ? 'sell here to cap the loss' : 'below entry; the stop defines the risk'}
+        >
           <input
             type="number"
             inputMode="decimal"
@@ -1103,7 +1221,10 @@ function TakeTradeTab({
             className={inputClass}
           />
         </Field>
-        <Field label="Target" hint="above entry; the ATR-shaped objective">
+        <Field
+          label={simple ? 'Target sell price' : 'Target'}
+          hint={simple ? 'planned profit-taking price' : 'above entry; the ATR-shaped objective'}
+        >
           <input
             type="number"
             inputMode="decimal"
@@ -1114,32 +1235,50 @@ function TakeTradeTab({
             className={inputClass}
           />
         </Field>
-        <Field label="Verdict" hint="SMALL_SIZE halves the risk budget">
+        <Field
+          label={simple ? 'Position size rule' : 'Verdict'}
+          hint={simple ? 'Half size uses half the usual risk budget' : 'SMALL_SIZE halves the risk budget'}
+        >
           <Select
-            ariaLabel="Edge verdict"
+            ariaLabel={simple ? 'Position size rule' : 'Edge verdict'}
             value={form.edgeVerdict}
-            options={verdictOptions}
+            options={simple ? simpleVerdictOptions : verdictOptions}
             className="w-full"
             onChange={(value) => onChange({ edgeVerdict: value as OpenTradeInput['edgeVerdict'] })}
           />
         </Field>
-        <Field label="Notes">
+        <Field
+          label={simple ? 'Personal note' : 'Notes'}
+          hint={simple ? 'optional reminder' : undefined}
+        >
           <input
             type="text"
             value={form.notes ?? ''}
             onChange={(event) => onChange({ notes: event.target.value })}
-            placeholder="fill, slippage, why"
+            placeholder={simple ? 'why you tracked this plan' : 'fill, slippage, why'}
             className={inputClass}
           />
         </Field>
       </div>
 
       <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <StatTile label="Gross outlay" value={formatPrice(gross)} detail={`${formatInteger(form.shares)} sh × entry`} />
-        <StatTile label="Gross risk" value={formatPrice(grossRisk)} detail="shares × stop distance" />
-        <StatTile label="Cash available" value={formatPrice(account.cashBalancePhp)} detail="before the fee leg" />
         <StatTile
-          label="Heat cap"
+          label={simple ? 'Estimated cost' : 'Gross outlay'}
+          value={formatPrice(gross)}
+          detail={simple ? `${formatInteger(form.shares)} sh × buy price` : `${formatInteger(form.shares)} sh × entry`}
+        />
+        <StatTile
+          label={simple ? 'Max loss at cut-loss' : 'Gross risk'}
+          value={formatPrice(grossRisk)}
+          detail={simple ? 'before broker fees' : 'shares × stop distance'}
+        />
+        <StatTile
+          label={simple ? 'Practice cash left' : 'Cash available'}
+          value={formatPrice(account.cashBalancePhp)}
+          detail={simple ? 'before broker fees' : 'before the fee leg'}
+        />
+        <StatTile
+          label={simple ? 'Total risk limit' : 'Heat cap'}
           value={`${account.maxPortfolioHeatPct.toFixed(1)}%`}
           detail={`${account.maxRiskPerTradePct.toFixed(2)}% risk per trade`}
         />
@@ -1147,7 +1286,9 @@ function TakeTradeTab({
 
       {!valid ? (
         <p className="mt-2 text-2xs text-amber-400/90">
-          The ticket needs a ticker, whole shares, and entry &gt; stop &gt; 0 with a target above entry.
+          {simple
+            ? 'Enter a stock symbol, share count, and prices where target is above buy price and buy price is above cut-loss.'
+            : 'The ticket needs a ticker, whole shares, and entry > stop > 0 with a target above entry.'}
         </p>
       ) : null}
 

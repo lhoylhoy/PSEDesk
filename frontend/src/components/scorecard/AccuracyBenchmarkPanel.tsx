@@ -87,7 +87,7 @@ function HorizonTableRow({
   return (
     <tr className={cn('border-t border-line/50', current ? 'bg-mint-400/5' : undefined)}>
       <td className="py-1.5 text-xs font-semibold text-fg-muted">
-        {row.horizon}
+        {simple ? (horizonMeta[row.horizon as Horizon]?.friendlyTab ?? row.horizon) : row.horizon}
         {current ? <span className="ml-1 text-2xs text-mint-400">· this list</span> : null}
       </td>
       <td className="tabular py-1.5 text-right text-xs text-fg-muted">
@@ -383,7 +383,7 @@ export function AccuracyBenchmarkPanel({
             {simple ? 'Test the AI against the plain screen' : 'LLM-vs-Quant benchmark · stored history'}
           </h3>
           <Button variant="secondary" busy={running} onClick={runBenchmark}>
-            {running ? 'Running…' : simple ? 'Run the test' : 'Run 5 sessions'}
+            {running ? 'Running…' : simple ? 'Run the test (1 AI call)' : 'Run 5 sessions'}
           </Button>
         </div>
         <p className="mt-1 type-caption text-fg-faint">
@@ -403,30 +403,32 @@ export function AccuracyBenchmarkPanel({
           </p>
         ) : (
           <div className="mt-3 space-y-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="tabular text-2xs text-fg-faint">
-                {formatTimestamp(latestBenchmark.evaluatedAtUtc)} · {latestBenchmark.model} ·{' '}
-                {formatInteger(latestBenchmark.sessionsEvaluated)} session(s)
-              </span>
-              <span className="tabular text-2xs text-fg-subtle">
-                ρ{' '}
-                {latestBenchmark.meanSpearmanRho === null
-                  ? '—'
-                  : latestBenchmark.meanSpearmanRho.toFixed(2)}{' '}
-                ·{' '}
-                {formatInteger(
-                  latestBenchmark.totalPromptTokens + latestBenchmark.totalCompletionTokens,
-                )}{' '}
-                tokens · {(latestBenchmark.totalLatencyMs / 1000).toFixed(1)}s
-              </span>
-            </div>
+            {simple ? null : (
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="tabular text-2xs text-fg-faint">
+                  {formatTimestamp(latestBenchmark.evaluatedAtUtc)} · {latestBenchmark.model} ·{' '}
+                  {formatInteger(latestBenchmark.sessionsEvaluated)} session(s)
+                </span>
+                <span className="tabular text-2xs text-fg-subtle">
+                  ρ{' '}
+                  {latestBenchmark.meanSpearmanRho === null
+                    ? '—'
+                    : latestBenchmark.meanSpearmanRho.toFixed(2)}{' '}
+                  ·{' '}
+                  {formatInteger(
+                    latestBenchmark.totalPromptTokens + latestBenchmark.totalCompletionTokens,
+                  )}{' '}
+                  tokens · {(latestBenchmark.totalLatencyMs / 1000).toFixed(1)}s
+                </span>
+              </div>
+            )}
             <div className="grid gap-2 sm:grid-cols-2">
               <div className="rounded-lg border border-line/60 bg-ink-900/60 px-3 py-2">
                 <p className="type-eyebrow text-fg-subtle">AI ranker</p>
                 <p className="tabular mt-1 text-xs text-fg-muted">
                   Top 3: {formatProbability(latestBenchmark.llmSummary.top3WinRate)} hit ·{' '}
-                  {formatR(latestBenchmark.llmSummary.top3MeanRealizedNetR)} avg · n=
-                  {formatInteger(latestBenchmark.llmSummary.top3Resolved)}
+                  {formatR(latestBenchmark.llmSummary.top3MeanRealizedNetR)} avg
+                  {simple ? '' : ` · n=${formatInteger(latestBenchmark.llmSummary.top3Resolved)}`}
                 </p>
                 <p className="tabular mt-0.5 text-2xs text-fg-faint">
                   All picks: {formatProbability(latestBenchmark.llmSummary.winRate)} hit ·{' '}
@@ -437,8 +439,8 @@ export function AccuracyBenchmarkPanel({
                 <p className="type-eyebrow text-fg-subtle">Plain screen</p>
                 <p className="tabular mt-1 text-xs text-fg-muted">
                   Top 3: {formatProbability(latestBenchmark.quantBaselineSummary.top3WinRate)} hit ·{' '}
-                  {formatR(latestBenchmark.quantBaselineSummary.top3MeanRealizedNetR)} avg · n=
-                  {formatInteger(latestBenchmark.quantBaselineSummary.top3Resolved)}
+                  {formatR(latestBenchmark.quantBaselineSummary.top3MeanRealizedNetR)} avg
+                  {simple ? '' : ` · n=${formatInteger(latestBenchmark.quantBaselineSummary.top3Resolved)}`}
                 </p>
                 <p className="tabular mt-0.5 text-2xs text-fg-faint">
                   All picks: {formatProbability(latestBenchmark.quantBaselineSummary.winRate)} hit ·{' '}
@@ -450,6 +452,27 @@ export function AccuracyBenchmarkPanel({
           </div>
         )}
       </section>
+
+      <OptionalDisclosure enabled={simple} title="Benchmark history & run details">
+      {simple && latestBenchmark !== null ? (
+        <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-line/70 bg-ink-850/60 px-3 py-2">
+          <span className="tabular text-2xs text-fg-faint">
+            {formatTimestamp(latestBenchmark.evaluatedAtUtc)} · {latestBenchmark.model} ·{' '}
+            {formatInteger(latestBenchmark.sessionsEvaluated)} session(s)
+          </span>
+          <span className="tabular text-2xs text-fg-subtle">
+            ρ{' '}
+            {latestBenchmark.meanSpearmanRho === null
+              ? '—'
+              : latestBenchmark.meanSpearmanRho.toFixed(2)}{' '}
+            ·{' '}
+            {formatInteger(
+              latestBenchmark.totalPromptTokens + latestBenchmark.totalCompletionTokens,
+            )}{' '}
+            tokens · {(latestBenchmark.totalLatencyMs / 1000).toFixed(1)}s
+          </span>
+        </div>
+      ) : null}
 
       <section className="rounded-xl border border-line/70 bg-ink-850/60 p-3">
         <h3 className="type-eyebrow text-fg-subtle">
@@ -491,11 +514,16 @@ export function AccuracyBenchmarkPanel({
             : `Newest run per book decides LLM_BEATS_QUANT. Deltas are model minus screen in mean realized R; top-three rates are fractions, so 0.33 reads as one in three. Showing the last ${formatInteger(history?.length ?? 0)} of up to 200.`}
         </p>
       </section>
+      </OptionalDisclosure>
 
       {currentRow ? (
+        <OptionalDisclosure
+          enabled={simple}
+          title={`Checks for ${meta.friendlyTab} only`}
+        >
         <section className="rounded-xl border border-line/70 bg-ink-850/60 p-3">
           <h3 className="type-eyebrow text-fg-subtle">
-            {simple ? `This list's checks` : `${currentRow.horizon} readiness detail`}
+            {simple ? `${meta.friendlyTab} checks` : `${currentRow.horizon} readiness detail`}
           </h3>
           <ul className="mt-2 space-y-1.5">
             {currentRow.gates.map((gate) => (
@@ -553,6 +581,7 @@ export function AccuracyBenchmarkPanel({
             </dl>
           </OptionalDisclosure>
         </section>
+        </OptionalDisclosure>
       ) : null}
     </div>
   );

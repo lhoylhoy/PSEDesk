@@ -9,6 +9,7 @@ import type {
 import { cn } from '../../lib/cn';
 import { formatDate } from '../../lib/formatters';
 import { invalidateQueries } from '../../lib/queryCache';
+import type { ViewMode } from '../../lib/viewMode';
 import { Button } from '../ui/Button';
 
 const CATEGORY_OPTIONS: { value: ResearchNoteCategory; label: string }[] = [
@@ -60,6 +61,7 @@ interface TickerResearchVaultPanelProps {
   ticker: string;
   initialSummary?: TickerResearchNoteSummary | null;
   defaultDate?: string;
+  viewMode?: ViewMode;
 }
 
 /**
@@ -71,7 +73,9 @@ export function TickerResearchVaultPanel({
   ticker,
   initialSummary,
   defaultDate,
+  viewMode = 'pro',
 }: TickerResearchVaultPanelProps) {
+  const simple = viewMode === 'simple';
   const normalizedTicker = ticker.trim().toUpperCase();
   const [notes, setNotes] = useState<TickerResearchNote[]>(initialSummary?.recentNotes ?? []);
   const [loading, setLoading] = useState(false);
@@ -231,10 +235,12 @@ export function TickerResearchVaultPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="type-eyebrow text-fg-subtle">
-            Ticker Research Vault · Channel Checks &amp; KPIs
+            {simple ? 'Personal Research Notes' : 'Ticker Research Vault · Channel Checks & KPIs'}
           </h3>
           <p className="mt-0.5 type-caption text-fg-faint">
-            Point-in-time field checks, management call takeaways, and operational KPIs indexed by session date.
+            {simple
+              ? 'Save your own observations, earnings takeaways, or reminders by date.'
+              : 'Point-in-time field checks, management call takeaways, and operational KPIs indexed by session date.'}
           </p>
         </div>
         <Button

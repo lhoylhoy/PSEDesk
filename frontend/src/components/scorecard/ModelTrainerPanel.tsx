@@ -14,6 +14,7 @@ import {
 import { formatProbability, formatR } from '../../lib/riskSizing';
 import type { ViewMode } from '../../lib/viewMode';
 import { Button } from '../ui/Button';
+import { OptionalDisclosure } from '../ui/TechnicalDisclosure';
 import { Tooltip } from '../ui/Tooltip';
 
 interface ModelTrainerPanelProps {
@@ -57,13 +58,15 @@ function statusTone(status: string): string {
   return 'border-line/80 bg-ink-800/80 text-fg-muted';
 }
 
-function statusLabel(status: string): string {
+function statusLabel(status: string, simple: boolean): string {
   if (status === 'LEARNED') {
-    return 'Learned weights active';
+    return simple ? 'Learned adjustments active' : 'Learned weights active';
   }
 
   if (status === 'PRIOR_FALLBACK') {
-    return 'Fit rejected · prior in charge';
+    return simple
+      ? 'Using standard safety rules (test did not beat baseline)'
+      : 'Fit rejected · prior in charge';
   }
 
   return 'Not trained yet';
@@ -204,14 +207,16 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
             ? `The desk keeps a small scoring model of its own — not the AI that writes the buy list — and re-trains it on how its own ${meta.friendlyTab.toLowerCase()} picks actually turned out. It may only nudge the odds when it beats a plain baseline on trades it has never seen.`
             : `Local L2-regularised logistic residual model per horizon (separate from the Ollama Cloud LLM ranker), fitted on ATR-barrier history, standardised on training-slice means and embargoed by ${meta.holding} of forward bars. Weights go live only when the purged held-out slice clears the sample gate, beats both the neutral baseline and 0.250 coin-flip Brier, and yields positive policy expectancy.`}
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" busy={busy === 'one'} onClick={() => retrain('one')}>
-            {simple ? `Re-train ${meta.label.toLowerCase()} robot` : `Refit ${meta.label.toUpperCase()}`}
-          </Button>
-          <Button busy={busy === 'all'} onClick={() => retrain('all')}>
-            Refit all four
-          </Button>
-        </div>
+        {simple ? null : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" busy={busy === 'one'} onClick={() => retrain('one')}>
+              Refit {meta.label.toUpperCase()}
+            </Button>
+            <Button busy={busy === 'all'} onClick={() => retrain('all')}>
+              Refit all four
+            </Button>
+          </div>
+        )}
       </div>
 
       {notice ? (
@@ -230,7 +235,7 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
         <>
           <div className={cn('mt-3 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2', statusTone(current.status))}>
             <span className="type-eyebrow">
-              {statusLabel(current.status)}
+              {statusLabel(current.status, simple)}
             </span>
             <span className="text-xs text-fg-muted">{current.summary}</span>
             {current.trainedAtUtc ? (
@@ -240,47 +245,49 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
             ) : null}
           </div>
 
-          <dl className="mt-3 grid grid-cols-2 gap-2 xs:grid-cols-3 lg:grid-cols-6">
-            <Tile
-              label={simple ? 'Picks it studied' : 'Train / held-out'}
-              value={`${formatInteger(current.trainSampleCount)} / ${formatInteger(current.validationSampleCount)}`}
-              detail={
-                current.trainStartDate && current.validationEndDate
-                  ? `${formatDate(current.trainStartDate)} → ${formatDate(current.validationEndDate)}`
-                  : 'no window recorded'
-              }
-              hint="Chronological 70/30 split. The held-out slice is purged of any trade whose forward window had not cleared before it began, plus a one-window embargo, so the score cannot peek at the answer."
-            />
-            <Tile
-              label={simple ? 'Forecast accuracy' : 'Held-out Brier'}
-              value={current.trainSampleCount + current.validationSampleCount > 0 ? current.trainedBrierScore.toFixed(3) : '—'}
-              detail={`vs ${current.baselineBrierScore.toFixed(3)} plain baseline`}
-              tone={active ? 'text-mint-400' : 'text-fg'}
-              hint="Lower is better. 0.25 is what a permanent 50/50 guess scores. The model is promoted only when its held-out Brier is lower than the neutral prior's on the same trades."
-            />
-            <Tile
-              label={simple ? 'Hit rate it saw' : 'Held-out win rate'}
-              value={current.validationSampleCount > 0 ? formatProbability(current.validationWinRate) : '—'}
-              detail={`${formatR(current.validationExpectancyR)} avg per trade`}
-              tone={current.validationExpectancyR > 0 ? 'text-mint-400' : 'text-rose-400'}
-            />
-            <Tile
-              label="Profit factor"
-              value={current.validationSampleCount > 0 ? current.validationProfitFactor.toFixed(2) : '—'}
-              detail={simple ? 'wins vs losses · above 1.00 is good' : 'win R ÷ loss R'}
-            />
-            <Tile
-              label={simple ? 'Bet size dial' : 'Kelly fraction'}
-              value={current.optimalKellyFractionMultiplier > 0 ? `${current.optimalKellyFractionMultiplier.toFixed(2)}x` : '—'}
-              detail="0.25x = neutral"
-              hint="Learned full-Kelly fraction inside [0.15, 0.35], scored by log growth net of drawdown on the held-out trades. The live Quarter-Kelly stake is rescaled by this, so a worse-behaved model automatically stakes less."
-            />
-            <Tile
-              label={simple ? 'Cooling-off gap' : 'Embargo'}
-              value={`${formatInteger(current.embargoBars)} ${simple ? 'trading days' : 'bars'}`}
-              detail={simple ? 'skipped before the test' : 'gap before held-out'}
-            />
-          </dl>
+          {simple ? null : (
+            <dl className="mt-3 grid grid-cols-2 gap-2 xs:grid-cols-3 lg:grid-cols-6">
+              <Tile
+                label="Train / held-out"
+                value={`${formatInteger(current.trainSampleCount)} / ${formatInteger(current.validationSampleCount)}`}
+                detail={
+                  current.trainStartDate && current.validationEndDate
+                    ? `${formatDate(current.trainStartDate)} → ${formatDate(current.validationEndDate)}`
+                    : 'no window recorded'
+                }
+                hint="Chronological 70/30 split. The held-out slice is purged of any trade whose forward window had not cleared before it began, plus a one-window embargo, so the score cannot peek at the answer."
+              />
+              <Tile
+                label="Held-out Brier"
+                value={current.trainSampleCount + current.validationSampleCount > 0 ? current.trainedBrierScore.toFixed(3) : '—'}
+                detail={`vs ${current.baselineBrierScore.toFixed(3)} plain baseline`}
+                tone={active ? 'text-mint-400' : 'text-fg'}
+                hint="Lower is better. 0.25 is what a permanent 50/50 guess scores. The model is promoted only when its held-out Brier is lower than the neutral prior's on the same trades."
+              />
+              <Tile
+                label="Held-out win rate"
+                value={current.validationSampleCount > 0 ? formatProbability(current.validationWinRate) : '—'}
+                detail={`${formatR(current.validationExpectancyR)} avg per trade`}
+                tone={current.validationExpectancyR > 0 ? 'text-mint-400' : 'text-rose-400'}
+              />
+              <Tile
+                label="Profit factor"
+                value={current.validationSampleCount > 0 ? current.validationProfitFactor.toFixed(2) : '—'}
+                detail="win R ÷ loss R"
+              />
+              <Tile
+                label="Kelly fraction"
+                value={current.optimalKellyFractionMultiplier > 0 ? `${current.optimalKellyFractionMultiplier.toFixed(2)}x` : '—'}
+                detail="0.25x = neutral"
+                hint="Learned full-Kelly fraction inside [0.15, 0.35], scored by log growth net of drawdown on the held-out trades. The live Quarter-Kelly stake is rescaled by this, so a worse-behaved model automatically stakes less."
+              />
+              <Tile
+                label="Embargo"
+                value={`${formatInteger(current.embargoBars)} bars`}
+                detail="gap before held-out"
+              />
+            </dl>
+          )}
         </>
       ) : null}
 
@@ -406,7 +413,7 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
                       </span>
                       <span className="tabular text-fg-subtle">
                         {formatDate(stopOut.runDate)} · stop {stopOut.stopLoss.toFixed(2)} ·{' '}
-                        {formatInteger(stopOut.barsHeld)} bars
+                        {formatInteger(stopOut.barsHeld)} {simple ? 'days' : 'bars'}
                       </span>
                       <span className="tabular text-rose-400">{formatR(stopOut.realizedNetR)}</span>
                     </li>
@@ -417,6 +424,64 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
           </>
         )}
       </section>
+
+      <OptionalDisclosure enabled={simple} title="Validation numbers & re-training" className="mt-3">
+      {simple ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/70 bg-ink-850/60 p-3">
+          <p className="type-caption measure text-fg-muted">
+            Re-training re-runs the 5-year test on past picks and only turns the model on if it beats the baseline.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" busy={busy === 'one'} onClick={() => retrain('one')}>
+              Re-train {meta.friendlyTab.toLowerCase()}
+            </Button>
+            <Button busy={busy === 'all'} onClick={() => retrain('all')}>
+              Re-train all four
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {simple && current ? (
+        <dl className="grid grid-cols-2 gap-2 xs:grid-cols-3">
+          <Tile
+            label="Picks it studied"
+            value={`${formatInteger(current.trainSampleCount)} / ${formatInteger(current.validationSampleCount)}`}
+            detail={
+              current.trainStartDate && current.validationEndDate
+                ? `${formatDate(current.trainStartDate)} → ${formatDate(current.validationEndDate)}`
+                : 'no window recorded'
+            }
+          />
+          <Tile
+            label="Forecast accuracy"
+            value={current.trainSampleCount + current.validationSampleCount > 0 ? current.trainedBrierScore.toFixed(3) : '—'}
+            detail={`vs ${current.baselineBrierScore.toFixed(3)} plain baseline`}
+            tone={active ? 'text-mint-400' : 'text-fg'}
+          />
+          <Tile
+            label="Hit rate it saw"
+            value={current.validationSampleCount > 0 ? formatProbability(current.validationWinRate) : '—'}
+            detail={`${formatR(current.validationExpectancyR)} avg per trade`}
+            tone={current.validationExpectancyR > 0 ? 'text-mint-400' : 'text-rose-400'}
+          />
+          <Tile
+            label="Profit factor"
+            value={current.validationSampleCount > 0 ? current.validationProfitFactor.toFixed(2) : '—'}
+            detail="wins vs losses · above 1.00 is good"
+          />
+          <Tile
+            label="Bet size dial"
+            value={current.optimalKellyFractionMultiplier > 0 ? `${current.optimalKellyFractionMultiplier.toFixed(2)}x` : '—'}
+            detail="0.25x = neutral"
+          />
+          <Tile
+            label="Cooling-off gap"
+            value={`${formatInteger(current.embargoBars)} trading days`}
+            detail="skipped before the test"
+          />
+        </dl>
+      ) : null}
 
       {models.length > 1 ? (
         <section className="mt-3 rounded-xl border border-line/70 bg-ink-850/60 p-3">
@@ -431,14 +496,16 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-fg">{model.horizon}</span>
+                  <span className="text-xs font-semibold text-fg">
+                    {simple ? (horizonMeta[model.horizon as Horizon]?.friendlyTab ?? model.horizon) : model.horizon}
+                  </span>
                   <span
                     className={cn(
                       'rounded-full border px-2 py-0.5 type-badge',
                       statusTone(model.status),
                     )}
                   >
-                    {model.status.replace('_', ' ').toLowerCase()}
+                    {statusLabel(model.status, simple)}
                   </span>
                 </div>
                 <p className="tabular mt-1 flex flex-wrap gap-x-3 gap-y-1 text-2xs text-fg-subtle">
@@ -480,7 +547,9 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
                   key={String(model.horizon)}
                   className={cn('border-t border-line/50', model.horizon === horizon && 'bg-ink-900/60')}
                 >
-                  <td className="py-1.5 text-xs font-semibold text-fg">{model.horizon}</td>
+                  <td className="py-1.5 text-xs font-semibold text-fg">
+                    {simple ? (horizonMeta[model.horizon as Horizon]?.friendlyTab ?? model.horizon) : model.horizon}
+                  </td>
                   <td className="py-1.5">
                     <span
                       className={cn(
@@ -488,7 +557,7 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
                         statusTone(model.status),
                       )}
                     >
-                      {model.status.replace('_', ' ').toLowerCase()}
+                      {statusLabel(model.status, simple)}
                     </span>
                   </td>
                   <td className="tabular py-1.5 text-right text-xs text-fg-muted">
@@ -516,6 +585,7 @@ export function ModelTrainerPanel({ horizon, viewMode = 'simple' }: ModelTrainer
           </p>
         </section>
       ) : null}
+      </OptionalDisclosure>
     </div>
   );
 }

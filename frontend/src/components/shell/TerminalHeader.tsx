@@ -156,7 +156,6 @@ function MoreMenu({
   onOpenScreener,
   onOpenKnowledge,
   onRunAll,
-  quotationImport,
 }: {
   simple: boolean;
   busy: boolean;
@@ -169,7 +168,6 @@ function MoreMenu({
   onOpenKnowledge: () => void;
   /** Rank every horizon for the day in one batched call instead of one at a time. */
   onRunAll: () => void;
-  quotationImport?: ReactNode;
 }) {
   const menuRef = useRef<HTMLDetailsElement>(null);
 
@@ -235,7 +233,8 @@ function MoreMenu({
           onPointerEnter={preloadBeginnerGuideDialog}
           onFocus={preloadBeginnerGuideDialog}
         >
-          {simple ? 'How it works' : 'Guide'}
+          <span>{simple ? 'How it works' : 'Desk reference'}</span>
+          <kbd className="kbd">G</kbd>
         </button>
         {/* Shortcuts sit next to the guide: both answer "how do I drive this?", and the sheet
             teaches the map rather than making the reader guess at hidden keys. */}
@@ -291,9 +290,11 @@ function MoreMenu({
           className={itemClass}
           disabled={busy}
           onClick={closeThen(onOpenScorecard)}
-          onPointerEnter={() => preloadScorecardDialog('DAY')}
+          onPointerEnter={() => preloadScorecardDialog(horizon)}
+          onFocus={() => preloadScorecardDialog(horizon)}
         >
-          {simple ? 'Past Results' : 'Scorecard'}
+          <span>{simple ? 'Past Results' : 'Scorecard'}</span>
+          <kbd className="kbd">D</kbd>
         </button>
         {/* One batched model call prices all four horizons of the day, so the tape is bought once
             instead of once per book. Any book already stored is reused rather than re-bought. */}
@@ -305,9 +306,6 @@ function MoreMenu({
         >
           {simple ? 'Run All 4 Horizons' : 'Run all horizons'}
         </button>
-        {quotationImport && !simple ? (
-          <div className="mt-1 border-t border-line/60 p-2">{quotationImport}</div>
-        ) : null}
       </div>
     </details>
   );
@@ -402,11 +400,11 @@ export function TerminalHeader({
     // `relative z-30` lifts the whole header above them (z-auto = 0) while staying under every
     // portalled overlay (Dialog / Select / Tooltip) on the z-50 rung.
     <header className="panel relative z-30 flex flex-col gap-3 p-4 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-5 lg:gap-4">
-      {/* Phone & small tablet: two thumb-sized rows instead of nine wrapped controls. */}
+      {/* Phone & small tablet: two thumb-sized rows plus visible Simple | Pro toggle. */}
       <div className="flex flex-col gap-2 lg:hidden">
         <div className="flex items-center gap-2">
           <DeskLogo size="sm" />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-semibold tracking-tight text-fg">
               PSE Signal Desk
             </h1>
@@ -416,17 +414,26 @@ export function TerminalHeader({
                 : 'Probabilistic desk · server-owned odds'}
             </p>
           </div>
+          <div className="hidden shrink-0 xs:block">
+            <ViewModeSwitch value={viewMode} onChange={onViewModeChange} />
+          </div>
           <Button
             variant="secondary"
             aria-label="Open desk controls"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen(true)}
-            className="ml-auto size-10 shrink-0 px-0"
+            className="size-10 shrink-0 px-0"
           >
             <span aria-hidden className="text-base leading-none">
               ☰
             </span>
           </Button>
+        </div>
+        <div className="flex items-center justify-between gap-2 xs:hidden">
+          <ViewModeSwitch value={viewMode} onChange={onViewModeChange} />
+          <span className="type-caption text-fg-subtle">
+            {dates.length} day{dates.length === 1 ? '' : 's'} saved
+          </span>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 md:grid-cols-[auto_minmax(0,1fr)_auto]">
           {/* From `md` the tablet command row gets the trading-day picker inline: a 768px
@@ -508,7 +515,6 @@ export function TerminalHeader({
             onOpenScreener={onOpenScreener}
             onOpenKnowledge={onOpenKnowledge}
             onRunAll={onRunAll}
-            quotationImport={quotationImport}
           />
         </div>
       </div>
@@ -592,7 +598,7 @@ export function TerminalHeader({
                 {simple ? 'Run All 4 Horizons' : 'Run all horizons'}
               </Button>
               <Button variant="secondary" onClick={sheetAction(onOpenGuide)} disabled={busy !== null}>
-                {simple ? 'How it works' : 'Guide'}
+                {simple ? 'How it works' : 'Desk reference'}
               </Button>
               <Button
                 variant="secondary"

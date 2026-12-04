@@ -22,9 +22,13 @@ import {
   DialogStickyHeader,
   DialogTitle,
 } from '../ui/Dialog';
+import { InfoTip } from '../ui/InfoTip';
 import { OptionalDisclosure } from '../ui/TechnicalDisclosure';
 import { Tabs, TabsList, TabsTrigger } from '../ui/Tabs';
 import { Tooltip } from '../ui/Tooltip';
+
+const R_UNIT_HINT =
+  '1R is one trade’s risk unit (the distance from buy price to cut-loss). +1.0R means a trade made 1× what was risked; −1.0R means it hit the cut-loss.';
 
 interface ScorecardDialogProps {
   open: boolean;
@@ -216,7 +220,7 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
               <TabsTrigger value="funnel">{simple ? 'What it passed on' : 'Screening funnel'}</TabsTrigger>
               <TabsTrigger value="accuracy">{simple ? 'Can we trust it?' : 'Accuracy & AI test'}</TabsTrigger>
               <TabsTrigger value="replay">{simple ? 'Backtest (simulation)' : 'Walk-forward replay'}</TabsTrigger>
-              <TabsTrigger value="trainer">{simple ? 'Desk Robot' : 'Learned edge'}</TabsTrigger>
+              <TabsTrigger value="trainer">{simple ? 'Scoring model' : 'Learned edge'}</TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
@@ -244,17 +248,18 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                     {formatInteger(scorecard.actionableRecord.picks)} graded
                   </span>
                 </div>
-                <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs">
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
                   <span className="tabular text-fg-muted">
                     {formatProbability(scorecard.actionableRecord.winRate)} win
                   </span>
                   <span
                     className={cn(
-                      'tabular font-semibold',
+                      'tabular inline-flex items-center gap-1 font-semibold',
                       scorecard.actionableRecord.averageRealizedNetR > 0 ? 'text-mint-400' : 'text-rose-400',
                     )}
                   >
-                    {formatR(scorecard.actionableRecord.averageRealizedNetR)} avg
+                    <span>{formatR(scorecard.actionableRecord.averageRealizedNetR)} avg</span>
+                    {simple ? <InfoTip term="risk units (R)" label={R_UNIT_HINT} /> : null}
                   </span>
                   <span className="tabular text-fg-muted">
                     {formatR(scorecard.actionableRecord.totalRealizedNetR)} total
@@ -316,7 +321,7 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                 tone={graded && scorecard.expectancyR > 0 ? 'text-mint-400' : 'text-rose-400'}
                 hint={
                   simple
-                    ? 'The typical result of one trade, measured in risk units. Positive means the plan is expected to make money over many trades.'
+                    ? 'The typical result of one trade in risk units (1R = distance from buy price to cut-loss; +1.0R = 1× risked, −1.0R = cut-loss hit). Positive means the plan is expected to make money over many trades.'
                     : 'Mean realized R per graded pick; positive expectancy is required before any edge claim is made.'
                 }
               />
@@ -618,7 +623,10 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
             </OptionalDisclosure>
 
             <section className="mt-4 rounded-xl border border-line/70 bg-ink-850/60 p-3">
-              <h3 className="type-eyebrow text-fg-subtle">{labels.recent}</h3>
+              <div className="flex items-center gap-1.5">
+                <h3 className="type-eyebrow text-fg-subtle">{labels.recent}</h3>
+                {simple ? <InfoTip term="risk units (R)" label={R_UNIT_HINT} /> : null}
+              </div>
               {scorecard.recentResolved.length === 0 ? (
                 <p className="mt-2 text-xs text-fg-subtle">Nothing has resolved yet.</p>
               ) : (

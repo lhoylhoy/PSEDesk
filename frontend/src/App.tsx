@@ -434,8 +434,11 @@ export default function App() {
       const shares = item.orderTicket?.shares ?? item.boardLotShares ?? 0;
       if (shares <= 0) {
         setError({
-          title: 'No board lot fits your practice account',
-          message: `${item.ticker} costs more per board lot than your practice account can fund. Try a cheaper stock, or raise your play money under My Trades → My Rules.`,
+          title: viewMode === 'simple' ? 'No board lot fits your practice account' : 'No board lot fits the paper book',
+          message:
+            viewMode === 'simple'
+              ? `${item.ticker} costs more per board lot than your practice account can fund. Try a cheaper stock, or raise your play money under My Trades → My Rules.`
+              : `${item.ticker} exceeds the paper book's available cash, position cap or heat room for one minimum board lot. Adjust capital or guardrails under Book → Settings.`,
           technical: null,
           retryable: false,
         });
@@ -455,8 +458,13 @@ export default function App() {
         shares,
       });
     },
-    [horizon, openTradeDraft],
+    [horizon, openTradeDraft, viewMode],
   );
+
+  const inspectTicker = useCallback((ticker: string) => {
+    setResearchInitialQuery(ticker);
+    setResearchOpen(true);
+  }, []);
 
   const activeItem = useMemo<SignalItem | null>(
     () => items.find((item) => item.ticker === activeTicker) ?? null,
@@ -710,6 +718,7 @@ export default function App() {
 
           <WelcomeSetupBanner
             account={portfolio?.account ?? null}
+            viewMode={viewMode}
             onOpenGuide={() => setGuideOpen(true)}
             onOpenTrades={() => {
               setTradeDraft(null);
@@ -815,7 +824,7 @@ export default function App() {
                       historical={viewingHistory}
                       onSelect={setActiveTicker}
                     />
-                    <DropPanel drops={drops} friendly />
+                    <DropPanel drops={drops} friendly onInspectTicker={inspectTicker} />
                   </>
                 ) : (
                   <>
@@ -864,7 +873,7 @@ export default function App() {
                           recommendedCashPct={run.recommendedCashPct}
                         />
                       </Suspense>
-                      <DropPanel drops={drops} />
+                      <DropPanel drops={drops} onInspectTicker={inspectTicker} />
                     </div>
                   </>
                 )
@@ -935,7 +944,7 @@ export default function App() {
               onClick={() => setGuideOpen(true)}
               className="underline decoration-dotted underline-offset-2 transition hover:text-fg-muted"
             >
-              {viewMode === 'simple' ? 'How it works' : 'Guide'} <kbd className="kbd ml-0.5">G</kbd>
+              {viewMode === 'simple' ? 'How it works' : 'Desk reference'} <kbd className="kbd ml-0.5">G</kbd>
             </button>
             <button
               type="button"
@@ -1001,7 +1010,7 @@ export default function App() {
 
         {guideOpen ? (
           <Suspense fallback={null}>
-            <BeginnerGuideDialog open onOpenChange={setGuideOpen} />
+            <BeginnerGuideDialog open onOpenChange={setGuideOpen} viewMode={viewMode} />
           </Suspense>
         ) : null}
 
@@ -1072,7 +1081,7 @@ export default function App() {
         ) : null}
         {shortcutsOpen ? (
           <Suspense fallback={null}>
-            <KeyboardShortcutsDialog open onOpenChange={setShortcutsOpen} />
+            <KeyboardShortcutsDialog open onOpenChange={setShortcutsOpen} viewMode={viewMode} />
           </Suspense>
         ) : null}
         {legalAccepted ? null : <LegalDisclaimerGate onAccept={acceptLegalNotice} />}

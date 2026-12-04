@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import type { Horizon, SignalItem } from '../../types/signals';
 import { cn } from '../../lib/cn';
 import {
@@ -11,6 +12,14 @@ import { horizonMeta } from '../../lib/horizons';
 import { describePriceDeltaTone } from '../../lib/plainAdvice';
 import { computeRiskSizing, formatProbability, formatR } from '../../lib/riskSizing';
 import { preloadTickerDetailDialog } from '../../lib/preloaders';
+import {
+  DEFAULT_SIGNAL_TABLE_STATE,
+  defaultDirectionForSignalSort,
+  filterAndSortSignals,
+  type SignalSortKey,
+  type SignalTableState,
+  type VerdictFilter,
+} from '../../lib/signalTableSort';
 import { DriftBadge, driftAccent } from './DriftBadge';
 import { VerdictBadge, verdictDescription } from './VerdictBadge';
 import { Tooltip } from '../ui/Tooltip';
@@ -100,7 +109,10 @@ function ProSignalCard({ item, horizon, onSelect, onTakeTrade }: ProSignalCardPr
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={openDetails}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openDetails();
+                }}
                 onPointerEnter={() => preloadTickerDetailDialog(item.ticker, horizon)}
                 onFocus={() => preloadTickerDetailDialog(item.ticker, horizon)}
                 className="font-mono type-lead font-semibold text-fg transition hover:text-mint-400"
@@ -191,7 +203,10 @@ function ProSignalCard({ item, horizon, onSelect, onTakeTrade }: ProSignalCardPr
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={openDetails}
+            onClick={(event) => {
+              event.stopPropagation();
+              openDetails();
+            }}
             className="tap type-caption rounded-lg border border-line/80 px-2.5 py-1.5 font-semibold text-fg-muted transition hover:border-mint-400/60 hover:text-fg"
           >
             Details
@@ -213,34 +228,134 @@ function ProSignalCard({ item, horizon, onSelect, onTakeTrade }: ProSignalCardPr
   );
 }
 
+function SortButton({
+  label,
+  sortKey,
+  activeKey,
+  sortDir,
+  onSort,
+}: {
+  label: string;
+  sortKey: SignalSortKey;
+  activeKey: SignalSortKey;
+  sortDir: 'asc' | 'desc';
+  onSort: (key: SignalSortKey) => void;
+}) {
+  const active = activeKey === sortKey;
+  return (
+    <button
+      type="button"
+      onClick={() => onSort(sortKey)}
+      className={cn(
+        'inline-flex items-center gap-1 transition hover:text-fg',
+        active && 'text-mint-400',
+      )}
+    >
+      <span>{label}</span>
+      {active ? <span aria-hidden>{sortDir === 'asc' ? '▲' : '▼'}</span> : null}
+    </button>
+  );
+}
+
 export function SignalTable({ items, horizon, onSelect, onTakeTrade, recommendedCashPct }: SignalTableProps) {
   const meta = horizonMeta[horizon];
+  const [tableState, setTableState] = useState<SignalTableState>(DEFAULT_SIGNAL_TABLE_STATE);
   const tradeCount = items.filter((item) => item.edgeVerdict === 'TRADE').length;
   const smallSizeCount = items.filter((item) => item.edgeVerdict === 'SMALL_SIZE').length;
   const watchOnlyCount = items.filter((item) => item.edgeVerdict === 'WATCH_ONLY').length;
   const fundedPicks = items.filter((item) => item.edgeVerdict !== 'WATCH_ONLY').length;
 
+  const visibleItems = useMemo(() => filterAndSortSignals(items, tableState), [items, tableState]);
+  const isCustomView =
+    tableState.verdict !== DEFAULT_SIGNAL_TABLE_STATE.verdict ||
+    tableState.sortKey !== DEFAULT_SIGNAL_TABLE_STATE.sortKey ||
+    tableState.sortDir !== DEFAULT_SIGNAL_TABLE_STATE.sortDir;
+
+  const toggleSort = (key: SignalSortKey) => {
+    setTableState((current) => {
+      if (current.sortKey === key) {
+        return { ...current, sortDir: current.sortDir === 'asc' ? 'desc' : 'asc' };
+      }
+      return { ...current, sortKey: key, sortDir: defaultDirectionForSignalSort(key) };
+    });
+  };
+
+  const verdictPills: { id: VerdictFilter; label: string; count: number }[] = [
+    { id: 'ALL', label: 'All', count: items.length },
+    { id: 'TRADE', label: 'TRADE', count: tradeCount },
+    { id: 'SMALL_SIZE', label: 'SMALL', count: smallSizeCount },
+    { id: 'WATCH_ONLY', label: 'WATCH', count: watchOnlyCount },
+  ];
+
   return (
     <section className="panel overflow-hidden">
-      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-line/70 px-4 py-4 sm:px-5">
-        <div>
-          <h2 className="type-title text-fg">{meta.bookTitle}</h2>
-          <p className="type-caption measure mt-1.5 text-fg-subtle">{meta.mandate}</p>
+      <header className="flex flex-col gap-3 border-b border-line/70 px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <div>
+            <h2 className="type-title text-fg">{meta.bookTitle}</h2>
+            <p className="type-caption measure mt-1.5 text-fg-subtle">{meta.mandate}</p>
+          </div>
+          <span className="type-eyebrow hidden text-fg-subtle sm:block">
+            {items.length} active names · edge-sized plans
+          </span>
         </div>
-        <span className="type-eyebrow hidden text-fg-subtle sm:block">
-          {items.length} active names · edge-sized plans
-        </span>
+
+        {items.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {verdictPills.map((pill) => {
+              const active = tableState.verdict === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setTableState((current) => ({ ...current, verdict: pill.id }))}
+                  className={cn(
+                    'tabular rounded-lg border px-2.5 py-1 type-badge transition',
+                    active
+                      ? 'border-mint-400/40 bg-mint-400/10 text-mint-400'
+                      : 'border-line/70 bg-ink-850/60 text-fg-subtle hover:text-fg',
+                  )}
+                >
+                  {pill.label} ({pill.count})
+                </button>
+              );
+            })}
+            {isCustomView ? (
+              <button
+                type="button"
+                onClick={() => setTableState(DEFAULT_SIGNAL_TABLE_STATE)}
+                className="ml-auto type-caption text-fg-subtle underline decoration-line underline-offset-2 transition hover:text-fg"
+              >
+                Reset order
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </header>
 
       {items.length === 0 ? (
         <p className="type-body measure mx-auto px-4 py-12 text-center text-fg-subtle">
           This run returned no qualifying names. Re-run the pipeline after the next close.
         </p>
+      ) : visibleItems.length === 0 ? (
+        <div className="px-4 py-10 text-center">
+          <p className="type-body text-fg-subtle">
+            No names match the {tableState.verdict.replaceAll('_', ' ')} filter in this session.
+          </p>
+          <button
+            type="button"
+            onClick={() => setTableState((current) => ({ ...current, verdict: 'ALL' }))}
+            className="mt-2 type-caption font-semibold text-mint-400 underline decoration-line underline-offset-2"
+          >
+            Show all {items.length} names
+          </button>
+        </div>
       ) : (
         <>
           {/* Phone: one card per pick, every server figure still on screen. */}
           <ul className="divide-y divide-line/60 md:hidden">
-            {items.map((item) => (
+            {visibleItems.map((item) => (
               <ProSignalCard
                 key={item.ticker}
                 item={item}
@@ -255,25 +370,41 @@ export function SignalTable({ items, horizon, onSelect, onTakeTrade, recommended
             <table className="w-full min-w-268 border-collapse text-left">
             <thead>
               <tr className="type-eyebrow text-fg-subtle">
-                <th className="sticky-col w-12 px-3 py-2.5 font-medium">#</th>
+                <th className="sticky-col w-12 px-3 py-2.5 font-medium">
+                  <SortButton label="#" sortKey="rank" activeKey={tableState.sortKey} sortDir={tableState.sortDir} onSort={toggleSort} />
+                </th>
                 <th className="sticky-col-2 px-3 py-2.5 font-medium">Name</th>
                 <th className="px-3 py-2.5 font-medium">Drift</th>
-                <th className="px-3 py-2.5 font-medium">Conviction</th>
+                <th className="px-3 py-2.5 font-medium">
+                  <SortButton label="Conviction" sortKey="conviction" activeKey={tableState.sortKey} sortDir={tableState.sortDir} onSort={toggleSort} />
+                </th>
                 <th className="px-3 py-2.5 font-medium">Verdict</th>
-                <th className="px-3 py-2.5 text-right font-medium">P(win) / EV</th>
+                <th className="px-3 py-2.5 text-right font-medium">
+                  <span className="inline-flex items-center justify-end gap-1.5">
+                    <SortButton label="P(win)" sortKey="winProbability" activeKey={tableState.sortKey} sortDir={tableState.sortDir} onSort={toggleSort} />
+                    <span>/</span>
+                    <SortButton label="EV" sortKey="expectedValueR" activeKey={tableState.sortKey} sortDir={tableState.sortDir} onSort={toggleSort} />
+                  </span>
+                </th>
                 <th className="px-3 py-2.5 text-right font-medium">Close</th>
                 <th className="px-3 py-2.5 text-right font-medium">Entry</th>
                 <th className="px-3 py-2.5 text-right font-medium">Stop</th>
                 <th className="px-3 py-2.5 text-right font-medium">Target</th>
-                <th className="px-3 py-2.5 text-right font-medium">Net R:R</th>
+                <th className="px-3 py-2.5 text-right font-medium">
+                  <SortButton label="Net R:R" sortKey="netRiskRewardRatio" activeKey={tableState.sortKey} sortDir={tableState.sortDir} onSort={toggleSort} />
+                </th>
                 <th className="px-3 py-2.5 text-right font-medium">Risk size</th>
-                <th className="px-3 py-2.5 text-right font-medium">20D turnover</th>
-                <th className="px-3 py-2.5 text-right font-medium">RSI</th>
+                <th className="px-3 py-2.5 text-right font-medium">
+                  <SortButton label="20D turnover" sortKey="turnover" activeKey={tableState.sortKey} sortDir={tableState.sortDir} onSort={toggleSort} />
+                </th>
+                <th className="px-3 py-2.5 text-right font-medium">
+                  <SortButton label="RSI" sortKey="rsi" activeKey={tableState.sortKey} sortDir={tableState.sortDir} onSort={toggleSort} />
+                </th>
                 <th className="w-10 px-3 py-2.5" />
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => {
+              {visibleItems.map((item) => {
                 const sizing = computeRiskSizing(item);
                 const closePrice =
                   item.metrics && Number.isFinite(item.metrics.closePrice) && item.metrics.closePrice > 0

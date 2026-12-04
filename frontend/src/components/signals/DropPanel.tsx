@@ -5,12 +5,12 @@ import { companyLabel } from '../../lib/pseNicknames';
 const categoryStyles: Record<DropCategory, { label: string; friendlyLabel: string; className: string }> = {
   INVALIDATED: {
     label: 'Stop breached',
-    friendlyLabel: 'Sell — cut-loss hit',
+    friendlyLabel: 'Cut-loss hit',
     className: 'border-rose-400/40 bg-rose-400/10 text-rose-400',
   },
   TARGET_HIT: {
     label: 'Target hit',
-    friendlyLabel: 'Sold — target reached',
+    friendlyLabel: 'Target reached',
     className: 'border-mint-400/40 bg-mint-400/10 text-mint-400',
   },
   DISPLACED: {
@@ -24,9 +24,11 @@ interface DropPanelProps {
   drops: SignalDrop[];
   /** Simple mode: everyday wording instead of the desk's exit codes. */
   friendly?: boolean;
+  /** Opens on-demand research for a dropped ticker. */
+  onInspectTicker?: (ticker: string) => void;
 }
 
-export function DropPanel({ drops, friendly = false }: DropPanelProps) {
+export function DropPanel({ drops, friendly = false, onInspectTicker }: DropPanelProps) {
   // Simple mode shows nothing at all when nothing changed: an empty big card is noise on a
   // calm day. One quiet line is enough to reassure the reader the desk checked.
   if (friendly && drops.length === 0) {
@@ -49,7 +51,7 @@ export function DropPanel({ drops, friendly = false }: DropPanelProps) {
           </h2>
           <p className="type-caption measure mt-1.5 text-fg-subtle">
             {friendly
-              ? 'These names left the list. If you owned them, this is what it means for you.'
+              ? 'These names left the list versus the previous session and why the model dropped them.'
               : 'Every exit is reconciled server-side: stop breached, target achieved, or displaced by a stronger setup.'}
           </p>
         </div>
@@ -106,6 +108,17 @@ export function DropPanel({ drops, friendly = false }: DropPanelProps) {
                 </span>
 
                 <p className="type-caption measure text-fg-muted">{drop.reason}</p>
+                {onInspectTicker ? (
+                  <div className="mt-auto flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onInspectTicker(drop.ticker)}
+                      className="type-caption font-semibold text-mint-400 underline decoration-line underline-offset-2 transition hover:text-fg"
+                    >
+                      {friendly ? 'Check stock ▸' : 'Research ▸'}
+                    </button>
+                  </div>
+                ) : null}
               </li>
             );
           })}

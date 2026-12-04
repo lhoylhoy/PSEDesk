@@ -8,6 +8,7 @@ import { describeAlphaPct, describeBacktestExit, describeFriendlyError } from '.
 import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../../lib/queryCache';
 import { formatProbability, formatR } from '../../lib/riskSizing';
 import type { ViewMode } from '../../lib/viewMode';
+import { OptionalDisclosure } from '../ui/TechnicalDisclosure';
 
 interface BacktestPanelProps {
   horizon: Horizon;
@@ -221,39 +222,12 @@ export function BacktestPanel({ horizon, viewMode = 'simple' }: BacktestPanelPro
         repeat. Past or simulated performance is not a reliable indicator of future results.
       </p>
 
-      <dl className="mt-3 grid grid-cols-2 gap-2 xs:grid-cols-3 lg:grid-cols-6">
+      <dl className={cn('mt-3 grid grid-cols-2 gap-2 xs:grid-cols-3', simple ? 'lg:grid-cols-4' : 'lg:grid-cols-6')}>
         <Tile
           label={simple ? 'Total result' : 'Net return'}
           value={formatPercent(result.netReturnPct, 2)}
           detail={`${formatInteger(result.sessionsEvaluated)} ${simple ? 'trading days' : 'sessions'}`}
           tone={result.netReturnPct >= 0 ? 'text-mint-400' : 'text-rose-400'}
-        />
-        <Tile
-          label={simple ? 'Worst dip' : 'Max drawdown'}
-          value={formatPercent(-Math.abs(result.maxDrawdownPct), 2)}
-          detail={simple ? 'from the highest point' : 'peak to trough'}
-          tone="text-rose-400"
-        />
-        <Tile
-          label={simple ? 'Trades taken' : 'Trades'}
-          value={formatInteger(result.totalTrades)}
-          detail={`${formatProbability(result.winRate)} ${simple ? 'made money' : 'hit rate'}`}
-        />
-        <Tile
-          label={simple ? 'Average per trade' : 'Expectancy'}
-          value={formatR(result.expectancyR)}
-          detail={simple ? 'after fees' : 'per trade, fee-paid'}
-          tone={result.expectancyR > 0 ? 'text-mint-400' : 'text-rose-400'}
-        />
-        <Tile
-          label="Profit factor"
-          value={result.profitFactor.toFixed(2)}
-          detail={simple ? 'wins vs losses · above 1.00 is good' : 'gross wins ÷ losses'}
-        />
-        <Tile
-          label={simple ? 'Broker fees paid' : 'Fees paid'}
-          value={formatPrice(result.totalFeesPaidPhp)}
-          detail={`${formatPrice(result.startingCapitalPhp)} → ${formatPrice(result.endingEquityPhp)}`}
         />
         {typeof result.benchmarkReturnPct === 'number' ? (
           <Tile
@@ -267,34 +241,110 @@ export function BacktestPanel({ horizon, viewMode = 'simple' }: BacktestPanelPro
           />
         ) : null}
         <Tile
-          label={simple ? 'Simulated CAGR' : 'CAGR'}
-          value={formatPercent(result.cagrPct, 1)}
-          detail={simple ? 'annualised · not a forecast' : 'compound annual growth'}
-          tone={(result.cagrPct ?? 0) >= 0 ? 'text-mint-400' : 'text-rose-400'}
+          label={simple ? 'Worst dip' : 'Max drawdown'}
+          value={formatPercent(-Math.abs(result.maxDrawdownPct), 2)}
+          detail={simple ? 'from the highest point' : 'peak to trough'}
+          tone="text-rose-400"
         />
         <Tile
-          label="Sharpe"
-          value={
-            typeof result.annualizedSharpeRatio === 'number'
-              ? result.annualizedSharpeRatio.toFixed(2)
-              : '—'
-          }
-          detail={simple ? 'gain per unit of swing · above 1 is good' : 'annualised, risk-free 0'}
+          label={simple ? 'Trades taken' : 'Trades'}
+          value={formatInteger(result.totalTrades)}
+          detail={`${formatProbability(result.winRate)} ${simple ? 'made money' : 'hit rate'}`}
         />
-        <Tile
-          label="Calmar"
-          value={formatRatio(result.calmarRatio)}
-          detail={simple ? 'yearly gain vs worst dip' : 'CAGR ÷ max drawdown'}
-        />
-        <Tile
-          label={simple ? 'Fill cost' : 'Slippage'}
-          value={formatPrice(result.totalSlippagePhp)}
-          detail={`${simple ? 'after slippage' : 'net of slippage'} ${formatPercent(
-            result.netReturnAfterSlippagePct,
-            2,
-          )}`}
-        />
+        {simple ? null : (
+          <>
+            <Tile
+              label="Expectancy"
+              value={formatR(result.expectancyR)}
+              detail="per trade, fee-paid"
+              tone={result.expectancyR > 0 ? 'text-mint-400' : 'text-rose-400'}
+            />
+            <Tile
+              label="Profit factor"
+              value={result.profitFactor.toFixed(2)}
+              detail="gross wins ÷ losses"
+            />
+            <Tile
+              label="Fees paid"
+              value={formatPrice(result.totalFeesPaidPhp)}
+              detail={`${formatPrice(result.startingCapitalPhp)} → ${formatPrice(result.endingEquityPhp)}`}
+            />
+            <Tile
+              label="CAGR"
+              value={formatPercent(result.cagrPct, 1)}
+              detail="compound annual growth"
+              tone={(result.cagrPct ?? 0) >= 0 ? 'text-mint-400' : 'text-rose-400'}
+            />
+            <Tile
+              label="Sharpe"
+              value={
+                typeof result.annualizedSharpeRatio === 'number'
+                  ? result.annualizedSharpeRatio.toFixed(2)
+                  : '—'
+              }
+              detail="annualised, risk-free 0"
+            />
+            <Tile
+              label="Calmar"
+              value={formatRatio(result.calmarRatio)}
+              detail="CAGR ÷ max drawdown"
+            />
+            <Tile
+              label="Slippage"
+              value={formatPrice(result.totalSlippagePhp)}
+              detail={`net of slippage ${formatPercent(result.netReturnAfterSlippagePct, 2)}`}
+            />
+          </>
+        )}
       </dl>
+
+      {simple ? (
+        <OptionalDisclosure enabled title="Detailed simulation metrics" className="mt-3">
+          <dl className="grid grid-cols-2 gap-2 xs:grid-cols-3 lg:grid-cols-4">
+            <Tile
+              label="Average per trade"
+              value={formatR(result.expectancyR)}
+              detail="after fees, in risk units"
+              tone={result.expectancyR > 0 ? 'text-mint-400' : 'text-rose-400'}
+            />
+            <Tile
+              label="Profit factor"
+              value={result.profitFactor.toFixed(2)}
+              detail="wins vs losses · above 1.00 is good"
+            />
+            <Tile
+              label="Broker fees paid"
+              value={formatPrice(result.totalFeesPaidPhp)}
+              detail={`${formatPrice(result.startingCapitalPhp)} → ${formatPrice(result.endingEquityPhp)}`}
+            />
+            <Tile
+              label="Simulated CAGR"
+              value={formatPercent(result.cagrPct, 1)}
+              detail="annualised · not a forecast"
+              tone={(result.cagrPct ?? 0) >= 0 ? 'text-mint-400' : 'text-rose-400'}
+            />
+            <Tile
+              label="Sharpe"
+              value={
+                typeof result.annualizedSharpeRatio === 'number'
+                  ? result.annualizedSharpeRatio.toFixed(2)
+                  : '—'
+              }
+              detail="gain per unit of swing · above 1 is good"
+            />
+            <Tile
+              label="Calmar"
+              value={formatRatio(result.calmarRatio)}
+              detail="yearly gain vs worst dip"
+            />
+            <Tile
+              label="Fill cost"
+              value={formatPrice(result.totalSlippagePhp)}
+              detail={`after slippage ${formatPercent(result.netReturnAfterSlippagePct, 2)}`}
+            />
+          </dl>
+        </OptionalDisclosure>
+      ) : null}
 
       <p className="mt-2 type-caption text-fg-subtle">
         {describeAlphaPct(result.excessReturnPct)}
@@ -340,9 +390,13 @@ export function BacktestPanel({ horizon, viewMode = 'simple' }: BacktestPanelPro
                     >
                       {formatPrice(trade.netPnlPhp)}
                     </p>
-                    <p className={cn('tabular text-2xs', trade.netR >= 0 ? 'text-mint-400' : 'text-rose-400')}>
-                      {formatR(trade.netR)}
-                    </p>
+                    {simple ? (
+                      <p className="text-2xs text-fg-subtle">after fees</p>
+                    ) : (
+                      <p className={cn('tabular text-2xs', trade.netR >= 0 ? 'text-mint-400' : 'text-rose-400')}>
+                        {formatR(trade.netR)}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <p className="tabular mt-2 text-2xs text-fg-muted">
@@ -364,7 +418,7 @@ export function BacktestPanel({ horizon, viewMode = 'simple' }: BacktestPanelPro
                 <th className="px-3 py-2 font-medium">{simple ? 'Sold' : 'Exit'}</th>
                 <th className="px-3 py-2 text-right font-medium">Shares</th>
                 <th className="px-3 py-2 text-right font-medium">{simple ? 'Profit' : 'Net P&L'}</th>
-                <th className="px-3 py-2 text-right font-medium">R</th>
+                {simple ? null : <th className="px-3 py-2 text-right font-medium">R</th>}
                 <th className="px-3 py-2 text-right font-medium">{simple ? 'Days' : 'Bars'}</th>
                 <th className="px-3 py-2 font-medium">{simple ? 'Why it sold' : 'Why'}</th>
               </tr>
@@ -392,14 +446,16 @@ export function BacktestPanel({ horizon, viewMode = 'simple' }: BacktestPanelPro
                   >
                     {formatPrice(trade.netPnlPhp)}
                   </td>
-                  <td
-                    className={cn(
-                      'tabular px-3 py-2 text-right text-xs',
-                      trade.netR >= 0 ? 'text-mint-400' : 'text-rose-400',
-                    )}
-                  >
-                    {formatR(trade.netR)}
-                  </td>
+                  {simple ? null : (
+                    <td
+                      className={cn(
+                        'tabular px-3 py-2 text-right text-xs',
+                        trade.netR >= 0 ? 'text-mint-400' : 'text-rose-400',
+                      )}
+                    >
+                      {formatR(trade.netR)}
+                    </td>
+                  )}
                   <td className="tabular px-3 py-2 text-right text-xs text-fg-muted">{trade.barsHeld}</td>
                   <td className="px-3 py-2 text-2xs leading-snug text-fg-subtle">
                     {simple ? describeBacktestExit(trade.exitReason) : trade.exitReason.toLowerCase()}

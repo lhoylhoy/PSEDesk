@@ -46,8 +46,10 @@ export interface ShortcutContext {
 export interface ShortcutItem {
   /** Keycaps as they should be drawn, e.g. `['?']` or `['Esc']`. */
   keys: string[];
-  /** What the key does, in the reader's words. */
+  /** What the key does, in the reader's words (Simple mode). */
   label: string;
+  /** Pro-mode label matching the terminal vocabulary. */
+  proLabel?: string;
   /** The handler this row documents; omitted for keys the browser/dialog owns (Esc). */
   action?: ShortcutActionId;
 }
@@ -66,20 +68,20 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: 'Move',
     items: [
-      { keys: ['1'], label: 'Quick — hold for today', action: 'horizon-day' },
-      { keys: ['2'], label: 'Short-term — 1 to 3 weeks', action: 'horizon-week' },
-      { keys: ['3'], label: 'Medium-term — 1 to 3 months', action: 'horizon-month' },
-      { keys: ['4'], label: 'Long-term — a year or more', action: 'horizon-year' },
+      { keys: ['1'], label: 'Quick — hold for today', proLabel: 'Day book — intraday', action: 'horizon-day' },
+      { keys: ['2'], label: 'Short-term — 1 to 3 weeks', proLabel: 'Week book — 1 to 3 weeks', action: 'horizon-week' },
+      { keys: ['3'], label: 'Medium-term — 1 to 3 months', proLabel: 'Month book — 1 to 3 months', action: 'horizon-month' },
+      { keys: ['4'], label: 'Long-term — a year or more', proLabel: 'Year book — 12+ months', action: 'horizon-year' },
     ],
   },
   {
     title: 'Act',
     items: [
-      { keys: ['R'], label: 'Run the screen for the day on show', action: 'run' },
-      { keys: ['K'], label: 'Check a stock', action: 'research' },
-      { keys: ['C'], label: 'Compare stocks (comps screener)', action: 'screener' },
-      { keys: ['T'], label: 'My Trades (the paper account)', action: 'trades' },
-      { keys: ['D'], label: 'Past results', action: 'scorecard' },
+      { keys: ['R'], label: 'Run the screen for the day on show', proLabel: 'Run screen for the selected session', action: 'run' },
+      { keys: ['K'], label: 'Check a stock', proLabel: 'Research a ticker', action: 'research' },
+      { keys: ['C'], label: 'Compare stocks (comps screener)', proLabel: 'Comps screener', action: 'screener' },
+      { keys: ['T'], label: 'My Trades (the paper account)', proLabel: 'Portfolio blotter (Book)', action: 'trades' },
+      { keys: ['D'], label: 'Past results', proLabel: 'Desk scorecard', action: 'scorecard' },
     ],
   },
   {
@@ -92,7 +94,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: 'Help',
     items: [
-      { keys: ['G'], label: 'How it works', action: 'guide' },
+      { keys: ['G'], label: 'How it works', proLabel: 'Desk reference', action: 'guide' },
       { keys: ['?'], label: 'This list of shortcuts', action: 'help' },
       // Radix's dialog primitive owns Escape; it is listed so a reader can find it, not wired here.
       { keys: ['Esc'], label: 'Close a sheet' },

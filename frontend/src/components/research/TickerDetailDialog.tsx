@@ -14,6 +14,7 @@ import {
 import { horizonMeta } from '../../lib/horizons';
 import {
   describeConviction,
+  describeEntryTiming,
   describeOrderGuide,
   describePlainVerdict,
   describePriceDeltaTone,
@@ -254,7 +255,7 @@ export function TickerDetailDialog({
                     {item.ticker}
                   </span>
                   <DriftBadge status={item.driftStatus} previousRank={item.previousRank} friendly={simple} />
-                  <Tooltip label={verdictDescription(item.edgeVerdict)}>
+                  <Tooltip label={simple ? describePlainVerdict(item.edgeVerdict).explanation : verdictDescription(item.edgeVerdict)}>
                     <span tabIndex={0}>
                       <VerdictBadge verdict={item.edgeVerdict} friendly={simple} />
                     </span>
@@ -286,7 +287,9 @@ export function TickerDetailDialog({
                     <p className="type-eyebrow text-fg-subtle">
                       {simple ? 'Confidence' : 'Conviction'}
                     </p>
-                    <p className="tabular text-lg font-semibold text-mint-400">{item.convictionScore}</p>
+                    <p className="tabular text-lg font-semibold text-mint-400">
+                      {simple ? `${Math.round(item.convictionScore)} / 100` : item.convictionScore}
+                    </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -333,59 +336,100 @@ export function TickerDetailDialog({
                     {describeConviction(item.convictionScore)}
                   </p>
                 </div>
-                <OptionalDisclosure enabled={simple} title="Show the math behind this pick">
+                <OptionalDisclosure enabled={simple} title="The sizing & odds math">
                   <MathRows item={item} guide={guide} />
+                  <RiskSizerBar item={item} />
+                  {item.outcomeStatus !== 'OPEN' ? (
+                    <p className="type-caption text-fg-subtle">
+                      Forward ledger: <span className="font-semibold text-fg-muted">{item.outcomeStatus.replaceAll('_', ' ')}</span>
+                      {item.outcomeDate ? ` on ${formatDate(item.outcomeDate)}` : ''}
+                      {item.outcomeExitPrice != null ? ` at ${formatPrice(item.outcomeExitPrice)}` : ''}
+                      {item.realizedNetR != null
+                        ? ` → ${formatR(item.realizedNetR)} after fees`
+                        : ' → no position held'}
+                      {item.barsHeld != null ? `, ${item.barsHeld} trading days held` : ''}.
+                    </p>
+                  ) : null}
                 </OptionalDisclosure>
               </>
             ) : null}
 
-            <OptionalDisclosure enabled={simple} title="Sizing & odds">
-            <dl className="mt-4 grid grid-cols-2 gap-2 xs:grid-cols-3 lg:grid-cols-6">
-              <PlanTile label="Entry" value={formatPrice(item.entryPrice)} />
-              <PlanTile label="Stop" value={formatPrice(item.stopLoss)} tone="text-rose-400" />
-              <PlanTile label="Target" value={formatPrice(item.targetPrice)} tone="text-mint-400" />
-              <PlanTile label="Net R:R" value={formatRatio(item.netRiskRewardRatio)} />
-              <PlanTile
-                label="P(win)"
-                value={`${formatProbability(item.winProbability)} / ${formatProbability(item.breakEvenWinRate)}`}
-                tone={item.winProbability >= item.breakEvenWinRate ? 'text-mint-400' : 'text-rose-400'}
-              />
-              <PlanTile
-                label="Board lot"
-                value={`${formatInteger(item.boardLotSize)} sh`}
-                tone="text-fg-muted"
-              />
-            </dl>
-            <p className="mt-1.5 text-2xs text-fg-faint">
-              {item.orderTicket
-                ? `Server ticket: ${formatInteger(item.orderTicket.shares)} shares (${formatInteger(
-                    item.orderTicket.lots,
-                  )} lot${item.orderTicket.lots === 1 ? '' : 's'}) · ${formatPrice(
-                    item.orderTicket.buyOutlayPhp,
-                  )} all-in incl. the buy leg · ${formatPrice(item.orderTicket.netRiskPhp)} risk after both fees · break-even stop ${formatPrice(
-                    item.orderTicket.breakEvenStopPrice,
-                  )}.`
-                : item.boardLotShares
-                  ? `The model budget funds ${formatInteger(item.boardLotShares)} shares at the entry price, rounded down to the ${formatInteger(item.boardLotSize)}-share board lot.`
-                  : 'Position sizing pending — no board lot fits the model budget at this price.'}{' '}
-              Net R:R deducts the 0.690% round-trip fee (0.295% on the buy leg, 0.395% on the
-              sell leg); P(win) is shown against the fee-adjusted break-even rate.
-            </p>
+            {!simple ? (
+              <>
+                <dl className="mt-4 grid grid-cols-2 gap-2 xs:grid-cols-3 lg:grid-cols-6">
+                  <PlanTile label="Entry" value={formatPrice(item.entryPrice)} />
+                  <PlanTile label="Stop" value={formatPrice(item.stopLoss)} tone="text-rose-400" />
+                  <PlanTile label="Target" value={formatPrice(item.targetPrice)} tone="text-mint-400" />
+                  <PlanTile label="Net R:R" value={formatRatio(item.netRiskRewardRatio)} />
+                  <PlanTile
+                    label="P(win)"
+                    value={`${formatProbability(item.winProbability)} / ${formatProbability(item.breakEvenWinRate)}`}
+                    tone={item.winProbability >= item.breakEvenWinRate ? 'text-mint-400' : 'text-rose-400'}
+                  />
+                  <PlanTile
+                    label="Board lot"
+                    value={`${formatInteger(item.boardLotSize)} sh`}
+                    tone="text-fg-muted"
+                  />
+                </dl>
+                {item.wavePlan ? (() => {
+                  const timing = describeEntryTiming(
+                    item.wavePlan.entryStatus,
+                    item.wavePlan.idealBuyPrice,
+                    item.wavePlan.maxChasePrice,
+                  );
+                  return (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-line/70 bg-ink-850/60 px-3.5 py-2.5 type-caption text-fg-muted">
+                      <span className={cn('rounded-full border px-2 py-0.5 type-badge', timing.badgeClass)}>
+                        {item.wavePlan.entryStatus.replaceAll('_', ' ')}
+                      </span>
+                      <span className="tabular">
+                        Max chase <strong className="text-fg">{formatPrice(item.wavePlan.maxChasePrice)}</strong>
+                      </span>
+                      <span className="tabular">
+                        +1R Lock BE @ <strong className="text-amber-400">{formatPrice(item.wavePlan.lockBreakEvenTriggerPrice)}</strong> → {formatPrice(item.wavePlan.breakEvenStopPrice)}
+                      </span>
+                      <span className="tabular">
+                        +1.5R Trail @ <strong className="text-mint-400">{formatPrice(item.wavePlan.trailWaveTriggerPrice)}</strong>
+                        {item.wavePlan.trailStopPrice != null ? ` (${formatPrice(item.wavePlan.trailStopPrice)})` : ''}
+                      </span>
+                      <span className="tabular text-fg-subtle">
+                        Max hold {item.wavePlan.maxHoldTradingDays}d
+                      </span>
+                    </div>
+                  );
+                })() : null}
+                <p className="mt-1.5 text-2xs text-fg-faint">
+                  {item.orderTicket
+                    ? `Server ticket: ${formatInteger(item.orderTicket.shares)} shares (${formatInteger(
+                        item.orderTicket.lots,
+                      )} lot${item.orderTicket.lots === 1 ? '' : 's'}) · ${formatPrice(
+                        item.orderTicket.buyOutlayPhp,
+                      )} all-in incl. the buy leg · ${formatPrice(item.orderTicket.netRiskPhp)} risk after both fees · break-even stop ${formatPrice(
+                        item.orderTicket.breakEvenStopPrice,
+                      )}.`
+                    : item.boardLotShares
+                      ? `The model budget funds ${formatInteger(item.boardLotShares)} shares at the entry price, rounded down to the ${formatInteger(item.boardLotSize)}-share board lot.`
+                      : 'Position sizing pending — no board lot fits the model budget at this price.'}{' '}
+                  Net R:R deducts the 0.690% round-trip fee (0.295% on the buy leg, 0.395% on the
+                  sell leg); P(win) is shown against the fee-adjusted break-even rate.
+                </p>
 
-            <RiskSizerBar item={item} className="mt-4" />
+                <RiskSizerBar item={item} className="mt-4" />
 
-            {item.outcomeStatus !== 'OPEN' ? (
-              <p className="type-caption mt-1.5 text-fg-subtle">
-                Forward ledger: <span className="font-semibold text-fg-muted">{item.outcomeStatus.replaceAll('_', ' ')}</span>
-                {item.outcomeDate ? ` on ${formatDate(item.outcomeDate)}` : ''}
-                {item.outcomeExitPrice != null ? ` at ${formatPrice(item.outcomeExitPrice)}` : ''}
-                {item.realizedNetR != null
-                  ? ` → ${formatR(item.realizedNetR)} after fees`
-                  : ' → no position held'}
-                {item.barsHeld != null ? `, ${item.barsHeld} bars held` : ''}.
-              </p>
+                {item.outcomeStatus !== 'OPEN' ? (
+                  <p className="type-caption mt-1.5 text-fg-subtle">
+                    Forward ledger: <span className="font-semibold text-fg-muted">{item.outcomeStatus.replaceAll('_', ' ')}</span>
+                    {item.outcomeDate ? ` on ${formatDate(item.outcomeDate)}` : ''}
+                    {item.outcomeExitPrice != null ? ` at ${formatPrice(item.outcomeExitPrice)}` : ''}
+                    {item.realizedNetR != null
+                      ? ` → ${formatR(item.realizedNetR)} after fees`
+                      : ' → no position held'}
+                    {item.barsHeld != null ? `, ${item.barsHeld} bars held` : ''}.
+                  </p>
+                ) : null}
+              </>
             ) : null}
-            </OptionalDisclosure>
 
             <div className="mt-4 rounded-xl border border-line/70 bg-ink-850/60 p-3">
               <p className="type-eyebrow text-fg-subtle">
@@ -419,10 +463,12 @@ export function TickerDetailDialog({
               insiders={item.insiders}
               foreignFlowStreak={item.foreignFlowStreak}
               sector={item.sector}
+              viewMode={viewMode}
             />
             <TickerResearchVaultPanel
               ticker={item.ticker}
               initialSummary={item.researchNotes}
+              viewMode={viewMode}
             />
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
               <section className="rounded-xl border border-line/70 bg-ink-850/60 p-3">

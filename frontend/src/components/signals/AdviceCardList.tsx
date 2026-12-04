@@ -17,13 +17,13 @@ import {
   describePlainVerdict,
   describePriceDeltaTone,
   describeSignalRow,
-  plainVerdictBadgeClass,
   type PlainOrderGuide,
 } from '../../lib/plainAdvice';
 import { companyLabel } from '../../lib/pseNicknames';
 import { preloadTickerDetailDialog } from '../../lib/preloaders';
 import { computeRiskSizing, formatProbability, formatR } from '../../lib/riskSizing';
 import { DriftBadge } from './DriftBadge';
+import { VerdictBadge } from './VerdictBadge';
 import { InfoTip } from '../ui/InfoTip';
 
 interface AdviceCardListProps {
@@ -99,6 +99,7 @@ export function WavePlanGrid({ plan }: { plan: WaveTradePlan }) {
   const steps = [
     {
       label: '1 · Buy between',
+      hint: 'The ideal price range to enter. Paying above the ceiling makes the reward too thin after broker fees.',
       price: plan.idealBuyPrice,
       note:
         plan.maxChasePrice > plan.idealBuyPrice
@@ -108,18 +109,21 @@ export function WavePlanGrid({ plan }: { plan: WaveTradePlan }) {
     },
     {
       label: '2 · Wrong below',
+      hint: 'The cut-loss price. If the stock falls here, the setup is broken — exit to cap the loss.',
       price: plan.cutLossPrice,
       note: 'sell here — the idea is broken',
       tone: 'text-rose-400',
     },
     {
       label: '3 · Lock break-even',
+      hint: 'Once the stock rises to the trigger price, raising your stop here covers your buy and sell fees so a winner cannot turn into a loss.',
       price: plan.breakEvenStopPrice,
       note: `raise the stop once it touches ${formatPrice(plan.lockBreakEvenTriggerPrice)}`,
       tone: 'text-amber-400',
     },
     {
       label: '4 · Ride to target',
+      hint: 'Take profit at the target price, or trail your stop upward once the wave clears the trail trigger.',
       price: plan.targetPrice,
       note:
         plan.trailStopPrice != null
@@ -146,7 +150,10 @@ export function WavePlanGrid({ plan }: { plan: WaveTradePlan }) {
       <ol className="grid grid-cols-2 gap-2.5 @xl:grid-cols-4">
         {steps.map((step) => (
           <li key={step.label} className="rounded-lg border border-line/70 bg-ink-900/70 px-3.5 py-3">
-            <p className="type-eyebrow text-fg-subtle simple-label">{step.label}</p>
+            <p className="flex items-center gap-1 type-eyebrow text-fg-subtle simple-label">
+              <span>{step.label}</span>
+              <InfoTip label={step.hint} term={step.label.replace(/^\d+ · /, '')} />
+            </p>
             <p className={cn('type-figure mt-1 text-base', step.tone)}>{formatPrice(step.price)}</p>
             <p className="type-caption mt-1 text-fg-subtle simple-note">{step.note}</p>
           </li>
@@ -378,14 +385,7 @@ function SignalRow({ item, horizon, onSelect }: SignalRowProps) {
             <span className="rounded border border-line/70 bg-ink-850 px-1.5 py-0.5 font-mono text-2xs text-fg-muted">
               {item.ticker}
             </span>
-            <span
-              className={cn(
-                'rounded-full border px-2 py-0.5 type-badge',
-                plainVerdictBadgeClass(item.edgeVerdict),
-              )}
-            >
-              {row.verdictLabel}
-            </span>
+            <VerdictBadge verdict={item.edgeVerdict} friendly />
             {row.entryChip ? (
               <span className="rounded-full border border-sky-400/40 bg-sky-400/10 px-2 py-0.5 type-caption font-semibold text-sky-300">
                 {row.entryChip}
@@ -521,7 +521,7 @@ export function AdviceCardList({ items, horizon, runDate, historical = false, on
           </p>
         </div>
         <span className="tabular type-badge rounded-full border border-line/80 bg-ink-850 px-2.5 py-1 text-fg-muted simple-label">
-          {buyable.length} to buy · {watchOnly.length} to wait
+          {buyable.length} qualifying · {watchOnly.length} watch only
         </span>
       </header>
 

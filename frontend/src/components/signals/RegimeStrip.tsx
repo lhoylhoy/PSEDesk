@@ -2,8 +2,9 @@ import type { Horizon, MacroCalendarEvent, RegimeSnapshot, SectorQuadrant, Secto
 import { cn } from '../../lib/cn';
 import { formatCompactPeso, formatDeltaBasisPoints, formatDeltaPercent, formatPercent, formatWeekday } from '../../lib/formatters';
 import { horizonMeta } from '../../lib/horizons';
-import { describeCashAdvice, describeMacroEventCountdown } from '../../lib/plainAdvice';
+import { describeCashAdvice, describeMacroEventCountdown, describeMarketCall, describeTrustPulse } from '../../lib/plainAdvice';
 import type { ViewMode } from '../../lib/viewMode';
+import { Tooltip } from '../ui/Tooltip';
 import { MarketDirectionHero } from './MarketDirectionHero';
 
 const regimeStyles = {
@@ -157,7 +158,7 @@ export function IndicatorTiles({
   const breadthHealthy = breadthReported && breadthAbove50 >= 50;
 
   return (
-    <dl className="grid w-full grid-cols-2 gap-2 xs:grid-cols-3 xl:grid-cols-5 3xl:grid-cols-9">
+    <dl className="grid w-full grid-cols-2 gap-2 xs:grid-cols-3 lg:grid-cols-5">
       <MetricTile
         label="PSEi close"
         value={regime.pseiClose.toLocaleString('en-PH', { maximumFractionDigits: 2 })}
@@ -396,6 +397,10 @@ export function RegimeStrip({ regime, horizon, run, viewMode = 'simple', trustPu
     );
   }
 
+  const forecast = regime.directionForecast ?? null;
+  const forecastScore = forecast ? Math.max(10, Math.min(90, forecast.bullishScore)) : null;
+  const forecastCall = forecast ? describeMarketCall(forecast.call) : null;
+
   return (
     <section id="market-call" tabIndex={-1} className="panel scroll-mt-4 p-4 sm:p-5">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
@@ -412,6 +417,32 @@ export function RegimeStrip({ regime, horizon, run, viewMode = 'simple', trustPu
             >
               {regime.regime}
             </span>
+            {forecast && forecastCall && forecastScore !== null ? (
+              <Tooltip
+                label={
+                  forecast.reasons.length > 0 ? (
+                    <ul className="space-y-1">
+                      {forecast.reasons.map((reason) => (
+                        <li key={reason}>· {reason}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    forecast.headline
+                  )
+                }
+              >
+                <span
+                  tabIndex={0}
+                  className={cn(
+                    'tabular inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 type-badge',
+                    forecastCall.badgeClass,
+                  )}
+                >
+                  <span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', forecastCall.dotClass)} />
+                  Score {forecastScore}/100 · {forecastCall.label} · {forecast.confidence.toLowerCase()}
+                </span>
+              </Tooltip>
+            ) : null}
             <span className="type-caption text-fg-muted">
               PSEi {regime.sma50Status === 'ABOVE' ? 'above' : 'below'} 50D and{' '}
               {regime.sma200Status === 'ABOVE' ? 'above' : 'below'} 200D
@@ -422,6 +453,23 @@ export function RegimeStrip({ regime, horizon, run, viewMode = 'simple', trustPu
 
         <IndicatorTiles regime={regime} run={run} horizon={horizon} />
       </div>
+      {trustPulse ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5">
+          <p className="type-caption text-fg-muted">
+            <span className="font-semibold text-fg">Desk ledger: </span>
+            {describeTrustPulse(trustPulse)}
+          </p>
+          {onOpenScorecard ? (
+            <button
+              type="button"
+              onClick={onOpenScorecard}
+              className="type-caption font-semibold text-mint-400 underline decoration-line underline-offset-2 transition hover:text-fg"
+            >
+              Scorecard ▸
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {regime.upcomingMacroEvents ? <UpcomingMacroEventsStrip events={regime.upcomingMacroEvents} /> : null}
       {regime.sectorRotation ? <RotationStrip rotation={regime.sectorRotation} /> : null}
     </section>

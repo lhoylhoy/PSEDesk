@@ -11,6 +11,7 @@ import {
   safetyPresetForSettings,
   type SafetyPresetId,
 } from '../../lib/plainAdvice';
+import type { ViewMode } from '../../lib/viewMode';
 import { Button } from '../ui/Button';
 import { InfoTip } from '../ui/InfoTip';
 
@@ -43,6 +44,7 @@ interface WelcomeSetupBannerProps {
   onOpenTrades: () => void;
   /** Fired after a successful save so the terminal can refresh its book and alerts. */
   onSaved: () => void;
+  viewMode?: ViewMode;
 }
 
 /**
@@ -56,7 +58,9 @@ export function WelcomeSetupBanner({
   onOpenGuide,
   onOpenTrades,
   onSaved,
+  viewMode = 'simple',
 }: WelcomeSetupBannerProps) {
+  const simple = viewMode === 'simple';
   const [dismissed, setDismissed] = useState(readDismissed);
   const [budget, setBudget] = useState(account?.startingCapitalPhp ?? 100_000);
   const [presetId, setPresetId] = useState<SafetyPresetId>(
@@ -93,9 +97,20 @@ export function WelcomeSetupBanner({
     return (
       <section className="panel flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5">
         <p className="type-body measure text-fg-muted">
-          <span className="font-semibold text-fg">Practice account: </span>
-          <span className="tabular">{formatCompactPeso(account.startingCapitalPhp)}</span> play money ·{' '}
-          {riskPct.toFixed(2)}% risk per trade — every plan below is sized to fit.
+          {simple ? (
+            <>
+              <span className="font-semibold text-fg">Practice account: </span>
+              <span className="tabular">{formatCompactPeso(account.startingCapitalPhp)}</span> play money ·{' '}
+              {riskPct.toFixed(2)}% risk per trade — every plan below is sized to fit.
+            </>
+          ) : (
+            <>
+              <span className="font-semibold text-fg">Paper book: </span>
+              <span className="tabular">{formatCompactPeso(account.startingCapitalPhp)}</span> equity ·{' '}
+              {account.maxRiskPerTradePct.toFixed(2)}% risk/trade ·{' '}
+              {account.maxPortfolioHeatPct.toFixed(1)}% heat cap — order tickets sized server-side.
+            </>
+          )}
         </p>
         <div className="flex items-center gap-3">
           <button
@@ -104,7 +119,7 @@ export function WelcomeSetupBanner({
             onClick={() => setExpanded(true)}
             className="text-2xs font-semibold text-fg-muted underline decoration-line underline-offset-2 transition hover:text-mint-400"
           >
-            Change my setup
+            {simple ? 'Change my setup' : 'Configure book'}
           </button>
           <button
             type="button"
@@ -139,21 +154,21 @@ export function WelcomeSetupBanner({
         <div className="max-w-2xl">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-mint-400/40 bg-mint-400/10 px-2 py-0.5 type-badge text-mint-400">
-              New here?
+              {simple ? 'New here?' : 'Book config'}
             </span>
             <h2 className="text-sm font-semibold text-fg">
-              Set up your practice account in three taps
+              {simple ? 'Set up your practice account in three taps' : 'Configure paper book sizing & risk preset'}
             </h2>
           </div>
           <p className="mt-1.5 type-body measure text-fg-muted">
-            This is a practice account: no real money moves. Tell the desk how much play money to
-            assume and how careful it should be, and every buy plan on this page will be sized to
-            fit.
+            {simple
+              ? 'This is a practice account: no real money moves. Tell the desk how much play money to assume and how careful it should be, and every buy plan on this page will be sized to fit.'
+              : 'Adjust the reference equity and risk preset used by the server order-ticket engine. All 11 pod-shop guardrails are validated server-side.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" onClick={onOpenGuide}>
-            How this works
+            {simple ? 'How this works' : 'Desk reference'}
           </Button>
           <Button variant="secondary" onClick={() => setExpanded(false)}>
             Close setup
@@ -168,10 +183,10 @@ export function WelcomeSetupBanner({
         <div>
           <div className="flex items-center gap-1.5">
             <p className="type-eyebrow text-fg-subtle simple-label">
-              1 · How much play money?
+              {simple ? '1 · How much play money?' : '1 · Reference equity'}
             </p>
             <InfoTip
-              term="play money"
+              term={simple ? 'play money' : 'reference equity'}
               label="The practice account starts with this much cash. Plans are sized so a single loss can only take a small slice of it."
             />
           </div>
@@ -219,7 +234,7 @@ export function WelcomeSetupBanner({
         <div>
           <div className="flex items-center gap-1.5">
             <p className="type-eyebrow text-fg-subtle simple-label">
-              2 · How careful should the desk be?
+              {simple ? '2 · How careful should the desk be?' : '2 · Risk & guardrail preset'}
             </p>
             <InfoTip
               term="risk per trade"
@@ -266,20 +281,24 @@ export function WelcomeSetupBanner({
 
       {saved ? (
         <p className="mt-3 rounded-lg border border-mint-400/30 bg-mint-400/5 px-3.5 py-3 type-caption text-mint-400">
-          Saved. Every buy plan on this page now uses your play-money budget and safety level.
+          {simple
+            ? 'Saved. Every buy plan on this page now uses your play-money budget and safety level.'
+            : 'Saved. Server order tickets on this session now reflect the updated book equity and risk preset.'}
         </p>
       ) : null}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-2xs text-fg-faint">
-          You can change any of this later under My Trades → My Rules.
+          {simple
+            ? 'You can change any of this later under My Trades → My Rules.'
+            : 'Fine-tune all 11 guardrails anytime under Book → Settings.'}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" onClick={onOpenTrades}>
-            See my practice account
+            {simple ? 'See my practice account' : 'Open blotter'}
           </Button>
           <Button variant="primary" busy={saving} onClick={() => void save()}>
-            Save my setup
+            {simple ? 'Save my setup' : 'Save book settings'}
           </Button>
         </div>
       </div>

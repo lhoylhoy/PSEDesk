@@ -14,6 +14,7 @@ import {
 } from '../../lib/formatters';
 import { horizonMeta } from '../../lib/horizons';
 import {
+  describeEntryTiming,
   describeExecutionGuidance,
   describeFriendlyError,
   describeHoldingVerdict,
@@ -102,7 +103,7 @@ function MetricRow({ label, value }: { label: string; value: string }) {
  * break-even → hold) with the fee-paid result of the reader's own cost basis. Nothing here is
  * inferred in the browser.
  */
-function HoldingVerdictCard({ research }: { research: TickerResearch }) {
+function HoldingVerdictCard({ research, simple }: { research: TickerResearch; simple: boolean }) {
   const advice = research.positionAdvice;
 
   if (!advice) {
@@ -123,7 +124,7 @@ function HoldingVerdictCard({ research }: { research: TickerResearch }) {
         <span className="text-xs text-fg-muted">{verdict.description}</span>
         {verdict.urgent ? (
           <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 type-badge text-amber-400">
-            Act today
+            Review today
           </span>
         ) : null}
       </div>
@@ -144,9 +145,13 @@ function HoldingVerdictCard({ research }: { research: TickerResearch }) {
           label="Trim now"
           value={advice.recommendedTrimShares > 0 ? `${formatInteger(advice.recommendedTrimShares)} sh` : '—'}
           detail={
-            advice.shares > 0
-              ? `${formatInteger(advice.shares)} sh held · ${formatR(advice.unrealizedR)} open`
-              : `${formatR(advice.unrealizedR)} open`
+            simple
+              ? advice.shares > 0
+                ? `${formatInteger(advice.shares)} sh held`
+                : 'enter shares for peso result'
+              : advice.shares > 0
+                ? `${formatInteger(advice.shares)} sh held · ${formatR(advice.unrealizedR)} open`
+                : `${formatR(advice.unrealizedR)} open`
           }
         />
       </dl>
@@ -201,7 +206,7 @@ function ResearchBody({
           <span className="rounded border border-line/70 px-1 py-0.5 type-badge text-fg-subtle">
             {research.sector}
           </span>
-          <Tooltip label={verdictDescription(research.edgeVerdict)}>
+          <Tooltip label={simple ? describePlainVerdict(research.edgeVerdict).explanation : verdictDescription(research.edgeVerdict)}>
             <span tabIndex={0}>
               <VerdictBadge verdict={research.edgeVerdict} friendly={simple} />
             </span>
@@ -225,7 +230,7 @@ function ResearchBody({
         ) : null}
       </div>
 
-      {focus === 'own' ? <HoldingVerdictCard research={research} /> : null}
+      {focus === 'own' ? <HoldingVerdictCard research={research} simple={simple} /> : null}
 
       {simple ? (
         <>
@@ -243,10 +248,10 @@ function ResearchBody({
                 stopLoss={research.plan.stopLoss}
               />
             )}
-            {ticket ? (
-              <div className="rounded-lg border border-mint-400/25 bg-mint-400/5 px-3 py-2">
-                <p className="text-xs font-semibold text-fg">
-                  Buy {formatInteger(ticket.shares)} share{ticket.shares === 1 ? '' : 's'}
+            {research.edgeVerdict !== 'WATCH_ONLY' && ticket && ticket.shares > 0 ? (
+              <div className="rounded-lg border border-mint-400/25 bg-mint-400/5 px-3 py-2.5">
+                <p className="type-body font-semibold text-fg">
+                  Ticket: {formatInteger(ticket.shares)} share{ticket.shares === 1 ? '' : 's'}
                   <span className="font-normal text-fg-subtle">
                     {' '}
                     ({ticket.lots} board lot{ticket.lots === 1 ? '' : 's'} of {formatInteger(ticket.boardLotSize)})
@@ -259,18 +264,39 @@ function ResearchBody({
                   <span className="font-semibold text-rose-400">{formatCompactPeso(ticket.netRiskPhp)}</span>.
                 </p>
                 <p className="mt-1 type-caption text-fg-subtle">
-                  {describeExecutionGuidance(ticket.executionGuidance, research.edgeVerdict !== 'WATCH_ONLY')}
+                  {describeExecutionGuidance(ticket.executionGuidance, true)}
                 </p>
                 {translateTicketWarnings(ticket.warnings).map((warning) => (
                   <p key={warning} className="mt-1 type-caption measure text-amber-300/90">
                     {warning}
                   </p>
                 ))}
+                <p className="mt-1.5 type-caption text-fg-faint">
+                  Placing an order is your decision and your broker’s execution; nothing here is routed or sent.
+                </p>
               </div>
             ) : (
-              <p className="rounded-lg border border-line/70 bg-ink-900/70 px-3 py-2 text-xs text-fg-muted">
-                No board lot fits the paper account at this price, so there is nothing to buy today.
-              </p>
+              <div className="rounded-lg border border-line/70 bg-ink-900/70 px-3 py-2.5">
+                <p className="type-body font-semibold text-fg-muted">
+                  {research.edgeVerdict === 'WATCH_ONLY'
+                    ? 'Watch only — no ticket'
+                    : 'No board lot fits the practice account'}
+                </p>
+                <p className="mt-1 type-caption measure text-fg-subtle">
+                  {research.edgeVerdict === 'WATCH_ONLY'
+                    ? describePlainVerdict(research.edgeVerdict).explanation
+                    : 'At this share price, one minimum board lot exceeds the account limits.'}
+                </p>
+                {ticket && translateTicketWarnings(ticket.warnings).length > 0 ? (
+                  <ul className="mt-1.5 space-y-1">
+                    {translateTicketWarnings(ticket.warnings).map((warning) => (
+                      <li key={warning} className="type-caption measure text-amber-300/90">
+                        {warning}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
             )}
           </div>
         </>
@@ -298,6 +324,34 @@ function ResearchBody({
           detail={ticket ? `${formatInteger(ticket.shares)} sh funded` : 'no ticket'}
         />
       </dl>
+
+      {!simple && research.wavePlan ? (() => {
+        const timing = describeEntryTiming(
+          research.wavePlan.entryStatus,
+          research.wavePlan.idealBuyPrice,
+          research.wavePlan.maxChasePrice,
+        );
+        return (
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-line/70 bg-ink-850/60 px-3.5 py-2.5 type-caption text-fg-muted">
+            <span className={cn('rounded-full border px-2 py-0.5 type-badge', timing.badgeClass)}>
+              {research.wavePlan.entryStatus.replaceAll('_', ' ')}
+            </span>
+            <span className="tabular">
+              Max chase <strong className="text-fg">{formatPrice(research.wavePlan.maxChasePrice)}</strong>
+            </span>
+            <span className="tabular">
+              +1R Lock BE @ <strong className="text-amber-400">{formatPrice(research.wavePlan.lockBreakEvenTriggerPrice)}</strong> → {formatPrice(research.wavePlan.breakEvenStopPrice)}
+            </span>
+            <span className="tabular">
+              +1.5R Trail @ <strong className="text-mint-400">{formatPrice(research.wavePlan.trailWaveTriggerPrice)}</strong>
+              {research.wavePlan.trailStopPrice != null ? ` (${formatPrice(research.wavePlan.trailStopPrice)})` : ''}
+            </span>
+            <span className="tabular text-fg-subtle">
+              Max hold {research.wavePlan.maxHoldTradingDays}d
+            </span>
+          </div>
+        );
+      })() : null}
 
       {ticket ? (
         <div className="mt-3 rounded-xl border border-line/70 bg-ink-850/60 p-3">
@@ -342,12 +396,14 @@ function ResearchBody({
         insiders={research.insiders}
         foreignFlowStreak={research.foreignFlowStreak}
         sector={research.sector}
+        viewMode={simple ? 'simple' : 'pro'}
       />
 
       <TickerResearchVaultPanel
         ticker={research.ticker}
         initialSummary={research.researchNotes}
         defaultDate={research.asOfDate}
+        viewMode={simple ? 'simple' : 'pro'}
       />
 
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
@@ -512,8 +568,8 @@ export function ResearchDialog({
   }, [open, catalog.length]);
 
   const suggestions = useMemo(
-    () => (simple ? searchCatalog(catalog, draft) : []),
-    [catalog, draft, simple],
+    () => searchCatalog(catalog, draft),
+    [catalog, draft],
   );
   const showSuggestions = suggestions.length > 0 && draft.trim().length > 0 && suggestions[0].ticker !== draft.trim().toUpperCase();
 
@@ -696,7 +752,12 @@ export function ResearchDialog({
                     <span className="text-xs font-medium text-fg">
                       {companyLabel(stock.ticker, stock.companyName)}
                     </span>
-                    <span className="font-mono text-2xs text-fg-subtle">{stock.ticker}</span>
+                    <span className="flex items-center gap-2">
+                      {stock.sector ? (
+                        <span className="type-caption text-fg-faint">{stock.sector}</span>
+                      ) : null}
+                      <span className="font-mono text-2xs text-fg-subtle">{stock.ticker}</span>
+                    </span>
                   </button>
                 </li>
               ))}

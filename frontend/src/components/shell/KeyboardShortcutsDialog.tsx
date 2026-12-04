@@ -1,4 +1,5 @@
 import { SHORTCUT_GROUPS } from '../../lib/shortcuts';
+import type { ViewMode } from '../../lib/viewMode';
 import { Button } from '../ui/Button';
 import {
   Dialog,
@@ -12,6 +13,7 @@ import {
 interface KeyboardShortcutsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  viewMode?: ViewMode;
 }
 
 /**
@@ -22,7 +24,13 @@ interface KeyboardShortcutsDialogProps {
  * and the ☰ sheet on a phone. Nothing here is a hidden feature — every row names a control that
  * is also a visible button on screen.
  */
-export function KeyboardShortcutsDialog({ open, onOpenChange }: KeyboardShortcutsDialogProps) {
+export function KeyboardShortcutsDialog({
+  open,
+  onOpenChange,
+  viewMode = 'simple',
+}: KeyboardShortcutsDialogProps) {
+  const pro = viewMode === 'pro';
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
@@ -49,7 +57,9 @@ export function KeyboardShortcutsDialog({ open, onOpenChange }: KeyboardShortcut
                     key={item.label}
                     className="flex items-center justify-between gap-3 border-b border-line/40 py-2 last:border-b-0"
                   >
-                    <dt className="type-body min-w-0 text-fg-muted">{item.label}</dt>
+                    <dt className="type-body min-w-0 text-fg-muted">
+                      {pro && item.proLabel ? item.proLabel : item.label}
+                    </dt>
                     <dd className="flex shrink-0 items-center gap-1">
                       {item.keys.map((key) => (
                         <kbd key={key} className="kbd">

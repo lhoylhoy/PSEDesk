@@ -121,3 +121,14 @@ test('the retired theme key stays unbound', () => {
   assert.equal(resolveShortcut({ key: 'l' }), null);
   assert.equal(resolveShortcut({ key: 'L' }), null);
 });
+
+test('any Pro shortcut label override is non-empty and distinct', () => {
+  for (const group of SHORTCUT_GROUPS) {
+    for (const item of group.items) {
+      if (item.proLabel !== undefined) {
+        assert.ok(item.proLabel.trim().length > 0, `${item.label} proLabel must be non-empty`);
+        assert.notEqual(item.proLabel, item.label, `${item.label} proLabel should differ from Simple label`);
+      }
+    }
+  }
+});
