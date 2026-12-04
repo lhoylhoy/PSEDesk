@@ -1,9 +1,8 @@
 using System.Text.Json;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Analytics;
 
 /// <summary>
 /// Translates a completed LLM-versus-Quant benchmark between the wire DTO, the stored row and the

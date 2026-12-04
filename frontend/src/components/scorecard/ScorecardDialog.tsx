@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
-import { signalsApi } from '../api/signalsApi';
-import type { Horizon, SignalScorecard } from '../types/signals';
-import { cn } from '../lib/cn';
-import { formatDate, formatInteger, formatPrice } from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
-import { describeOutcomeCause, describeOutcomeStatus, explainOutcomeCause } from '../lib/plainAdvice';
-import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../lib/queryCache';
-import { formatProbability, formatR } from '../lib/riskSizing';
-import type { ViewMode } from '../lib/viewMode';
-import { VerdictBadge } from './VerdictBadge';
+import { signalsApi } from '../../api/signalsApi';
+import type { Horizon, SignalScorecard } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { formatDate, formatInteger, formatPrice } from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
+import { describeOutcomeCause, describeOutcomeStatus, explainOutcomeCause } from '../../lib/plainAdvice';
+import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../../lib/queryCache';
+import { formatProbability, formatR } from '../../lib/riskSizing';
+import type { ViewMode } from '../../lib/viewMode';
+import { VerdictBadge } from '../signals/VerdictBadge';
 import { AccuracyBenchmarkPanel } from './AccuracyBenchmarkPanel';
 import { BacktestPanel } from './BacktestPanel';
 import { FunnelAuditPanel } from './FunnelAuditPanel';
 import { ModelTrainerPanel } from './ModelTrainerPanel';
-import { Button } from './ui/Button';
+import { Button } from '../ui/Button';
 import {
   Dialog,
   DialogClose,
@@ -21,10 +21,10 @@ import {
   DialogDescription,
   DialogStickyHeader,
   DialogTitle,
-} from './ui/Dialog';
-import { OptionalDisclosure } from './ui/TechnicalDisclosure';
-import { Tabs, TabsList, TabsTrigger } from './ui/Tabs';
-import { Tooltip } from './ui/Tooltip';
+} from '../ui/Dialog';
+import { OptionalDisclosure } from '../ui/TechnicalDisclosure';
+import { Tabs, TabsList, TabsTrigger } from '../ui/Tabs';
+import { Tooltip } from '../ui/Tooltip';
 
 interface ScorecardDialogProps {
   open: boolean;

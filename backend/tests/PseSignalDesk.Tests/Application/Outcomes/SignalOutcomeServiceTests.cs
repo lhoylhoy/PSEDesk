@@ -1,10 +1,11 @@
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Analytics;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Outcomes;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Outcomes;
 
 public sealed class SignalOutcomeServiceTests
 {

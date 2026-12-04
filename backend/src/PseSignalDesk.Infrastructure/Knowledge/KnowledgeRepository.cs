@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
+using PseSignalDesk.Application.Knowledge;
 
 namespace PseSignalDesk.Infrastructure.Knowledge;
 

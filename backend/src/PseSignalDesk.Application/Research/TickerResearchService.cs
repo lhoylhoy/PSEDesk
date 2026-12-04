@@ -1,12 +1,15 @@
 using System.Globalization;
 using System.Text;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.Analytics;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Outcomes;
+using PseSignalDesk.Application.Portfolio;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Research;
 
 /// <summary>
 /// On-demand single-ticker research for any PSE name — including tickers the daily catalog

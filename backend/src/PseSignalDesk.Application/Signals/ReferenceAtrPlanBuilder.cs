@@ -1,8 +1,8 @@
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.MarketData;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>The price ladder the desk would issue for a name at its run-date close.</summary>
 public sealed record ReferenceAtrPlan(

@@ -1,6 +1,6 @@
 using PseSignalDesk.Domain.Enums;
 
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// Deterministic parameters for one signal horizon. Everything the desk tunes per

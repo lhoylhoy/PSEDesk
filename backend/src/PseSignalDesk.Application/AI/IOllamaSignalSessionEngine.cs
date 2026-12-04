@@ -1,6 +1,5 @@
-using PseSignalDesk.Application.Models;
 
-namespace PseSignalDesk.Application.Interfaces;
+namespace PseSignalDesk.Application.AI;
 
 /// <summary>
 /// Ranks several horizons in one model call. Implemented by the same engine that satisfies

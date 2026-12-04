@@ -1,6 +1,97 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-12-02 (seventeenth pass — **the desk now says whether it can be trusted**: every LLM-versus-Quant benchmark is persisted in `PromptEvalRuns` (migration `AddPromptEvalRuns`, applied live, `integrity_check` `ok`) and `GET /api/signals/accuracy` publishes one cross-horizon report — four book rows × five PASS/FAIL/PENDING gates (`SAMPLE_SIZE`, `POSITIVE_EXPECTANCY`, `CALIBRATION_HONEST`, `LLM_BEATS_QUANT`, `HOLDOUT_EDGE`), the endorsed-only record, the funnel lift, the five-year holdout, the newest stored benchmark and a market-direction tape re-graded by today's rules — under one `PROVEN`/`UNPROVEN`/`FAILING` verdict that never turns a missing measurement into a pass; `GET`/`POST /api/signals/eval-llm` read and append that history, a paid run is stored before the response leaves, and the scorecard sheet gains a fifth tab (`Accuracy & AI test` / Simple `Can we trust it?`). Backend **807 passed + 1 skipped (808)**, frontend **110/110**. The previous pass, the sixteenth, was the **Simple/Pro audit**: an audit of the plain-English surface found the scorecard family still speaking in R multiples and calibration terms to a reader who never asked for them. `FunnelAuditPanel` now keeps only the three plain cohorts and the two avoided-loss / missed-winner lists on screen — the per-`ScreenDisposition` table and the liquidity-floor sensitivity bands moved behind one `OptionalDisclosure enabled={simple}` drawer ("How the screen graded them"), every column head reads `Looked at / Checked / Never bought / Made money / Typical result / All together` in Simple, the `avg screen score` chip is Pro-only and the closing Brier/calibration disclaimer became one plain sentence. `ScorecardDialog` drops the `PF`/`Brier` chips and the raw *Forecast accuracy* KPI tile from Simple (kept in Pro, drawer re-titled "The maths behind these grades"), words `P(win)` as "chance it gave", hides the `avg` R chip on outcome causes and re-words the legacy/odds-migration notice. `ModelTrainerPanel` loses "12-factor statistical odds model / barrier history", the raw logistic weight and impact % per factor, the "win R ÷ loss R" detail and the Brier/calibration-bias tail of the Simple desk-memory line; "Embargo / bars" became "Cooling-off gap / trading days". Frontend **105/105**, `tsc --noEmit` clean, `npm run build` clean. No backend change, no migration, no golden moved.)
+**Last updated:** 2026-12-04 (eighteenth pass — **the repository is now organised by feature, with no
+behaviour change**). Six behaviour-preserving phases landed: (1) root/build hygiene — `backend/Library`
+is untracked and `**/Library/` ignored, the two audits moved to `docs/audits/` and the roadmap to
+`docs/plans/`, a root `.editorconfig` exists, and `backend/Directory.Build.props` (shared TFM/Nullable/
+ImplicitUsings + `RestorePackagesWithLockFile`) plus `backend/Directory.Packages.props` (Central Package
+Management) let all five `.csproj` files drop their `<Version>` and shared properties; (2) Application is
+eight vertical slices (`AI`, `Knowledge`, `MarketData`, `Signals`, `Outcomes`, `Analytics`, `Portfolio`,
+`Research`) with folder-aligned namespaces, 68 files moved and the legacy `Interfaces/Models/Services`
+buckets deleted; (3) Infrastructure's seven PSE Edge adapters live in `MarketData/PseEdge/` and the
+3,047-line `PseMarketDataProvider` is five partials; (4) `Program.cs` went from 465 lines to a 13-line
+composition root over `Startup/{ServiceCollectionExtensions,WebApplicationExtensions,DatabaseConnection}`,
+the 1,180-line `SignalsController` split into `SignalsController` / `ScorecardController` /
+`TrainingController` / `MacroCalendarController` (all still `[Route("api/signals")]`) plus
+`SignalControllerHelpers`, and the tests mirror `Application/<Feature>/` with each golden JSON beside the
+test that asserts it; (5) the frontend components grouped into `shell/`, `signals/`, `scorecard/`,
+`portfolio/`, `research/`, `knowledge/` and `ui/`. **Zero API, DTO, migration, schema or test-math
+changes:** build 0 warnings / 0 errors, backend **807 passed + 1 skipped (808)**, frontend **110/110**
+with `tsc --noEmit` and `npm run build` clean, and a live boot smoke test on a throwaway SQLite file
+answered `/health`, `/api/signals/dates`, `macro-calendar`, `scorecard` and `model` with `200`. No
+dependency was added and no golden moved.)
+
+## Session note (2026-12-04, eighteenth pass) — organised by feature, nothing moved on the wire
+
+The codebase had grown by appending: `Application/Interfaces`, `Models` and `Services` held 68 files from
+eight unrelated features, `PseMarketDataProvider.cs` was one 3,047-line class, `SignalsController.cs` was
+1,180 lines mixing the signal list, the scorecard, training and the macro calendar, `Program.cs` was a
+465-line top-level script, and the tests were one flat `Application/` folder. This pass reorganises along
+the seams that already existed. Every phase was gated on the same evidence — `dotnet build` with zero
+warnings, the full xUnit suite and (where relevant) the byte-identical goldens — because the point was to
+move code, not change it.
+
+**Phase 1 — root and build hygiene.** `backend/Library/` (a stray `dotnet` telemetry artefact) is
+untracked and `/Library/` became `**/Library/`; `audit_report.md` and `security_audit_report.md` moved to
+`docs/audits/`, `recommendations_plan.md` to `docs/plans/`, with the README and memory-bank links
+updated. A root `.editorconfig` states both languages' conventions in one place.
+`backend/Directory.Build.props` now carries `TargetFramework`/`Nullable`/`ImplicitUsings` and
+`RestorePackagesWithLockFile`, and the new `backend/Directory.Packages.props` carries every
+`PackageVersion` — so the five `.csproj` files name packages without versions and no project repeats the
+TFM. `dotnet restore --force-evaluate` then `--locked-mode` both succeed; CPM changed what the locks
+record, so all five `packages.lock.json` are re-emitted at lock schema v2 with the identical resolved
+versions.
+
+**Phase 2 — Application vertical slices.** 68 files left `Interfaces/`, `Models/` and `Services/` for
+`AI/`, `Knowledge/`, `MarketData/`, `Signals/`, `Outcomes/`, `Analytics/`, `Portfolio/` and `Research/`;
+every file-scoped namespace matches its folder and the usings were rewritten across src + tests. Three
+Domain entities had accumulated a `using PseSignalDesk.Application.*` they never needed — removed, which
+is what keeps Domain dependency-free.
+
+**Phase 3 — Infrastructure market data.** The seven per-company exchange adapters moved to
+`MarketData/PseEdge/` (`PseEdgeCompanyDirectory`, `PseEdgeDisclosureSource`, `PseEdgeDisclosureBodySource`,
+`PseEdgeDividendSource`, `PseEdgeFundamentalsSource`, `PseEdgeHistorySource`, `PseEdgeInsiderSource`) and
+`PseMarketDataProvider` split into five partials by concern: the main file keeps `FetchAsync`,
+`FetchSingleStockAsync` and the catalog/universe plumbing, while `.YahooCharts`, `.IndexAndRegime`,
+`.Disclosures` and `.QuotationReport` carry the rest. Persistence and every migration are untouched.
+
+**Phase 4 — WebApi composition root and controllers.** `Program.cs` is now `AddDeskServices()` →
+`Build()` → `UseDeskPipelineAsync()`. `Startup/ServiceCollectionExtensions.cs` binds the options, the
+typed `HttpClient`s, the four rate-limit policies, the SQLite `DbContext`, every service and the three
+hosted services **in boot order**; `Startup/WebApplicationExtensions.cs` owns the boot sequence (0600
+hardening, `MigrateAsync`, the exception handler → HSTS → security headers → cancellation → CORS →
+compliance guard → rate limiter order, OpenAPI, controllers, `/health`); `Startup/DatabaseConnection.cs`
+owns SQLite path resolution and the owner-only permission hardening. The `api/signals` surface split into
+four controllers that all keep `[Route("api/signals")]` and their exact policy attributes —
+`SignalsController` (latest, by-date, dates, ticker history, `run-now`, `run-all`, quotation-report),
+`ScorecardController` (scorecard, funnel, accuracy, `GET`/`POST eval-llm`), `TrainingController`
+(backtest, model, `train`, `train-all`, desk-memory) and `MacroCalendarController` — with the shared
+horizon normalization, date parse, lookback and 409 answers in `SignalControllerHelpers`. The tests
+mirror the new layout (`Application/<Feature>/`), and a golden JSON travels with its test because
+`GoldenSnapshot` resolves the path from `[CallerFilePath]`.
+
+**Phase 5 — frontend feature folders.** `src/components/` regrouped into `shell/`, `signals/`,
+`scorecard/`, `portfolio/`, `research/`, `knowledge/` and the unchanged `ui/`. Imports are relative, so 30
+files had their specifiers rewritten (`../lib/*` gained a level, `./ui/*` became `../ui/*`, and the lazy
+dialog loaders in `App.tsx` and `lib/preloaders.ts` point at the new paths). The four large modules
+(`App.tsx`, `PortfolioDialog.tsx`, `plainAdvice.ts`, `types/signals.ts`) were deliberately **not** split
+in this pass: they carry the terminal's state machine and its copy, there are no component tests to catch
+a regression, and the grouping already delivers the navigation win. That remains the next candidate.
+
+**Phase 6 — documentation and verification.** README's layout tree, CPM paragraph and test counts, this
+memory bank (`systemPatterns`, `techContext`, `projectbrief`, `progress`) and the audit/plan links were
+rewritten to describe the new layout, and the whole gate was re-run afterwards from a clean restore.
+
+**What did not change.** No route, DTO, enum, migration, schema, prompt, fee or golden. The four
+`api/signals` controllers answer exactly what the one controller answered, `DatabaseConnection` resolves
+and chmods the same file, and the middleware order is identical.
+
+**Next steps.** (a) Split `App.tsx` (1,082 lines) into hooks + section components *after* adding a first
+component test, (b) optionally group `tests/.../WebApi/` by controller, (c) split `plainAdvice.ts`
+(1,466 lines) behind its existing public surface, (d) keep every new file in the slice whose feature owns
+it — the folder/namespace pair is now a rule, not a preference.
+
+**Earlier pass (seventeenth):** 2026-12-02 — **the desk now says whether it can be trusted**: every LLM-versus-Quant benchmark is persisted in `PromptEvalRuns` (migration `AddPromptEvalRuns`, applied live, `integrity_check` `ok`) and `GET /api/signals/accuracy` publishes one cross-horizon report — four book rows × five PASS/FAIL/PENDING gates (`SAMPLE_SIZE`, `POSITIVE_EXPECTANCY`, `CALIBRATION_HONEST`, `LLM_BEATS_QUANT`, `HOLDOUT_EDGE`), the endorsed-only record, the funnel lift, the five-year holdout, the newest stored benchmark and a market-direction tape re-graded by today's rules — under one `PROVEN`/`UNPROVEN`/`FAILING` verdict that never turns a missing measurement into a pass; `GET`/`POST /api/signals/eval-llm` read and append that history, a paid run is stored before the response leaves, and the scorecard sheet gains a fifth tab (`Accuracy & AI test` / Simple `Can we trust it?`). Backend **807 passed + 1 skipped (808)**, frontend **110/110**. The previous pass, the sixteenth, was the **Simple/Pro audit**: an audit of the plain-English surface found the scorecard family still speaking in R multiples and calibration terms to a reader who never asked for them. `FunnelAuditPanel` now keeps only the three plain cohorts and the two avoided-loss / missed-winner lists on screen — the per-`ScreenDisposition` table and the liquidity-floor sensitivity bands moved behind one `OptionalDisclosure enabled={simple}` drawer ("How the screen graded them"), every column head reads `Looked at / Checked / Never bought / Made money / Typical result / All together` in Simple, the `avg screen score` chip is Pro-only and the closing Brier/calibration disclaimer became one plain sentence. `ScorecardDialog` drops the `PF`/`Brier` chips and the raw *Forecast accuracy* KPI tile from Simple (kept in Pro, drawer re-titled "The maths behind these grades"), words `P(win)` as "chance it gave", hides the `avg` R chip on outcome causes and re-words the legacy/odds-migration notice. `ModelTrainerPanel` loses "12-factor statistical odds model / barrier history", the raw logistic weight and impact % per factor, the "win R ÷ loss R" detail and the Brier/calibration-bias tail of the Simple desk-memory line; "Embargo / bars" became "Cooling-off gap / trading days". Frontend **105/105**, `tsc --noEmit` clean, `npm run build` clean. No backend change, no migration, no golden moved.)
 
 **Earlier pass (fifteenth):** 2026-12-02 — **recommendations plan Phase P1, the funnel is published**: `GET /api/signals/funnel?horizon=` reads `SignalFunnelEntries` back through `SignalOutcomeService.BuildFunnelAuditAsync` as three graded cohorts (picked / ranked-but-not-picked / excluded), a per-`ScreenDisposition` table with the commonest server-written reasons, a **liquidity floor sensitivity** table and the five worst avoided losses / five best missed winners (refused rows only). The DTO is its own surface — nothing touches `SignalScorecardDto`, `ActionableRecord`, Brier, calibration, the verdict counts or `DESK_TRACK_RECORD` — and the scorecard sheet reads it in a second tab ("Screening funnel" / Simple "What it passed on"). Backend **798 + 1 skipped = 799**, frontend **105/105**.
 
@@ -143,7 +234,7 @@ disclosure* so the next panel inherits it instead of re-deriving it.
 
 ## Session note (2026-12-02, fifteenth pass) — Phase P1: the funnel is published
 
-Executing `recommendations_plan.md` phase by phase. P1 (screening-funnel audit API/UI) is done: the
+Executing `docs/plans/recommendations_plan.md` phase by phase. P1 (screening-funnel audit API/UI) is done: the
 rows the thirteenth pass started writing are now readable, and the terminal shows them.
 
 - **`SignalOutcomeService.BuildFunnelAuditAsync(horizon)`** builds `SignalFunnelAuditDto`
@@ -201,7 +292,7 @@ train on the desk's own ledger, persist provider-level skips).
 
 ## Session note (2026-12-02, fourteenth pass) — Phase P0: stop paying twice, latch the 401, and expose `run-all`
 
-Executing `recommendations_plan.md` phase by phase. P0 is the operational layer: three code
+Executing `docs/plans/recommendations_plan.md` phase by phase. P0 is the operational layer: three code
 changes that stop waste, plus one live re-fit of the money-manager books.
 
 - **`OllamaCloud:ReasoningEffort` is now `"off"`** in `appsettings.json` (was `""`, i.e. the
@@ -296,7 +387,7 @@ funnel suite, and one new limitation bullet ("recorded, not yet published") stat
 `PRIVACY.md`: the SQLite row names the screening-funnel audit and "Last reviewed" moved to 2026-12-02.
 `projectbrief.md`: requirement 4, the scope table and both test counts. `productContext.md`: "what good looks
 like" gains the falsifiable-refusal line. `techContext.md`: the migration list ends with `AddSignalFunnelAudit`
-and its column/index shape. **Left untouched on purpose:** `audit_report.md` / `security_audit_report.md`
+and its column/index shape. **Left untouched on purpose:** `docs/audits/audit_report.md` / `docs/audits/security_audit_report.md`
 (dated snapshots, not living documents) and `backend/knowledge-base/**` (model grounding, not codebase
 documentation — editing it changes the retrieved prompt text and the chunk hashes, so it needs a deliberate
 reindex decision, not a doc sweep). `DISCLAIMER.md` is untouched on purpose too: its text is versioned by
@@ -778,7 +869,7 @@ prompt changed**.
 
 ## Session note (2026-11-30, second pass) — the rest of the audit: every remaining finding closed
 
-`audit_report.md` §3 had ten findings left after the A-01 pass. All ten are now closed, each with a test
+`docs/audits/audit_report.md` §3 had ten findings left after the A-01 pass. All ten are now closed, each with a test
 and, where it could be observed, a live probe on a throwaway DB (`/tmp/psedesk-audit2.db`, `:5299`,
 Production, stopped and deleted).
 
@@ -827,7 +918,7 @@ Production, stopped and deleted).
 
 ## Session note (2026-11-30) — A-01 fixed: the portfolio API can no longer be broken by a number
 
-`audit_report.md` §3/A-01 reproduced two defects from one cause (unbounded `decimal`): an absurd ticket price `500`d
+`docs/audits/audit_report.md` §3/A-01 reproduced two defects from one cause (unbounded `decimal`): an absurd ticket price `500`d
 inside `PseBoardLotService.NormalizeTradePlan`, and an absurd `startingCapitalPhp` was **persisted**, after which every
 ordinary ticket `500`d until the capital was reset. Both are closed, with the bound in the **application service** so
 the blotter and the signal paths share it.
@@ -850,13 +941,13 @@ the blotter and the signal paths share it.
   `/tmp/psedesk-fix.db` (`:5299`, deleted): `<max>` on ticket/trade/stop/close/trim → `400`, capital `1e9` → `200` and
   `1e9+1` → `400`, an ordinary ticket at `1e9` → `200`, a real close at 190 → `200`, zero `OverflowException` logged.
 - **Also in this pass:** README drift corrected (A-05: `670`/`669` counts, `MaxSnippets` 10, nine macro dials) and the
-  `eval-llm` row added (A-04). Details and the status table: `audit_report.md` §3, §4, §7.
+  `eval-llm` row added (A-04). Details and the status table: `docs/audits/audit_report.md` §3, §4, §7.
 
-## Session note (2026-11-30) — full audit (`audit_report.md`)
+## Session note (2026-11-30) — full audit (`docs/audits/audit_report.md`)
 
 A read-only audit of every controller, middleware, service, adapter and domain rule, plus a live smoke test on a
-throwaway DB (`/tmp/psedesk-audit.db`, `:5299`, deleted afterwards). Findings live in **`audit_report.md`** (repo root);
-`security_audit_report.md` now carries a "superseded 2026-11-30" banner because all fifteen of its findings are
+throwaway DB (`/tmp/psedesk-audit.db`, `:5299`, deleted afterwards). Findings live in **`docs/audits/audit_report.md`**;
+`docs/audits/security_audit_report.md` now carries a "superseded 2026-11-30" banner because all fifteen of its findings are
 accounted for (12 fully closed, 3 in part — F-01, F-09, F-12 — none open).
 
 - **A-01 (High, reproduced) — fixed** (see the note above): unbounded `decimal` prices and capital.
@@ -2337,7 +2428,7 @@ Still open from the wider plan: `FeatureKeysJson` per-horizon schema persistence
 
 ### 3. Security remediation still open
 
-`security_audit_report.md` (2026-11-26, read-only) records 15 findings. `ComplianceGuardMiddleware` now covers most of F-01/F-02 (loopback-only in `PersonalLocal`, constant-time operator key on writes in `LicensedCommercial`, `AllowedHosts` narrowed). Still open and confirmed in the code:
+`docs/audits/security_audit_report.md` (2026-11-26, read-only) records 15 findings. `ComplianceGuardMiddleware` now covers most of F-01/F-02 (loopback-only in `PersonalLocal`, constant-time operator key on writes in `LicensedCommercial`, `AllowedHosts` narrowed). Still open and confirmed in the code:
 
 - **F-03 — prompt fencing:** retrieved playbook text still reaches the prompt without untrusted-content delimiters (`OllamaPromptBuilder.AppendPlaybooks`).
 - **F-04 — lookback clamp:** closed at the HTTP edge. `DeskRequestLimits` rejects `lookbackDays` outside `1..1825` on `backtest`, `train` and `train-all` with a `400`, so one request cannot ask for a century of bars; `PseMarketDataProvider.NormalizeLookback` itself still has a floor but no ceiling, so a non-HTTP caller could pass a huge value.

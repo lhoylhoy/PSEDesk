@@ -1,9 +1,9 @@
-import type { SignalItem } from '../types/signals';
-import { cn } from '../lib/cn';
-import { clamp, formatInteger, formatPercent, formatPrice, formatRatio } from '../lib/formatters';
-import { computeRiskSizing, formatProbability, formatR, MODEL_POSITION_BUDGET_PHP } from '../lib/riskSizing';
+import type { SignalItem } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { clamp, formatInteger, formatPercent, formatPrice, formatRatio } from '../../lib/formatters';
+import { computeRiskSizing, formatProbability, formatR, MODEL_POSITION_BUDGET_PHP } from '../../lib/riskSizing';
 import { VerdictBadge, verdictDescription } from './VerdictBadge';
-import { Tooltip } from './ui/Tooltip';
+import { Tooltip } from '../ui/Tooltip';
 
 interface RiskSizerBarProps {
   item: SignalItem;

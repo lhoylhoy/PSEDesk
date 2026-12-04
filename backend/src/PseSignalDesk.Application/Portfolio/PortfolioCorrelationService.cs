@@ -1,7 +1,7 @@
 using System.Globalization;
 using PseSignalDesk.Domain.Entities;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Portfolio;
 
 /// <summary>
 /// The book's correlation haircut. A new long whose returns duplicate an exposure the desk

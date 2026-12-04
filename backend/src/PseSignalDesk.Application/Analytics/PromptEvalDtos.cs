@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Analytics;
 
 /// <summary>
 /// Aggregate grading summary for one selection cohort (either the LLM picks or the

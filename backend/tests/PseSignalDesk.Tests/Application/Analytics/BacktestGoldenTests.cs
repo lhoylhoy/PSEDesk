@@ -1,9 +1,9 @@
 using System.Diagnostics;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Analytics;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Analytics;
 
 /// <summary>
 /// The output-equivalence guard for the backend performance work. Every number the replay

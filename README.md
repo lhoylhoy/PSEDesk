@@ -47,6 +47,8 @@ A full-stack research notebook for the Philippine Stock Exchange: a .NET 10 Clea
 ```
 backend/
   PseSignalDesk.slnx
+  Directory.Build.props            # shared TargetFramework/Nullable/ImplicitUsings + RestorePackagesWithLockFile
+  Directory.Packages.props         # Central Package Management: every PackageVersion lives here
   knowledge-base/                  # curated Markdown grounding library (copied to the API output)
     pse_rules.md                   # board lots, static band, fees, disclosure traps, Weinstein stages
     playbooks/                     # day_week_momentum_vcp, day_week_risk_sizing, month_year_quality_value,
@@ -54,19 +56,31 @@ backend/
     docs/engineering-references.md # the deterministic invariants the model may never override
   src/
     PseSignalDesk.Domain/          # entities, enums, PSE board-lot/tick/static-band rules + expectancy maths
-    PseSignalDesk.Application/     # horizons, quant filter, probabilistic edge, order tickets, portfolio, research,
-                                   # backtest, scorecard, training, market direction, wave plans, DTOs
-    PseSignalDesk.Infrastructure/   # EF Core SQLite, live Yahoo/PSE Edge provider (charts, dividends, DQR),
-                                   # Ollama clients, RAG store, scheduler
-    PseSignalDesk.WebApi/           # controllers (signals, research, portfolio, knowledge), compliance + 499
-                                   # middleware, DI wiring, appsettings, EF migrations
-  tests/PseSignalDesk.Tests/        # 808 xUnit cases (807 run + 1 skipped benchmark): board lot, quant,
-                                   # edge, tickets, portfolio, research/backtest, golden snapshots,
-                                   # outcome/training/funnel audit, accuracy readiness gates + persisted
-                                   # benchmark, drift policy, market direction/wave,
-                                   # classifier, parser, pipeline, knowledge,
-                                   # provider + download cache, prompt, compliance, security headers,
-                                   # calendar coverage, cancellation middleware
+    PseSignalDesk.Application/     # vertical slices — one folder per feature, namespace == folder:
+      AI/                          # Ollama request/response contracts
+      Analytics/                   # backtest, money-manager training, prompt eval, accuracy report, desk memory
+      Knowledge/                   # RAG contracts and models
+      MarketData/                  # provider contract, batch/DTO models, market mapper, DQR import
+      Outcomes/                    # forward-outcome ledger, scorecard, funnel audit
+      Portfolio/                   # book, order tickets, correlation haircut, guardrails
+      Research/                    # catalog, screener, fundamentals/valuation, ticker research
+      Signals/                     # horizons, quant filter, probabilistic edge, pipeline, wave plans, classifier
+    PseSignalDesk.Infrastructure/  # EF Core SQLite (Persistence/), live Yahoo/PSE Edge provider (MarketData/ with
+                                   # the per-company adapters in MarketData/PseEdge/ and one provider split across
+                                   # PseMarketDataProvider.*.cs partials), Ollama clients (AI/ + Knowledge/),
+                                   # scheduler (Scheduling/), feed ledger (Diagnostics/)
+    PseSignalDesk.WebApi/
+      Program.cs                   # composition root only: AddDeskServices() → Build() → UseDeskPipelineAsync()
+      Startup/                     # ServiceCollectionExtensions (options, typed clients, rate-limit policies, DI),
+                                   # WebApplicationExtensions (0600 hardening, migrations, middleware order, /health),
+                                   # DatabaseConnection (SQLite path resolution + owner-only permissions)
+      Controllers/                 # SignalsController, ScorecardController, TrainingController, MacroCalendarController
+                                   # (all [Route("api/signals")]) + SignalControllerHelpers, Research/Portfolio/
+                                   # Knowledge/FeedHealth controllers
+      Middleware/  Services/       # compliance + 499 + security headers; DeskWorkGate / rate-limit policies
+  tests/PseSignalDesk.Tests/       # 808 xUnit cases (807 run + 1 skipped benchmark). Folders mirror the projects:
+                                   # Application/<Feature>/ (a golden JSON travels with the test that asserts it),
+                                   # Domain/, Infrastructure/, WebApi/
 frontend/
   public/          # favicon.svg / favicon.ico (16+32+48) / apple-touch-icon.png — generated, see `npm run icons`;
                    # fonts/ = Outfit (latin subset, OFL 1.1) — vendored, see `npm run fonts`
@@ -74,13 +88,17 @@ frontend/
                    # fetch-fonts.mjs: re-download the bundled woff2 + its OFL licence from the Google Fonts API
   src/
     api/       # typed fetch client (ApiError + ProblemDetails handling, JSON + FormData bodies)
-    components/# TerminalHeader, DeskLogo (the desk mark + its header badge), RegimeStrip, MarketDirectionHero,
-               # AdviceCardList (Simple's signal list), SignalTable (+ ProSignalCard), HowToReadStrip,
-               # DropPanel, TickerDetailDialog, InstitutionalSnapshotPanels, TickerResearchVaultPanel,
-               # RiskSizerBar, ScorecardDialog, BacktestPanel, ModelTrainerPanel, CompsScreenerDialog,
-               # ResearchDialog, PortfolioDialog, KnowledgeBaseDialog, QuotationReportImportButton, VerdictBadge,
-               # DriftBadge, WelcomeSetupBanner, BeginnerGuideDialog, KeyboardShortcutsDialog, LegalDisclaimerGate
-    components/ui/ # Radix wrappers: Tabs, Dialog (+ phone bottom sheet / sticky header), Tooltip, Select, Button,
+    components/
+      shell/       # TerminalHeader, DeskLogo (the desk mark + its header badge), WelcomeSetupBanner,
+                   # BeginnerGuideDialog, KeyboardShortcutsDialog, LegalDisclaimerGate
+      signals/     # SignalTable (+ ProSignalCard), AdviceCardList (Simple's signal list), RegimeStrip,
+                   # MarketDirectionHero, HowToReadStrip, DropPanel, DriftBadge, VerdictBadge, RiskSizerBar,
+                   # InstitutionalSnapshotPanels, QuotationReportImportButton
+      scorecard/   # ScorecardDialog + BacktestPanel, ModelTrainerPanel, FunnelAuditPanel, AccuracyBenchmarkPanel
+      portfolio/   # PortfolioDialog
+      research/    # ResearchDialog, TickerDetailDialog, TickerResearchVaultPanel, CompsScreenerDialog
+      knowledge/   # KnowledgeBaseDialog
+      ui/          # Radix wrappers: Tabs, Dialog (+ phone bottom sheet / sticky header), Tooltip, Select, Button,
                    # InfoTip, TechnicalDisclosure
     lib/       # formatters, horizons, viewMode, theme, legalConsent, plainAdvice, pseNicknames, sessionSelection,
                # riskSizing, queryCache (SWR client cache), preloaders, cn, shortcuts, howToRead, operatorKey,
@@ -419,9 +437,12 @@ cd frontend && npm test                       # 110 passing (node:test, no DOM)
 cd frontend && npm run build                  # tsc --noEmit + vite build
 ```
 
-Package restore is pinned: `backend/Directory.Build.props` sets `RestorePackagesWithLockFile`, so each
-project ships a `packages.lock.json` covering its transitive graph. `dotnet restore --locked-mode`
-fails instead of silently resolving a different version.
+Package versions live in one place: `backend/Directory.Packages.props` holds every
+`PackageVersion` (Central Package Management), so a `.csproj` names a package without repeating its
+version, and `backend/Directory.Build.props` shares the `TargetFramework`/`Nullable`/`ImplicitUsings`
+settings. Restore is pinned: the same props file sets `RestorePackagesWithLockFile`, so each project
+ships a `packages.lock.json` covering its transitive graph and `dotnet restore --locked-mode` fails
+instead of silently resolving a different version.
 
 The suite is offline (HTTP is stubbed, never opened) and covers the 15-tier PSE board-lot table and plan-normalisation invariants (incl. static band and net R:R), board-lot share sizing, the expectancy layer (net reward/risk per share, break-even rate, expected value, Quarter-Kelly, risk-budget sizing, order tickets), the pod-shop ticket governor (edge/volatility/drawdown multipliers, sector caps and room, no averaging down, TCA slippage and execution guidance), the sector rotation service (composite ranking, weight renormalisation, acceleration footprint, quadrant bands and lookup), the probabilistic edge service (base-rate shrinkage, barrier-geometry blend, bounded tilts, dividend tilt, `DAY` ATR penalty, per-horizon base rates, sector and accumulation tilts, tick-spread and slippage fees, walk-forward calibration offset, verdict gates, cash posture), the paper blotter (sizing against equity, cash ledger, stop/close bookkeeping, drawdown peak and posture, sector exposure, rule violations, no phantom stop-out before a session prints), the research service (live chart, stored-session fallback, an under-200-session live series never padded, catalog membership, tick-valid plan, clamped DAY band, PSEi-relative factors, the stored sector dial, both 503 shapes) and the causal-backtest service (prefix-only evaluation, no look-ahead, stop wins ties), the forward-outcome ledger (barrier walk, conservative same-bar tie, expiry, realized R, scorecard aggregation), the **screening-funnel audit** (one row per screened name, the liquidity/trap/cap/model attribution behind each refusal, a refused name graded on the same ATR ladder and fee identities as a pick, a plan-less name never graded, and a refused or invented name never reaching the scorecard or the pick count), RSI/ATR/EMA/SMA math plus relative strength, volatility contraction and market breadth, the liquidity floor and pre-score bands, disclosure classification and trap flags, JSON-fence/prose parsing plus contract validation, pipeline behaviour (knowledge retrieval, drift recomputation, deterministic drop classification, resolved-position exclusion, hard-trap/unknown-ticker/thesis-less discarding, `DAY` clamping and citation intersection, server-owned odds and bear-case fallback, failure when no valid pick remains, market-data-missing errors), the knowledge layer (front matter, chunking, hash stability, mandatory-guardrail injection, horizon/trap boosts, delete protection, upload scoping, re-index idempotence), the live provider (chart parsing, dividends, tick rounding, stale-session/404/non-2xx/empty-PSE-Edge failures, caller cancellation, macro dials that stay `null` on failure and a live DQR overlay tagged `pse-dqr-live`), the Daily Quotation Report parser (CSV/TSV/whitespace layouts, accounting negatives, suspension blocks, garbage/scanned-PDF degrades to empty) with the upload service against real in-memory SQLite (foreign overlay, macro dials preserved on re-save, pre-score recompute for changed rows, 404/400 paths), and the prompt builder's per-horizon, breadth, cross-asset, probability-input, provenance and unreported-dial handling. Newer suites cover the **learned money manager** (residual fit, purged/embargoed split, Brier/log-loss/expectancy promotion gate, ±6pp tilt, Kelly rebasing, `NeedsBootstrap`, and the observable-coverage floor that keeps a factor the training slice barely reported at a zero weight with a neutral mean and unit scale), the **live drift policy** (standard errors, gap thresholds, 1.00/0.65/0.35/0.00 multipliers, hysteresis) and its **production wiring** (a halted book persists its verdict and sizes zero shares, a prior-priced book stays stable without writing, the window is capped at the last 30 graded picks, and a horizon-less ticket is never throttled), the **point-in-time scoping** and **median-liquidity** gates, the **market call and wave plans** (pillar summing, bearish override, chase ceiling, holding ladder, trim legality), the **compliance guard** (loopback refusal, constant-time operator key, health bypass) and the **rights attestation** on uploads. The **output-equivalence harness and the download cache** layer: `SyntheticMarketFixture` + `GoldenSnapshot` replay a seeded tape through all four horizons and through `EvaluateStock` and compare the result byte-for-byte with checked-in JSON (`PSEDESK_UPDATE_GOLDEN=1` records a new baseline), while `MarketDataCacheTests` pins the shared-task guarantee, the never-served failure, the per-caller abort that cannot cancel a shared download, the TTL refetch, `Clear` and the oldest-entry eviction. The **per-company disclosure fan-out** suite is `PseEdgeCompanyDisclosuresTests`, which pins the `cmpy_id` resolution, the `?keyword=` route (never a bare `search.ax` query), the rolling window, a row the parser cannot date being dropped rather than back-dated, a company with no page counting as a skip rather than a failure, the `0` rollback, the fan-out cap with distinct ids and the ten-minute cache, while `QuantitativeFilterServiceTests`, `SignalPipelineServiceTests` and `PseMarketDataProviderTests` add the pre-trap selection order, a rights offering that only the candidate's own company page names dropping it before the model, and the captured live disclosure row. Recent suites include the **PSE Edge dividends table**: `PseEdgeDividendsTests` pins the `COMMON`-only filter (the preferred `JFCPB` row beside it is ignored), every rate spelling the exchange prints (`Php2.11`, `Php 0.11`, `P0.133/Share`, `Php0.11733697`, a bare `0.63`), `N/A`/percentage/prose rejection, an ex-date that has not gone ex yet, one-circular-one-declaration with same-ex-date summation, `no data.` as a skip rather than a zero yield, `500` as a soft failure, the `EnablePseEdgeDividends` rollback and the six-hour cache; `LearnedEdgeModelTests` pins the 12 → 14 feature append (a stored 12-key fit still prices identically) and `QuantitativeFilterServiceTests` pins the entry-geometry sleeve (chase penalty, YEAR exemption, pullback bonus and the rising-200D requirement). The **correlation haircut** has its own suite, `PortfolioCorrelationServiceTests`: identical return series correlate at 1.0 and halve the risk, a mirrored series is a hedge at −1.0 and is never haircut, the bands are proven with series built from two orthogonal signals (so 0.95 / 0.80 / 0.40 are the *design* correlations and map to 0.50x / 0.75x / 1.00x), while a thin overlap, a flat series, an unknown ticker, an empty book and a same-ticker pyramid all return 1.00x, and `BuildCloseSeries` drops a row dated after the book's own session so a replay cannot read a future price. The frontend suite is plain `node:test` over the React-free `lib/` layer — advice and label copy, legal consent and the SWR cache contracts — so there is no component/DOM harness: `tsc --noEmit` + `npm run build` are the UI gate.
 

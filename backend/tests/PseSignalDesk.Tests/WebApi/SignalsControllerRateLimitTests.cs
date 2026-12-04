@@ -12,15 +12,24 @@ namespace PseSignalDesk.Tests.WebApi;
 /// </summary>
 public sealed class SignalsControllerRateLimitTests
 {
-    [Theory]
-    [InlineData(nameof(SignalsController.RunNow))]
-    [InlineData(nameof(SignalsController.RunBacktest))]
-    [InlineData(nameof(SignalsController.Train))]
-    [InlineData(nameof(SignalsController.TrainAll))]
-    [InlineData(nameof(SignalsController.EvalLlm))]
-    public void Expensive_endpoint_carries_the_shared_rate_limit_policy(string action)
+    /// <summary>
+    /// The actions live on the split <c>api/signals</c> controllers, so every case names the
+    /// controller that owns it: a refactor that moves an action without its attribute must fail here.
+    /// </summary>
+    public static TheoryData<Type, string> ExpensiveEndpoints => new()
     {
-        var method = typeof(SignalsController).GetMethod(action, BindingFlags.Public | BindingFlags.Instance);
+        { typeof(SignalsController), nameof(SignalsController.RunNow) },
+        { typeof(TrainingController), nameof(TrainingController.RunBacktest) },
+        { typeof(TrainingController), nameof(TrainingController.Train) },
+        { typeof(TrainingController), nameof(TrainingController.TrainAll) },
+        { typeof(ScorecardController), nameof(ScorecardController.EvalLlm) }
+    };
+
+    [Theory]
+    [MemberData(nameof(ExpensiveEndpoints))]
+    public void Expensive_endpoint_carries_the_shared_rate_limit_policy(Type controller, string action)
+    {
+        var method = controller.GetMethod(action, BindingFlags.Public | BindingFlags.Instance);
 
         Assert.NotNull(method);
 
@@ -47,17 +56,22 @@ public sealed class SignalsControllerRateLimitTests
         Assert.Equal(DeskRateLimitPolicies.Session, attribute.PolicyName);
     }
 
+    public static TheoryData<Type, string> StoredReadEndpoints => new()
+    {
+        { typeof(SignalsController), nameof(SignalsController.GetLatest) },
+        { typeof(SignalsController), nameof(SignalsController.GetByDate) },
+        { typeof(SignalsController), nameof(SignalsController.GetDates) },
+        { typeof(ScorecardController), nameof(ScorecardController.GetScorecard) },
+        { typeof(TrainingController), nameof(TrainingController.GetDeskMemory) }
+    };
+
     [Theory]
-    [InlineData(nameof(SignalsController.GetLatest))]
-    [InlineData(nameof(SignalsController.GetByDate))]
-    [InlineData(nameof(SignalsController.GetDates))]
-    [InlineData(nameof(SignalsController.GetScorecard))]
-    [InlineData(nameof(SignalsController.GetDeskMemory))]
-    public void Stored_reads_are_not_capped(string action)
+    [MemberData(nameof(StoredReadEndpoints))]
+    public void Stored_reads_are_not_capped(Type controller, string action)
     {
         // The terminal re-reads its stored session freely; capping those would break the desk, not
         // protect the upstream feeds.
-        var method = typeof(SignalsController).GetMethod(action, BindingFlags.Public | BindingFlags.Instance);
+        var method = controller.GetMethod(action, BindingFlags.Public | BindingFlags.Instance);
 
         Assert.NotNull(method);
         Assert.Null(method.GetCustomAttribute<EnableRateLimitingAttribute>());

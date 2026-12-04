@@ -1,9 +1,9 @@
 using System.Globalization;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.MarketData;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// Turns the stored session plus today's run into one calm, deterministic market call for

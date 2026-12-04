@@ -1,9 +1,10 @@
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Research;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// Pure, deterministic technical engine. It never calls an external service, which

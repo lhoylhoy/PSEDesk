@@ -1,6 +1,6 @@
 using PseSignalDesk.Domain.Entities;
 
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Analytics;
 
 /// <summary>
 /// The promoted money-manager model projected into exactly the shape the live edge engine

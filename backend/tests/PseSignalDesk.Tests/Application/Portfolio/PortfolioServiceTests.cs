@@ -1,11 +1,12 @@
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Outcomes;
+using PseSignalDesk.Application.Portfolio;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Portfolio;
 
 /// <summary>
 /// The blotter is the only place that may debit cash or move a stop, so every rule it

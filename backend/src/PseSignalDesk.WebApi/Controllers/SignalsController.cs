@@ -1,9 +1,12 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
+using PseSignalDesk.Application.Analytics;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Outcomes;
+using PseSignalDesk.Application.Portfolio;
+using PseSignalDesk.Application.Research;
+using PseSignalDesk.Application.Signals;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Infrastructure.Scheduling;
@@ -19,50 +22,38 @@ namespace PseSignalDesk.WebApi.Controllers;
 [Route("api/signals")]
 public sealed class SignalsController : ControllerBase
 {
-    private const long MaxQuotationReportBytes = 25 * 1024 * 1024;
-
-    private static readonly string[] QuotationReportExtensions = { ".pdf", ".csv", ".txt", ".tsv" };
-
     private readonly ISignalRepository _repository;
     private readonly SignalPipelineService _pipeline;
     private readonly SignalOutcomeService _outcomes;
-    private readonly BacktestService _backtests;
     private readonly PortfolioService _portfolio;
     private readonly DailyQuotationImportService _quotationImports;
-    private readonly MoneyManagerTrainingService _training;
     private readonly IMarketDataProvider _marketData;
     private readonly DeskWorkGate _workGate;
     private readonly ILogger<SignalsController> _logger;
-    private readonly PromptEvalService? _promptEval;
-    private readonly AccuracyReportService _accuracy;
 
     public SignalsController(
         ISignalRepository repository,
         SignalPipelineService pipeline,
         SignalOutcomeService outcomes,
-        BacktestService backtests,
         PortfolioService portfolio,
         DailyQuotationImportService quotationImports,
-        MoneyManagerTrainingService training,
         IMarketDataProvider marketData,
         DeskWorkGate workGate,
-        AccuracyReportService accuracy,
-        ILogger<SignalsController> logger,
-        PromptEvalService? promptEval = null)
+        ILogger<SignalsController> logger)
     {
         _repository = repository;
         _pipeline = pipeline;
         _outcomes = outcomes;
-        _backtests = backtests;
         _portfolio = portfolio;
         _quotationImports = quotationImports;
-        _training = training;
         _marketData = marketData;
         _workGate = workGate;
-        _accuracy = accuracy;
         _logger = logger;
-        _promptEval = promptEval;
     }
+
+    private const long MaxQuotationReportBytes = 25 * 1024 * 1024;
+
+    private static readonly string[] QuotationReportExtensions = { ".pdf", ".csv", ".txt", ".tsv" };
 
     /// <summary>
     /// Latest generated list for the horizon. When a date only has market data the
@@ -73,7 +64,7 @@ public sealed class SignalsController : ControllerBase
         [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
         CancellationToken cancellationToken = default)
     {
-        horizon = NormalizeHorizon(horizon);
+        horizon = SignalControllerHelpers.NormalizeHorizon(horizon);
 
         var run = await _repository.GetLatestRunAsync(horizon, cancellationToken);
         var dates = await BuildDateOptionsAsync(horizon, cancellationToken);
@@ -102,7 +93,7 @@ public sealed class SignalsController : ControllerBase
         [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
         CancellationToken cancellationToken = default)
     {
-        if (!TryParseDate(date, out var runDate))
+        if (!SignalControllerHelpers.TryParseDate(date, out var runDate))
         {
             return BadRequest(new ProblemDetails
             {
@@ -112,7 +103,7 @@ public sealed class SignalsController : ControllerBase
             });
         }
 
-        horizon = NormalizeHorizon(horizon);
+        horizon = SignalControllerHelpers.NormalizeHorizon(horizon);
 
         var snapshot = await _repository.GetSnapshotAsync(runDate, cancellationToken);
         var run = await _repository.GetRunAsync(runDate, horizon, cancellationToken);
@@ -142,198 +133,9 @@ public sealed class SignalsController : ControllerBase
         [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
         CancellationToken cancellationToken = default)
     {
-        horizon = NormalizeHorizon(horizon);
+        horizon = SignalControllerHelpers.NormalizeHorizon(horizon);
         var dates = await BuildDateOptionsAsync(horizon, cancellationToken);
         return Ok(dates);
-    }
-
-    /// <summary>
-    /// Causal walk-forward replay of the horizon's own sizing rules over the real tape: a book of
-    /// up to five concurrent positions, 1% risk per trade inside a 6% portfolio heat cap, at most
-    /// two names and 35% of equity per sector, board lots, fractional Kelly sizing, the full
-    /// 0.690% round-trip friction plus slippage, and a 60-session walk-forward refit of the
-    /// money-manager weights. The numbers describe one simulated path, not a promise.
-    /// Returns 503 when the live feed has no history, never a synthetic curve.
-    /// </summary>
-    [HttpGet("backtest")]
-    [EnableRateLimiting(DeskRateLimitPolicies.Expensive)]
-    public async Task<ActionResult<BacktestResultDto>> RunBacktest(
-        [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
-        [FromQuery] int? lookbackDays = null,
-        [FromQuery] DateOnly? startDate = null,
-        CancellationToken cancellationToken = default)
-    {
-        horizon = NormalizeHorizon(horizon);
-
-        if (!DeskRequestLimits.IsLookbackAllowed(lookbackDays))
-        {
-            return LookbackOutOfRange();
-        }
-
-        try
-        {
-            var result = await _backtests.RunAsync(
-                horizon,
-                ManilaTimeZone.TodayPht(),
-                lookbackDays,
-                startDate,
-                cancellationToken);
-
-            return Ok(result);
-        }
-        catch (MarketDataUnavailableException ex)
-        {
-            _logger.LogWarning(ex, "Backtest for {Horizon} could not run", horizon);
-
-            return Problem(
-                statusCode: StatusCodes.Status503ServiceUnavailable,
-                title: "Backtest data unavailable",
-                detail: ex.Message);
-        }
-    }
-
-    /// <summary>
-    /// The desk's report card on its own money-manager models: one row per horizon with the
-    /// held-out score, the promotion status and the ranked factor weights. Pass a horizon for
-    /// just that book; omit it for all four.
-    /// </summary>
-    [HttpGet("model")]
-    public async Task<ActionResult<IReadOnlyList<TrainedModelSummaryDto>>> GetModels(
-        [FromQuery] SignalHorizon? horizon = null,
-        CancellationToken cancellationToken = default)
-    {
-        if (horizon is not null)
-        {
-            return Ok(new[]
-            {
-                await _training.GetModelAsync(NormalizeHorizon(horizon.Value), cancellationToken)
-            });
-        }
-
-        var summaries = new List<TrainedModelSummaryDto>(ProbabilisticEdgeService.AllHorizons.Count);
-
-        foreach (var book in ProbabilisticEdgeService.AllHorizons)
-        {
-            summaries.Add(await _training.GetModelAsync(book, cancellationToken));
-        }
-
-        return Ok(summaries);
-    }
-
-    /// <summary>
-    /// Fits the horizon's money-manager weights from the real PSE tape and persists them. The
-    /// weights only go live when the held-out slice clears the sample gate and beats the
-    /// neutral prior's Brier score; otherwise the response says so and the prior stays in
-    /// charge. Answers 503 when the feed has no history — the desk never trains on synthetic data.
-    /// </summary>
-    [HttpPost("train")]
-    [EnableRateLimiting(DeskRateLimitPolicies.Expensive)]
-    public async Task<ActionResult<TrainedModelSummaryDto>> Train(
-        [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
-        [FromQuery] int? lookbackDays = null,
-        CancellationToken cancellationToken = default)
-    {
-        horizon = NormalizeHorizon(horizon);
-
-        if (!DeskRequestLimits.IsLookbackAllowed(lookbackDays))
-        {
-            return LookbackOutOfRange();
-        }
-
-        if (!_workGate.TryEnter())
-        {
-            return WorkAlreadyRunning();
-        }
-
-        try
-        {
-            var summary = await _training.TrainAsync(
-                horizon,
-                ManilaTimeZone.TodayPht(),
-                lookbackDays,
-                cancellationToken);
-
-            _logger.LogInformation(
-                "Trained the {Horizon} money-manager model: status {Status}, Brier {Brier} vs {Baseline} baseline.",
-                horizon,
-                summary.Status,
-                summary.TrainedBrierScore,
-                summary.BaselineBrierScore);
-
-            return Ok(summary);
-        }
-        catch (MarketDataUnavailableException ex)
-        {
-            _logger.LogWarning(ex, "The {Horizon} money-manager model could not be trained", horizon);
-
-            return Problem(
-                statusCode: StatusCodes.Status503ServiceUnavailable,
-                title: "Training data unavailable",
-                detail: ex.Message);
-        }
-        finally
-        {
-            _workGate.Exit();
-        }
-    }
-
-    /// <summary>
-    /// Fits all four books from one fetch and returns their report cards. Same promotion gate
-    /// as the single-horizon endpoint.
-    /// </summary>
-    [HttpPost("train-all")]
-    [EnableRateLimiting(DeskRateLimitPolicies.Expensive)]
-    public async Task<ActionResult<IReadOnlyList<TrainedModelSummaryDto>>> TrainAll(
-        [FromQuery] int? lookbackDays = null,
-        CancellationToken cancellationToken = default)
-    {
-        if (!DeskRequestLimits.IsLookbackAllowed(lookbackDays))
-        {
-            return LookbackOutOfRange();
-        }
-
-        if (!_workGate.TryEnter())
-        {
-            return WorkAlreadyRunning();
-        }
-
-        try
-        {
-            var summaries = await _training.TrainAllAsync(
-                ManilaTimeZone.TodayPht(),
-                lookbackDays,
-                cancellationToken);
-
-            return Ok(summaries);
-        }
-        catch (MarketDataUnavailableException ex)
-        {
-            _logger.LogWarning(ex, "The money-manager models could not be trained");
-
-            return Problem(
-                statusCode: StatusCodes.Status503ServiceUnavailable,
-                title: "Training data unavailable",
-                detail: ex.Message);
-        }
-        finally
-        {
-            _workGate.Exit();
-        }
-    }
-
-    /// <summary>
-    /// What actually happened, in the desk's own words: realized win rate, expectancy,
-    /// calibration bias, the sectors that paid, the factors the promoted model leans on and
-    /// the latest stop-outs.
-    /// </summary>
-    [HttpGet("desk-memory")]
-    public async Task<ActionResult<DeskMemorySummary>> GetDeskMemory(
-        [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
-        CancellationToken cancellationToken = default)
-    {
-        horizon = NormalizeHorizon(horizon);
-
-        return Ok(await _outcomes.BuildDeskMemoryAsync(horizon, cancellationToken));
     }
 
     /// <summary>
@@ -356,7 +158,7 @@ public sealed class SignalsController : ControllerBase
             });
         }
 
-        horizon = NormalizeHorizon(horizon);
+        horizon = SignalControllerHelpers.NormalizeHorizon(horizon);
         var runs = await _repository.GetRunsForTickerAsync(ticker, horizon, cancellationToken);
 
         var points = runs
@@ -401,167 +203,6 @@ public sealed class SignalsController : ControllerBase
     }
 
     /// <summary>
-    /// Forward-outcome scorecard for one horizon: how often the desk was right, what the
-    /// average realized result was in R, the profit factor, the Brier calibration score and
-    /// the TRADE / SMALL_SIZE / WATCH_ONLY breakdown. This is the desk grading itself.
-    /// </summary>
-    [HttpGet("scorecard")]
-    public async Task<ActionResult<SignalScorecardDto>> GetScorecard(
-        [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
-        CancellationToken cancellationToken = default)
-    {
-        horizon = NormalizeHorizon(horizon);
-        var scorecard = await _outcomes.BuildScorecardAsync(horizon, cancellationToken);
-        return Ok(scorecard);
-    }
-
-    /// <summary>
-    /// The screening funnel for one horizon: every name the screen evaluated — including the ones
-    /// it refused — graded in R with the same ladder a pick is graded with, so a filter can be
-    /// argued with evidence instead of faith. This is a control group, not a track record: nothing
-    /// here enters the scorecard's counts, Brier score, calibration offset or verdict breakdown.
-    /// </summary>
-    [HttpGet("funnel")]
-    public async Task<ActionResult<SignalFunnelAuditDto>> GetFunnelAudit(
-        [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
-        CancellationToken cancellationToken = default)
-    {
-        horizon = NormalizeHorizon(horizon);
-        var audit = await _outcomes.BuildFunnelAuditAsync(horizon, cancellationToken);
-        return Ok(audit);
-    }
-
-    /// <summary>
-    /// Cross-horizon accuracy and readiness report: the live ledger, the endorsed-only record, the
-    /// funnel lift, the five-year holdout and the latest stored LLM-versus-Quant benchmark, with one
-    /// PASS/FAIL/PENDING verdict per readiness gate.
-    /// </summary>
-    /// <remarks>
-    /// Read-only and honest by construction. A gate with no evidence behind it is <c>PENDING</c>
-    /// rather than a pass, and market-direction calls are re-graded from the stored tape by today's
-    /// deterministic rules.
-    /// </remarks>
-    [HttpGet("accuracy")]
-    public async Task<ActionResult<AccuracyReportDto>> GetAccuracy(
-        CancellationToken cancellationToken = default)
-    {
-        var report = await _accuracy.BuildAsync(ManilaTimeZone.TodayPht(), cancellationToken);
-        return Ok(report);
-    }
-
-    /// <summary>
-    /// Persisted LLM-versus-Quant benchmark history for one book, newest first, so a run can be
-    /// compared with the one before it instead of being re-read from the terminal transcript.
-    /// </summary>
-    [HttpGet("eval-llm")]
-    public async Task<ActionResult<IReadOnlyList<PromptEvalHistoryItemDto>>> GetEvalLlmHistory(
-        [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
-        [FromQuery] int limit = 10,
-        CancellationToken cancellationToken = default)
-    {
-        horizon = NormalizeHorizon(horizon);
-
-        var runs = await _repository.GetPromptEvalRunsAsync(
-            horizon,
-            Math.Clamp(limit, 1, 50),
-            cancellationToken);
-
-        return Ok(runs.Select(PromptEvalRunMapper.ToHistoryItem).ToList());
-    }
-
-    /// <summary>
-    /// Offline walk-forward benchmark of the configured LLM ranker against the deterministic Quant
-    /// Top-10 baseline over sampled historical sessions. Graded strictly causally on real forward
-    /// OHLC bars.
-    /// </summary>
-    [HttpPost("eval-llm")]
-    [EnableRateLimiting(DeskRateLimitPolicies.Expensive)]
-    public async Task<ActionResult<PromptEvalResultDto>> EvalLlm(
-        [FromQuery] SignalHorizon horizon = SignalHorizon.WEEK,
-        [FromQuery] int sessions = PromptEvalService.DefaultSessions,
-        [FromQuery] int? lookbackDays = null,
-        CancellationToken cancellationToken = default)
-    {
-        if (_promptEval is null)
-        {
-            return Problem(
-                statusCode: StatusCodes.Status503ServiceUnavailable,
-                title: "LLM evaluation unavailable",
-                detail: "PromptEvalService is not registered in this host.");
-        }
-
-        horizon = NormalizeHorizon(horizon);
-
-        if (sessions < 1 || sessions > PromptEvalService.MaxSessions)
-        {
-            return BadRequest(new ProblemDetails
-            {
-                Status = StatusCodes.Status400BadRequest,
-                Title = "Session count out of range",
-                Detail = $"Pass sessions between 1 and {PromptEvalService.MaxSessions}."
-            });
-        }
-
-        if (!DeskRequestLimits.IsLookbackAllowed(lookbackDays))
-        {
-            return LookbackOutOfRange();
-        }
-
-        if (!_workGate.TryEnter())
-        {
-            return WorkAlreadyRunning();
-        }
-
-        try
-        {
-            var result = await _promptEval.EvaluateAsync(
-                horizon,
-                sessions,
-                ManilaTimeZone.TodayPht(),
-                lookbackDays,
-                cancellationToken);
-
-            // A benchmark is evidence, not a setting: the run is appended before the response
-            // leaves, so the accuracy report can cite exactly the run the operator just saw and the
-            // next run has a predecessor to be compared with.
-            await _repository.SavePromptEvalRunAsync(
-                PromptEvalRunMapper.ToEntity(
-                    result,
-                    DateTime.UtcNow,
-                    lookbackDays ?? PromptEvalService.DefaultLookbackCalendarDays),
-                cancellationToken);
-
-            return Ok(result);
-        }
-        catch (OllamaConfigurationException ex)
-        {
-            return Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Ollama Cloud is not configured",
-                detail: ex.Message);
-        }
-        catch (MarketDataUnavailableException ex)
-        {
-            return Problem(
-                statusCode: StatusCodes.Status503ServiceUnavailable,
-                title: "Benchmark data unavailable",
-                detail: ex.Message);
-        }
-        catch (SignalGenerationException ex)
-        {
-            _logger.LogWarning(ex, "LLM benchmark failed for {Horizon}.", horizon);
-            return Problem(
-                statusCode: StatusCodes.Status502BadGateway,
-                title: "Signal generation failed",
-                detail: ex.Message);
-        }
-        finally
-        {
-            _workGate.Exit();
-        }
-    }
-
-    /// <summary>
     /// Runs the live quant filter + signal engine for a date (defaults to the latest
     /// stored session, otherwise today in PHT). Market data is fetched from Yahoo
     /// Finance and PSE Edge; there is no demo seed and no offline engine.
@@ -587,13 +228,13 @@ public sealed class SignalsController : ControllerBase
         [FromQuery] bool force = false,
         CancellationToken cancellationToken = default)
     {
-        horizon = NormalizeHorizon(horizon);
+        horizon = SignalControllerHelpers.NormalizeHorizon(horizon);
 
         DateOnly runDate;
 
         if (!string.IsNullOrWhiteSpace(date))
         {
-            if (!TryParseDate(date, out runDate))
+            if (!SignalControllerHelpers.TryParseDate(date, out runDate))
             {
                 return BadRequest(new ProblemDetails
                 {
@@ -617,7 +258,7 @@ public sealed class SignalsController : ControllerBase
         // gate; the second is told so immediately instead of queueing behind minutes of work.
         if (!_workGate.TryEnter())
         {
-            return WorkAlreadyRunning();
+            return SignalControllerHelpers.DeskBusyConflict(this);
         }
 
         try
@@ -660,7 +301,7 @@ public sealed class SignalsController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(date))
         {
-            if (!TryParseDate(date, out runDate))
+            if (!SignalControllerHelpers.TryParseDate(date, out runDate))
             {
                 return BadRequest(new ProblemDetails
                 {
@@ -677,7 +318,7 @@ public sealed class SignalsController : ControllerBase
 
         if (!_workGate.TryEnter())
         {
-            return WorkAlreadyRunning();
+            return SignalControllerHelpers.DeskBusyConflict(this);
         }
 
         try
@@ -783,7 +424,7 @@ public sealed class SignalsController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(date))
         {
-            if (!TryParseDate(date, out var parsedDate))
+            if (!SignalControllerHelpers.TryParseDate(date, out var parsedDate))
             {
                 return BadRequest(new ProblemDetails
                 {
@@ -828,130 +469,6 @@ public sealed class SignalsController : ControllerBase
             });
         }
     }
-
-    /// <summary>
-    /// Upcoming and recent Philippine / global macro and index-rebalance events.
-    /// </summary>
-    [HttpGet("macro-calendar")]
-    public async Task<ActionResult<IReadOnlyList<MacroCalendarEventDto>>> GetMacroCalendar(
-        [FromQuery] string? from = null,
-        [FromQuery] string? to = null,
-        CancellationToken cancellationToken = default)
-    {
-        DateOnly? fromDate = null;
-        if (!string.IsNullOrWhiteSpace(from))
-        {
-            if (!TryParseDate(from, out var parsedFrom))
-            {
-                return BadRequest(new ProblemDetails
-                {
-                    Status = StatusCodes.Status400BadRequest,
-                    Title = "Invalid from date",
-                    Detail = "Pass from=YYYY-MM-DD."
-                });
-            }
-
-            fromDate = parsedFrom;
-        }
-
-        DateOnly? toDate = null;
-        if (!string.IsNullOrWhiteSpace(to))
-        {
-            if (!TryParseDate(to, out var parsedTo))
-            {
-                return BadRequest(new ProblemDetails
-                {
-                    Status = StatusCodes.Status400BadRequest,
-                    Title = "Invalid to date",
-                    Detail = "Pass to=YYYY-MM-DD."
-                });
-            }
-
-            toDate = parsedTo;
-        }
-
-        var referenceDate = ManilaTimeZone.TodayPht();
-        var events = await _repository.GetMacroEventsAsync(fromDate, toDate, cancellationToken);
-        return Ok(FundamentalValuationCalculator.ToMacroEventDtos(events, referenceDate));
-    }
-
-    /// <summary>
-    /// Adds an operator-tracked macro or rebalance event to the calendar.
-    /// </summary>
-    [HttpPost("macro-calendar")]
-    public async Task<ActionResult<MacroCalendarEventDto>> AddMacroCalendarEvent(
-        [FromBody] CreateMacroCalendarEventRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        var title = (request.Title ?? string.Empty).Trim();
-        if (title.Length == 0 || title.Length > 160)
-        {
-            return BadRequest(new ProblemDetails
-            {
-                Status = StatusCodes.Status400BadRequest,
-                Title = "Invalid event title",
-                Detail = "Title is required and must be at most 160 characters."
-            });
-        }
-
-        var impact = (request.Impact ?? "HIGH").Trim().ToUpperInvariant();
-        if (impact is not ("HIGH" or "MEDIUM"))
-        {
-            return BadRequest(new ProblemDetails
-            {
-                Status = StatusCodes.Status400BadRequest,
-                Title = "Invalid impact level",
-                Detail = "Impact must be HIGH or MEDIUM."
-            });
-        }
-
-        var saved = await _repository.AddMacroEventAsync(new MacroCalendarEvent
-        {
-            EventDate = request.EventDate,
-            Category = Enum.IsDefined(request.Category) ? request.Category : MacroEventCategory.OTHER,
-            Title = title,
-            Impact = impact,
-            Notes = (request.Notes ?? string.Empty).Trim(),
-            Source = "operator"
-        }, cancellationToken);
-
-        var dto = FundamentalValuationCalculator.ToMacroEventDtos(new[] { saved }, ManilaTimeZone.TodayPht())[0];
-        return CreatedAtAction(nameof(GetMacroCalendar), new { id = saved.Id }, dto);
-    }
-
-    /// <summary>
-    /// Deletes an operator-added macro event. Built-in schedule entries return 409 Conflict.
-    /// </summary>
-    [HttpDelete("macro-calendar/{id:int}")]
-    public async Task<IActionResult> DeleteMacroCalendarEvent(
-        int id,
-        CancellationToken cancellationToken = default)
-    {
-        var outcome = await _repository.DeleteMacroEventAsync(id, cancellationToken);
-        return outcome switch
-        {
-            MacroEventDeleteResult.Deleted => NoContent(),
-            MacroEventDeleteResult.BuiltinProtected => Conflict(new ProblemDetails
-            {
-                Status = StatusCodes.Status409Conflict,
-                Title = "Built-in macro event is protected",
-                Detail = "Built-in baseline macro events cannot be deleted from the API."
-            }),
-            _ => NotFound()
-        };
-    }
-
-    /// <summary>
-    /// The one-busy-job answer for the endpoints that fan out to the exchange and the model.
-    /// A bare 409 in a trading terminal reads like a bug, so the problem says what is running and
-    /// what to do about it.
-    /// </summary>
-    private ActionResult WorkAlreadyRunning() => Problem(
-        statusCode: StatusCodes.Status409Conflict,
-        title: "The desk is already running a job",
-        detail: "Another live run or training job is in progress. Only one expensive job runs at a " +
-                "time, so the desk cannot double its PSE Edge traffic or its model spend. Wait for " +
-                "it to finish, then try again.");
 
     private async Task<IReadOnlyList<DateOptionDto>> BuildDateOptionsAsync(
         SignalHorizon horizon,
@@ -1155,24 +672,4 @@ public sealed class SignalsController : ControllerBase
     {
         public static StoredInstitutionalContext Empty { get; } = new(null, null, null, null);
     }
-
-    private static BadRequestObjectResult LookbackOutOfRange() =>
-        new(new ProblemDetails
-        {
-            Status = StatusCodes.Status400BadRequest,
-            Title = "Lookback out of range",
-            Detail = DeskRequestLimits.LookbackRequirement
-        });
-
-    private static SignalHorizon NormalizeHorizon(SignalHorizon horizon) =>
-        Enum.IsDefined(horizon) ? horizon : SignalHorizon.WEEK;
-
-    private static bool TryParseDate(string? value, out DateOnly date) =>
-        DateOnly.TryParseExact(
-            (value ?? string.Empty).Trim(),
-            "yyyy-MM-dd",
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.None,
-            out date);
 }
-

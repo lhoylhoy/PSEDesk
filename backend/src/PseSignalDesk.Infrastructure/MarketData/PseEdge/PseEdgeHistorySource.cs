@@ -3,13 +3,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Infrastructure.Configuration;
 using PseSignalDesk.Infrastructure.Diagnostics;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Infrastructure.MarketData;
+namespace PseSignalDesk.Infrastructure.MarketData.PseEdge;
 
 /// <summary>
 /// One symbol's PSE Edge history attempt: the real daily bars, or the reason there are none.

@@ -1,10 +1,10 @@
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Analytics;
 
 /// <summary>
 /// Causal walk-forward backtester. It replays the horizon's own rule set over the real PSE

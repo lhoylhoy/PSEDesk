@@ -1,8 +1,9 @@
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Research;
 
-namespace PseSignalDesk.Application.Interfaces;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// Persistence boundary for market snapshots, computed metrics and signal runs.

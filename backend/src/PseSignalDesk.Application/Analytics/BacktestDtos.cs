@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Analytics;
 
 /// <summary>One simulated round trip from the walk-forward backtester.</summary>
 /// <summary>

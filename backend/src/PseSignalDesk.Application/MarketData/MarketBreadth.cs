@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.MarketData;
 
 /// <summary>
 /// Deterministic participation snapshot of the evaluated universe on one session.

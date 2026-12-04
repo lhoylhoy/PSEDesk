@@ -7,12 +7,12 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Infrastructure.Configuration;
 using PseSignalDesk.Infrastructure.Knowledge;
 using PseSignalDesk.Infrastructure.Persistence;
+using PseSignalDesk.Application.Knowledge;
 
 namespace PseSignalDesk.Tests.Infrastructure;
 

@@ -1,6 +1,6 @@
 using PseSignalDesk.Domain.Enums;
 
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Portfolio;
 
 /// <summary>Capital configuration and cash ledger of the single desk account.</summary>
 public sealed record PortfolioAccountDto(

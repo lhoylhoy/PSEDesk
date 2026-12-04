@@ -1,7 +1,7 @@
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// One name the screen evaluated and the disposition that decided its fate. Returned by

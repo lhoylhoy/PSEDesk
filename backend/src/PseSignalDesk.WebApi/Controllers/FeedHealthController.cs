@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Infrastructure.Configuration;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Signals;
 
 namespace PseSignalDesk.WebApi.Controllers;
 

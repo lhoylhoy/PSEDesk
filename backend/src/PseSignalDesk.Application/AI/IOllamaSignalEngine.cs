@@ -1,6 +1,5 @@
-using PseSignalDesk.Application.Models;
 
-namespace PseSignalDesk.Application.Interfaces;
+namespace PseSignalDesk.Application.AI;
 
 /// <summary>
 /// Turns the quantitatively filtered candidate set into a ranked Top 10 with

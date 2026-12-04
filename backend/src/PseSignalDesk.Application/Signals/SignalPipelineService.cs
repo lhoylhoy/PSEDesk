@@ -2,13 +2,18 @@ using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.AI;
+using PseSignalDesk.Application.Analytics;
+using PseSignalDesk.Application.Knowledge;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Outcomes;
+using PseSignalDesk.Application.Portfolio;
+using PseSignalDesk.Application.Research;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// Orchestrates one daily signal run: market data, quant filtering, LLM ranking,

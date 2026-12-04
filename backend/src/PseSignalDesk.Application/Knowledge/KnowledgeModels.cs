@@ -1,6 +1,6 @@
 using PseSignalDesk.Domain.Enums;
 
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Knowledge;
 
 /// <summary>
 /// One retrieved slice of a knowledge-base playbook, ready to be injected into the

@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Outcomes;
 
 /// <summary>
 /// The screening funnel, published: what the desk did with every name it evaluated, and how those

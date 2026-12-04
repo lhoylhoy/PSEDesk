@@ -1,12 +1,14 @@
 using System.Globalization;
 using Microsoft.Extensions.Logging;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.Analytics;
+using PseSignalDesk.Application.Outcomes;
+using PseSignalDesk.Application.Research;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Portfolio;
 
 /// <summary>
 /// The desk's own book. It owns every rule the blotter must obey — risk-based board-lot

@@ -1,12 +1,11 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.WebApi.Services;
+using PseSignalDesk.Application.Research;
+using PseSignalDesk.Application.Signals;
 
 namespace PseSignalDesk.WebApi.Controllers;
 

@@ -1,5 +1,5 @@
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
+
+using PseSignalDesk.Application.MarketData;
 
 namespace PseSignalDesk.Infrastructure.Diagnostics;
 

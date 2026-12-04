@@ -1,6 +1,6 @@
 using PseSignalDesk.Domain.Enums;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Outcomes;
 
 /// <summary>
 /// Everything the resolver knows about a graded pick at the moment it settles. It is a plain

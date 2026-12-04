@@ -1,9 +1,8 @@
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Research;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Research;
 
 public sealed class FundamentalValuationCalculatorTests
 {

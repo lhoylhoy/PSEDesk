@@ -1,11 +1,14 @@
 using Microsoft.Extensions.Logging;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.AI;
+using PseSignalDesk.Application.Knowledge;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Outcomes;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Analytics;
 
 /// <summary>
 /// Offline causal benchmark harness that replays sampled historical sessions through

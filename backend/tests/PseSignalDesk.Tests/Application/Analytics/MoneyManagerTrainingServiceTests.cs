@@ -1,10 +1,10 @@
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Analytics;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Analytics;
 
 /// <summary>
 /// The trainer is the only component allowed to invent weights, so its contract is strict:

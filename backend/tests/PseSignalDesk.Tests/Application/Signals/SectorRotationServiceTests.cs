@@ -1,8 +1,7 @@
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Entities;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Signals;
 
 /// <summary>
 /// Sector rotation is the money-manager dial: it is computed only from the session's own

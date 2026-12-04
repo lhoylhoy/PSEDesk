@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { researchApi, type ResearchHolding } from '../api/signalsApi';
-import type { CatalogStock, EdgeVerdict, Horizon, TickerResearch } from '../types/signals';
-import type { TradeDraft } from '../types/portfolio';
-import { cn } from '../lib/cn';
+import { researchApi, type ResearchHolding } from '../../api/signalsApi';
+import type { CatalogStock, EdgeVerdict, Horizon, TickerResearch } from '../../types/signals';
+import type { TradeDraft } from '../../types/portfolio';
+import { cn } from '../../lib/cn';
 import {
   formatCompactPeso,
   formatDate,
@@ -11,8 +11,8 @@ import {
   formatPercent,
   formatPrice,
   formatRatio,
-} from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
+} from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
 import {
   describeExecutionGuidance,
   describeFriendlyError,
@@ -21,26 +21,26 @@ import {
   describePriceDeltaTone,
   describeWinChance,
   translateTicketWarnings,
-} from '../lib/plainAdvice';
+} from '../../lib/plainAdvice';
 import {
   POPULAR_PSE_STOCKS,
   companyLabel,
   searchCatalog,
-} from '../lib/pseNicknames';
+} from '../../lib/pseNicknames';
 import {
   fetchQuery,
   getSnapshot,
   prefetchQuery,
   queryKeys,
   queryStaleTime,
-} from '../lib/queryCache';
-import { formatProbability, formatR } from '../lib/riskSizing';
-import type { ViewMode } from '../lib/viewMode';
-import { PlanSteps, WavePlanGrid } from './AdviceCardList';
-import { InstitutionalSnapshotPanels } from './InstitutionalSnapshotPanels';
+} from '../../lib/queryCache';
+import { formatProbability, formatR } from '../../lib/riskSizing';
+import type { ViewMode } from '../../lib/viewMode';
+import { PlanSteps, WavePlanGrid } from '../signals/AdviceCardList';
+import { InstitutionalSnapshotPanels } from '../signals/InstitutionalSnapshotPanels';
 import { TickerResearchVaultPanel } from './TickerResearchVaultPanel';
-import { VerdictBadge, verdictDescription } from './VerdictBadge';
-import { Button } from './ui/Button';
+import { VerdictBadge, verdictDescription } from '../signals/VerdictBadge';
+import { Button } from '../ui/Button';
 import {
   Dialog,
   DialogClose,
@@ -48,10 +48,10 @@ import {
   DialogDescription,
   DialogStickyHeader,
   DialogTitle,
-} from './ui/Dialog';
-import { OptionalDisclosure } from './ui/TechnicalDisclosure';
-import { Tabs, TabsList, TabsTrigger } from './ui/Tabs';
-import { Tooltip } from './ui/Tooltip';
+} from '../ui/Dialog';
+import { OptionalDisclosure } from '../ui/TechnicalDisclosure';
+import { Tabs, TabsList, TabsTrigger } from '../ui/Tabs';
+import { Tooltip } from '../ui/Tooltip';
 
 interface ResearchDialogProps {
   open: boolean;

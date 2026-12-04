@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import type { Horizon, MarketDirectionForecast, RegimeSnapshot, SignalRun, TrustPulse } from '../types/signals';
-import { cn } from '../lib/cn';
-import { formatWeekday } from '../lib/formatters';
-import { describeMacroEventCountdown, describeMarketCall, describeMarketMood, describeTrustPulse } from '../lib/plainAdvice';
-import { DisclosurePill, TechnicalDisclosure } from './ui/TechnicalDisclosure';
+import type { Horizon, MarketDirectionForecast, RegimeSnapshot, SignalRun, TrustPulse } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { formatWeekday } from '../../lib/formatters';
+import { describeMacroEventCountdown, describeMarketCall, describeMarketMood, describeTrustPulse } from '../../lib/plainAdvice';
+import { DisclosurePill, TechnicalDisclosure } from '../ui/TechnicalDisclosure';
 import { IndicatorTiles, RotationStrip } from './RegimeStrip';
 
 interface MarketDirectionHeroProps {

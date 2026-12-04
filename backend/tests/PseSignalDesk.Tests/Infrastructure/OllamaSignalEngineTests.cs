@@ -4,11 +4,12 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Infrastructure.AI;
 using PseSignalDesk.Infrastructure.Configuration;
+using PseSignalDesk.Application.AI;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Signals;
 
 namespace PseSignalDesk.Tests.Infrastructure;
 

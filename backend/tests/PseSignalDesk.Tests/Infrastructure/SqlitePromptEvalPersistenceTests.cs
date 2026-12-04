@@ -1,9 +1,8 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Infrastructure.Persistence;
+using PseSignalDesk.Application.Analytics;
 
 namespace PseSignalDesk.Tests.Infrastructure;
 

@@ -1,7 +1,6 @@
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// Cross-sectional sector rotation, computed purely from the session's evaluated

@@ -1,6 +1,6 @@
-import type { EdgeVerdict } from '../types/signals';
-import { cn } from '../lib/cn';
-import { describePlainVerdict } from '../lib/plainAdvice';
+import type { EdgeVerdict } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { describePlainVerdict } from '../../lib/plainAdvice';
 
 const verdictStyles: Record<
   EdgeVerdict,

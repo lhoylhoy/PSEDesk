@@ -2,10 +2,9 @@ using System.Buffers.Binary;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Infrastructure.Configuration;
+using PseSignalDesk.Application.Knowledge;
 
 namespace PseSignalDesk.Infrastructure.Knowledge;
 

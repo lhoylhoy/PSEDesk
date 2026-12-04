@@ -1,9 +1,9 @@
-import type { Horizon, MacroCalendarEvent, RegimeSnapshot, SectorQuadrant, SectorRotation, SignalRun, TrustPulse } from '../types/signals';
-import { cn } from '../lib/cn';
-import { formatCompactPeso, formatDeltaBasisPoints, formatDeltaPercent, formatPercent, formatWeekday } from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
-import { describeCashAdvice, describeMacroEventCountdown } from '../lib/plainAdvice';
-import type { ViewMode } from '../lib/viewMode';
+import type { Horizon, MacroCalendarEvent, RegimeSnapshot, SectorQuadrant, SectorRotation, SignalRun, TrustPulse } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { formatCompactPeso, formatDeltaBasisPoints, formatDeltaPercent, formatPercent, formatWeekday } from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
+import { describeCashAdvice, describeMacroEventCountdown } from '../../lib/plainAdvice';
+import type { ViewMode } from '../../lib/viewMode';
 import { MarketDirectionHero } from './MarketDirectionHero';
 
 const regimeStyles = {

@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
-import { signalsApi } from '../api/signalsApi';
-import type { DeskMemorySummary, Horizon, TrainedModelSummary } from '../types/signals';
-import { cn } from '../lib/cn';
-import { formatDate, formatInteger, formatTimestamp } from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
+import { signalsApi } from '../../api/signalsApi';
+import type { DeskMemorySummary, Horizon, TrainedModelSummary } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { formatDate, formatInteger, formatTimestamp } from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
 import {
   fetchQuery,
   getSnapshot,
   invalidateQueries,
   queryKeys,
   queryStaleTime,
-} from '../lib/queryCache';
-import { formatProbability, formatR } from '../lib/riskSizing';
-import type { ViewMode } from '../lib/viewMode';
-import { Button } from './ui/Button';
-import { Tooltip } from './ui/Tooltip';
+} from '../../lib/queryCache';
+import { formatProbability, formatR } from '../../lib/riskSizing';
+import type { ViewMode } from '../../lib/viewMode';
+import { Button } from '../ui/Button';
+import { Tooltip } from '../ui/Tooltip';
 
 interface ModelTrainerPanelProps {
   horizon: Horizon;

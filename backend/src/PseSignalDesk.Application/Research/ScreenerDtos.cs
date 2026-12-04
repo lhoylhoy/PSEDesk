@@ -1,4 +1,6 @@
-namespace PseSignalDesk.Application.Models;
+using PseSignalDesk.Application.Signals;
+
+namespace PseSignalDesk.Application.Research;
 
 /// <summary>
 /// Per-sector valuation, profitability, yield, and relative-strength medians for Tier 2 comps.

@@ -1,7 +1,6 @@
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 
-namespace PseSignalDesk.Application.Interfaces;
+namespace PseSignalDesk.Application.Knowledge;
 
 /// <summary>
 /// Persistence boundary for the SQLite knowledge base (documents plus their embedded

@@ -1,6 +1,7 @@
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.MarketData;
 
 /// <summary>
 /// Everything needed to persist a trading day and compute signals for it.

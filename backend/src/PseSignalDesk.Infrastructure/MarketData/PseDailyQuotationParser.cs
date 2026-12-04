@@ -1,10 +1,9 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
+using PseSignalDesk.Application.MarketData;
 
 namespace PseSignalDesk.Infrastructure.MarketData;
 

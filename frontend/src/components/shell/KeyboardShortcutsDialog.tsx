@@ -1,5 +1,5 @@
-import { SHORTCUT_GROUPS } from '../lib/shortcuts';
-import { Button } from './ui/Button';
+import { SHORTCUT_GROUPS } from '../../lib/shortcuts';
+import { Button } from '../ui/Button';
 import {
   Dialog,
   DialogClose,
@@ -7,7 +7,7 @@ import {
   DialogDescription,
   DialogStickyHeader,
   DialogTitle,
-} from './ui/Dialog';
+} from '../ui/Dialog';
 
 interface KeyboardShortcutsDialogProps {
   open: boolean;

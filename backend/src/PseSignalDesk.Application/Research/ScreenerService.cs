@@ -1,9 +1,9 @@
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Research;
 
 /// <summary>
 /// Tier 2 interactive Valuation &amp; Factor Comps Screener builder. Joins one stored

@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Analytics;
 
 /// <summary>One sector's realized record in the desk's own forward ledger.</summary>
 public sealed record SectorMemoryDto(

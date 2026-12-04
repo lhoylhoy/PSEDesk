@@ -1,0 +1,49 @@
+# PSE Signal Desk — one formatting contract for the whole repository.
+# Editors honour this file directly; `dotnet format` uses it for the C# half.
+# These are hygiene rules only: no analyzer severity is raised here, so the
+# build's 0-warning gate keeps meaning what it meant.
+
+root = true
+
+# --- Baseline: every file --------------------------------------------------
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+tab_width = 4
+
+# --- C# -------------------------------------------------------------------
+[*.{cs,csx}]
+indent_size = 4
+tab_width = 4
+
+[*.cs]
+# One namespace per file, declared at the top of the file (the convention the
+# Application feature folders are organised around).
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_using_directive_placement = outside_namespace:suggestion
+dotnet_sort_system_directives_first = true
+
+# Braces on their own line, the style the codebase already uses.
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_new_line_before_members_in_object_initializers = true
+csharp_new_line_before_members_in_anonymous_types = true
+
+# --- Project files ---------------------------------------------------------
+[*.{csproj,props,targets,slnx,proj,xml,config}]
+indent_size = 2
+
+# --- Frontend and documentation -------------------------------------------
+[*.{ts,tsx,js,jsx,mjs,cjs,json,css,md,html,svg,yml,yaml}]
+indent_size = 2
+tab_width = 2
+
+[*.md]
+# Markdown is often wrapped by hand; a trailing double-space is a line break.
+trim_trailing_whitespace = false

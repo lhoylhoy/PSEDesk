@@ -1,7 +1,7 @@
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Entities;
+using PseSignalDesk.Application.Portfolio;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Portfolio;
 
 /// <summary>
 /// The correlation haircut is the book's "same bet twice" guard, so it is tested on its own:

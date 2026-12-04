@@ -1,7 +1,7 @@
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.MarketData;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// One deterministic classification of a PSE Edge headline.

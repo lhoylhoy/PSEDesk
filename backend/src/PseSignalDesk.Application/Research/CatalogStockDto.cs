@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Research;
 
 /// <summary>
 /// One listed PSE name, exposed so an everyday investor can look a stock up by the company

@@ -1,8 +1,10 @@
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Analytics;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Research;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Signals;
 
 public sealed class ProbabilisticEdgeServiceTests
 {

@@ -1,6 +1,7 @@
-using PseSignalDesk.Application.Models;
 
-namespace PseSignalDesk.Application.Interfaces;
+using PseSignalDesk.Application.Research;
+
+namespace PseSignalDesk.Application.MarketData;
 
 /// <summary>
 /// Supplies a complete trading day (candles, foreign flow, disclosures, PSEi

@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.MarketData;
 
 /// <summary>
 /// One cash dividend event parsed from the Yahoo Finance chart

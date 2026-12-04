@@ -1,7 +1,11 @@
 using System.Text.Json;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Infrastructure.AI;
+using PseSignalDesk.Application.AI;
+using PseSignalDesk.Application.Analytics;
+using PseSignalDesk.Application.Knowledge;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Research;
 
 namespace PseSignalDesk.Tests.Infrastructure;
 

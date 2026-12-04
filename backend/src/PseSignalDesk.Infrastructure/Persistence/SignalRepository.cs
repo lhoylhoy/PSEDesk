@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Research;
+using PseSignalDesk.Application.Signals;
 
 namespace PseSignalDesk.Infrastructure.Persistence;
 

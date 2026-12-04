@@ -1,6 +1,5 @@
-using PseSignalDesk.Application.Models;
 
-namespace PseSignalDesk.Application.Interfaces;
+namespace PseSignalDesk.Application.Knowledge;
 
 /// <summary>
 /// The AI Money Manager's "brain": seeds the curated playbooks, ingests uploaded books

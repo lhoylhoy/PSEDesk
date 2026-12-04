@@ -1,9 +1,9 @@
 using System.Globalization;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.Research;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// Builds the ride-the-wave roadmap for one pick and the "I already own it" check for one

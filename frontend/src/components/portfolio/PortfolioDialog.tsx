@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { portfolioApi } from '../api/signalsApi';
+import { portfolioApi } from '../../api/signalsApi';
 import type {
   ClosedTrade,
   OpenPosition,
@@ -10,9 +10,9 @@ import type {
   PortfolioSettingsUpdate,
   PortfolioSummary,
   TradeDraft,
-} from '../types/portfolio';
-import type { Horizon } from '../types/signals';
-import { cn } from '../lib/cn';
+} from '../../types/portfolio';
+import type { Horizon } from '../../types/signals';
+import { cn } from '../../lib/cn';
 import {
   formatDate,
   formatInteger,
@@ -20,8 +20,8 @@ import {
   formatPrice,
   formatRatio,
   formatTimestamp,
-} from '../lib/formatters';
-import { formatR } from '../lib/riskSizing';
+} from '../../lib/formatters';
+import { formatR } from '../../lib/riskSizing';
 import {
   fetchQuery,
   getSnapshot,
@@ -30,7 +30,7 @@ import {
   queryKeys,
   queryStaleTime,
   setQueryData,
-} from '../lib/queryCache';
+} from '../../lib/queryCache';
 import {
   BUDGET_PRESETS_PHP,
   SAFETY_PRESETS,
@@ -41,15 +41,15 @@ import {
   describeRiskPosture,
   describeTrimGuidance,
   safetyPresetForSettings,
-} from '../lib/plainAdvice';
-import { companyLabel } from '../lib/pseNicknames';
-import type { ViewMode } from '../lib/viewMode';
-import { Button } from './ui/Button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogStickyHeader, DialogTitle } from './ui/Dialog';
-import { TechnicalDisclosure } from './ui/TechnicalDisclosure';
-import { Select } from './ui/Select';
-import { Tabs, TabsList, TabsTrigger } from './ui/Tabs';
-import { Tooltip } from './ui/Tooltip';
+} from '../../lib/plainAdvice';
+import { companyLabel } from '../../lib/pseNicknames';
+import type { ViewMode } from '../../lib/viewMode';
+import { Button } from '../ui/Button';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogStickyHeader, DialogTitle } from '../ui/Dialog';
+import { TechnicalDisclosure } from '../ui/TechnicalDisclosure';
+import { Select } from '../ui/Select';
+import { Tabs, TabsList, TabsTrigger } from '../ui/Tabs';
+import { Tooltip } from '../ui/Tooltip';
 
 interface PortfolioDialogProps {
   open: boolean;

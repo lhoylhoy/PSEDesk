@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
-import { signalsApi } from '../api/signalsApi';
-import type { FunnelCohortMetrics, FunnelHighlight, Horizon, SignalFunnelAudit } from '../types/signals';
-import { cn } from '../lib/cn';
-import { formatDate, formatInteger } from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
+import { signalsApi } from '../../api/signalsApi';
+import type { FunnelCohortMetrics, FunnelHighlight, Horizon, SignalFunnelAudit } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { formatDate, formatInteger } from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
 import {
   describeOutcomeStatus,
   describeScreenDisposition,
   explainScreenDisposition,
-} from '../lib/plainAdvice';
-import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../lib/queryCache';
-import { formatProbability, formatR } from '../lib/riskSizing';
-import type { ViewMode } from '../lib/viewMode';
-import { OptionalDisclosure } from './ui/TechnicalDisclosure';
-import { Tooltip } from './ui/Tooltip';
+} from '../../lib/plainAdvice';
+import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../../lib/queryCache';
+import { formatProbability, formatR } from '../../lib/riskSizing';
+import type { ViewMode } from '../../lib/viewMode';
+import { OptionalDisclosure } from '../ui/TechnicalDisclosure';
+import { Tooltip } from '../ui/Tooltip';
 
 interface FunnelAuditPanelProps {
   horizon: Horizon;

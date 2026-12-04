@@ -1,10 +1,12 @@
 using System.Text.Json;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Portfolio;
+using PseSignalDesk.Application.Research;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// Builds the API view of a persisted signal run, enriching each pick with the

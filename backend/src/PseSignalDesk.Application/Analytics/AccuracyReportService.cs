@@ -1,10 +1,10 @@
 using System.Globalization;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Outcomes;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Analytics;
 
 /// <summary>
 /// Builds the cross-horizon accuracy and readiness report from the stored ledger.

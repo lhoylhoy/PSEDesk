@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { portfolioApi } from '../api/signalsApi';
-import type { PortfolioAccount } from '../types/portfolio';
-import { cn } from '../lib/cn';
-import { formatCompactPeso } from '../lib/formatters';
+import { portfolioApi } from '../../api/signalsApi';
+import type { PortfolioAccount } from '../../types/portfolio';
+import { cn } from '../../lib/cn';
+import { formatCompactPeso } from '../../lib/formatters';
 import {
   BUDGET_PRESETS_PHP,
   SAFETY_PRESETS,
@@ -10,9 +10,9 @@ import {
   describeRiskPerTrade,
   safetyPresetForSettings,
   type SafetyPresetId,
-} from '../lib/plainAdvice';
-import { Button } from './ui/Button';
-import { InfoTip } from './ui/InfoTip';
+} from '../../lib/plainAdvice';
+import { Button } from '../ui/Button';
+import { InfoTip } from '../ui/InfoTip';
 
 export const WELCOME_DISMISSED_KEY = 'psedesk.welcomeDismissed';
 

@@ -1,6 +1,6 @@
-import type { DropCategory, SignalDrop } from '../types/signals';
-import { cn } from '../lib/cn';
-import { companyLabel } from '../lib/pseNicknames';
+import type { DropCategory, SignalDrop } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { companyLabel } from '../../lib/pseNicknames';
 
 const categoryStyles: Record<DropCategory, { label: string; friendlyLabel: string; className: string }> = {
   INVALIDATED: {

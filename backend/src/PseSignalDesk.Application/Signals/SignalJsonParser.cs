@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.AI;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// Result of parsing and validating a model response. Errors are human-readable and

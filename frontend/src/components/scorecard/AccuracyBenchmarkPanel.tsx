@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
-import { signalsApi } from '../api/signalsApi';
+import { signalsApi } from '../../api/signalsApi';
 import type {
   AccuracyReport,
   Horizon,
   HorizonAccuracyRow,
   PromptEvalHistoryItem,
   ReadinessGate,
-} from '../types/signals';
-import { cn } from '../lib/cn';
-import { formatDate, formatInteger, formatTimestamp } from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
+} from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { formatDate, formatInteger, formatTimestamp } from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
 import {
   describeBenchmarkOutcome,
   describeGate,
@@ -19,19 +19,19 @@ import {
   explainGate,
   explainVerdict,
   gateStatusTone,
-} from '../lib/accuracyLabels';
+} from '../../lib/accuracyLabels';
 import {
   fetchQuery,
   getSnapshot,
   invalidateQueries,
   queryKeys,
   queryStaleTime,
-} from '../lib/queryCache';
-import { formatProbability, formatR } from '../lib/riskSizing';
-import type { ViewMode } from '../lib/viewMode';
-import { Button } from './ui/Button';
-import { OptionalDisclosure } from './ui/TechnicalDisclosure';
-import { Tooltip } from './ui/Tooltip';
+} from '../../lib/queryCache';
+import { formatProbability, formatR } from '../../lib/riskSizing';
+import type { ViewMode } from '../../lib/viewMode';
+import { Button } from '../ui/Button';
+import { OptionalDisclosure } from '../ui/TechnicalDisclosure';
+import { Tooltip } from '../ui/Tooltip';
 
 interface AccuracyBenchmarkPanelProps {
   horizon: Horizon;

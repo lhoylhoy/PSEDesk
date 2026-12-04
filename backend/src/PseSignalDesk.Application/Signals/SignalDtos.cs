@@ -1,4 +1,7 @@
-namespace PseSignalDesk.Application.Models;
+using PseSignalDesk.Application.Portfolio;
+using PseSignalDesk.Application.Research;
+
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// API contracts returned by <c>/api/signals/*</c>. Enums are exposed as strings

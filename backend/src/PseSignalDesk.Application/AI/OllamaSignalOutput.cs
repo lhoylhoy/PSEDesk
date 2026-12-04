@@ -1,7 +1,12 @@
 using System.Text.Json.Serialization;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Analytics;
+using PseSignalDesk.Application.Knowledge;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Research;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.AI;
 
 /// <summary>
 /// Strongly typed view of the model's strict JSON contract.

@@ -1,8 +1,7 @@
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Research;
 
 /// <summary>
 /// Pure, point-in-time calculator for PSE Edge corporate fundamentals, Form 13-1 insider

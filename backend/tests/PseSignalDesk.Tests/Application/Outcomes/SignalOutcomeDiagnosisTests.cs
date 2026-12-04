@@ -1,7 +1,7 @@
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Outcomes;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Outcomes;
 
 /// <summary>
 /// The loss/gain taxonomy is a pure function so every rule can be pinned here without a database.

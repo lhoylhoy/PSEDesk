@@ -1,9 +1,8 @@
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
 using PseSignalDesk.Infrastructure.MarketData;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Signals;
 
 namespace PseSignalDesk.Tests.Application;
 

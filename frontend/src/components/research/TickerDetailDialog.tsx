@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { signalsApi } from '../api/signalsApi';
-import type { Horizon, SignalItem, TickerHistory } from '../types/signals';
-import { cn } from '../lib/cn';
+import { signalsApi } from '../../api/signalsApi';
+import type { Horizon, SignalItem, TickerHistory } from '../../types/signals';
+import { cn } from '../../lib/cn';
 import {
   formatCompactPeso,
   formatDate,
@@ -10,26 +10,26 @@ import {
   formatPercent,
   formatPrice,
   formatRatio,
-} from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
+} from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
 import {
   describeConviction,
   describeOrderGuide,
   describePlainVerdict,
   describePriceDeltaTone,
   describeWinChance,
-} from '../lib/plainAdvice';
-import { companyLabel } from '../lib/pseNicknames';
-import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../lib/queryCache';
-import { formatProbability, formatR } from '../lib/riskSizing';
-import type { ViewMode } from '../lib/viewMode';
-import { MathRows, Meter, OrderBox, WavePlanSteps } from './AdviceCardList';
-import { DriftBadge } from './DriftBadge';
-import { InstitutionalSnapshotPanels } from './InstitutionalSnapshotPanels';
-import { RiskSizerBar } from './RiskSizerBar';
+} from '../../lib/plainAdvice';
+import { companyLabel } from '../../lib/pseNicknames';
+import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../../lib/queryCache';
+import { formatProbability, formatR } from '../../lib/riskSizing';
+import type { ViewMode } from '../../lib/viewMode';
+import { MathRows, Meter, OrderBox, WavePlanSteps } from '../signals/AdviceCardList';
+import { DriftBadge } from '../signals/DriftBadge';
+import { InstitutionalSnapshotPanels } from '../signals/InstitutionalSnapshotPanels';
+import { RiskSizerBar } from '../signals/RiskSizerBar';
 import { TickerResearchVaultPanel } from './TickerResearchVaultPanel';
-import { VerdictBadge, verdictDescription } from './VerdictBadge';
-import { Button } from './ui/Button';
+import { VerdictBadge, verdictDescription } from '../signals/VerdictBadge';
+import { Button } from '../ui/Button';
 import {
   Dialog,
   DialogClose,
@@ -37,9 +37,9 @@ import {
   DialogDescription,
   DialogStickyHeader,
   DialogTitle,
-} from './ui/Dialog';
-import { OptionalDisclosure } from './ui/TechnicalDisclosure';
-import { Tooltip } from './ui/Tooltip';
+} from '../ui/Dialog';
+import { OptionalDisclosure } from '../ui/TechnicalDisclosure';
+import { Tooltip } from '../ui/Tooltip';
 
 interface TickerDetailDialogProps {
   item: SignalItem | null;

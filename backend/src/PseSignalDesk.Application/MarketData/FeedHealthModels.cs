@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.MarketData;
 
 /// <summary>
 /// One upstream the desk reads. The enum is the public name of the feed, so it is serialised as

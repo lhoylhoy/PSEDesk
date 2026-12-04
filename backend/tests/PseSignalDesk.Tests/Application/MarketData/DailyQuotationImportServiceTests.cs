@@ -2,13 +2,14 @@ using System.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Infrastructure.MarketData;
 using PseSignalDesk.Infrastructure.Persistence;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.MarketData;
 
 /// <summary>
 /// The upload path is the desk's manual bridge to the official PSE Daily Quotation Report, so it

@@ -1,5 +1,5 @@
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Infrastructure.Scheduling;
+using PseSignalDesk.Application.Analytics;
 
 namespace PseSignalDesk.Tests.Infrastructure;
 

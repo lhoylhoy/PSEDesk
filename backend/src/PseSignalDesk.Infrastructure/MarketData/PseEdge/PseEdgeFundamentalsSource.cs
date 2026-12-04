@@ -3,13 +3,13 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Infrastructure.Configuration;
 using PseSignalDesk.Infrastructure.Diagnostics;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Research;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Infrastructure.MarketData;
+namespace PseSignalDesk.Infrastructure.MarketData.PseEdge;
 
 /// <summary>
 /// Reads PSE Edge per-company corporate profile (<c>stockData.do</c>) and standardized

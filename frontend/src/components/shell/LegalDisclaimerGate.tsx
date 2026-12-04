@@ -1,6 +1,6 @@
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/Dialog';
-import { Button } from './ui/Button';
-import { LEGAL_SECTIONS } from '../lib/legalConsent';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/Dialog';
+import { Button } from '../ui/Button';
+import { LEGAL_SECTIONS } from '../../lib/legalConsent';
 
 /**
  * The blocking first-run notice.

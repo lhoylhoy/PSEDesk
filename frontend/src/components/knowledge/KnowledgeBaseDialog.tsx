@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, knowledgeApi } from '../api/signalsApi';
-import type { Horizon, KnowledgeDocument, KnowledgeIngestionResult } from '../types/signals';
-import { cn } from '../lib/cn';
-import { formatInteger, formatTimestamp } from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
+import { ApiError, knowledgeApi } from '../../api/signalsApi';
+import type { Horizon, KnowledgeDocument, KnowledgeIngestionResult } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { formatInteger, formatTimestamp } from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
 import {
   fetchQuery,
   getSnapshot,
   queryKeys,
   queryStaleTime,
-} from '../lib/queryCache';
-import { Button } from './ui/Button';
+} from '../../lib/queryCache';
+import { Button } from '../ui/Button';
 import {
   Dialog,
   DialogClose,
@@ -18,7 +18,7 @@ import {
   DialogDescription,
   DialogStickyHeader,
   DialogTitle,
-} from './ui/Dialog';
+} from '../ui/Dialog';
 
 const HORIZONS: Horizon[] = ['DAY', 'WEEK', 'MONTH', 'YEAR'];
 

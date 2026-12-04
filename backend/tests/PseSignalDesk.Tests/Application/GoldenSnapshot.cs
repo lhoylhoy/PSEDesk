@@ -5,10 +5,11 @@ using System.Text.Json.Serialization;
 namespace PseSignalDesk.Tests.Application;
 
 /// <summary>
-/// Approval-style snapshots for the golden-output tests. A snapshot is an ordinary file in
-/// <c>tests/PseSignalDesk.Tests/Application/Golden</c>, so a change in a number shows up as a
+/// Approval-style snapshots for the golden-output tests. A snapshot is an ordinary JSON file in a
+/// <c>Golden</c> folder beside the test that owns it, so a change in a number shows up as a
 /// reviewable diff instead of a silent drift. Set <c>PSEDESK_UPDATE_GOLDEN=1</c> to record a new
-/// baseline; every other run compares against the checked-in file.
+/// baseline; every other run compares against the checked-in file. The path is resolved from the
+/// caller's own source file, so a golden has to travel with the test that asserts it.
 /// </summary>
 internal static class GoldenSnapshot
 {

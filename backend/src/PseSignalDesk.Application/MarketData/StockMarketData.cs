@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.MarketData;
 
 /// <summary>
 /// Raw per-ticker input for the quantitative engine: price history plus the

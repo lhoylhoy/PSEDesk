@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// Cross-sectional rotation read for one PSE sector, computed from the same evaluated

@@ -1,6 +1,5 @@
-using PseSignalDesk.Application.Models;
 
-namespace PseSignalDesk.Application.Interfaces;
+namespace PseSignalDesk.Application.MarketData;
 
 /// <summary>
 /// Parses the official PSE Daily Quotation Report. Implementations must be pure: the same

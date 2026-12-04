@@ -1,8 +1,8 @@
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Signals;
 
 /// <summary>
 /// Locks the keyword rules that map PSE Edge headlines onto the disclosure taxonomy and

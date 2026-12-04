@@ -1,4 +1,6 @@
-namespace PseSignalDesk.Application.Models;
+using PseSignalDesk.Application.Signals;
+
+namespace PseSignalDesk.Application.Research;
 
 /// <summary>The deterministic ATR-anchored, tick-valid trade plan for one researched name.</summary>
 public sealed record ResearchPlanDto(

@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ApiError, researchApi } from '../api/signalsApi';
-import type { Horizon, ScreenerUniverseResponse, SectorMedianComps } from '../types/signals';
-import { cn } from '../lib/cn';
+import { ApiError, researchApi } from '../../api/signalsApi';
+import type { Horizon, ScreenerUniverseResponse, SectorMedianComps } from '../../types/signals';
+import { cn } from '../../lib/cn';
 import {
   formatCompactPeso,
   formatDate,
   formatDeltaPercent,
   formatPercent,
   formatPrice,
-} from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
-import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../lib/queryCache';
+} from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
+import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../../lib/queryCache';
 import {
   DEFAULT_SCREENER_FILTER,
   SCREENER_PRESETS,
@@ -18,9 +18,9 @@ import {
   formatRelativeDeltaPct,
   type ScreenerFilterState,
   type ScreenerSortKey,
-} from '../lib/screenerFilters';
-import type { ViewMode } from '../lib/viewMode';
-import { Button } from './ui/Button';
+} from '../../lib/screenerFilters';
+import type { ViewMode } from '../../lib/viewMode';
+import { Button } from '../ui/Button';
 import {
   Dialog,
   DialogClose,
@@ -28,8 +28,8 @@ import {
   DialogDescription,
   DialogStickyHeader,
   DialogTitle,
-} from './ui/Dialog';
-import { Select } from './ui/Select';
+} from '../ui/Dialog';
+import { Select } from '../ui/Select';
 
 interface CompsScreenerDialogProps {
   open: boolean;

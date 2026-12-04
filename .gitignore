@@ -112,8 +112,9 @@ _ReSharper*/
 *.DotSettings.user
 
 # Stray `~/Library`-style folder the .NET developer tools create when HOME is
-# resolved to the workspace root. Local machine state, not project content.
-/Library/
+# resolved to the workspace root (at the root, or under a project such as
+# `backend/Library/`). Local machine state, not project content.
+**/Library/
 
 # --- Misc run artefacts -----------------------------------------------------
 *.log

@@ -1,7 +1,6 @@
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Entities;
 
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Analytics;
 
 /// <summary>One learned factor, ranked by how much one standard deviation of it moves the odds.</summary>
 public sealed record LearnedFactorWeightDto(

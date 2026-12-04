@@ -1,5 +1,4 @@
 using System.Text;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Infrastructure.MarketData;
 
 namespace PseSignalDesk.Tests.Infrastructure;

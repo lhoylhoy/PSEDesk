@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Analytics;
 
 /// <summary>
 /// Minimal L2-regularized logistic regression (IRLS / Newton-Raphson) used to learn the

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import type { DateOption, Horizon } from '../types/signals';
-import { cn } from '../lib/cn';
-import { formatWeekday } from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
-import { describeRunLabel } from '../lib/plainAdvice';
+import type { DateOption, Horizon } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { formatWeekday } from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
+import { describeRunLabel } from '../../lib/plainAdvice';
 import {
   prefetchHorizon,
   preloadBeginnerGuideDialog,
@@ -14,10 +14,10 @@ import {
   preloadScorecardDialog,
   preloadScreenerDialog,
   preloadSignalTable,
-} from '../lib/preloaders';
-import { keysForAction } from '../lib/shortcuts';
-import type { ViewMode } from '../lib/viewMode';
-import { Button } from './ui/Button';
+} from '../../lib/preloaders';
+import { keysForAction } from '../../lib/shortcuts';
+import type { ViewMode } from '../../lib/viewMode';
+import { Button } from '../ui/Button';
 import { DeskLogo } from './DeskLogo';
 import {
   Dialog,
@@ -26,9 +26,9 @@ import {
   DialogDescription,
   DialogStickyHeader,
   DialogTitle,
-} from './ui/Dialog';
-import { Select } from './ui/Select';
-import { Tabs, TabsList, TabsTrigger } from './ui/Tabs';
+} from '../ui/Dialog';
+import { Select } from '../ui/Select';
+import { Tabs, TabsList, TabsTrigger } from '../ui/Tabs';
 
 interface TerminalHeaderProps {
   dates: DateOption[];

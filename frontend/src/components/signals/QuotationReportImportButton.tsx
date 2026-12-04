@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { signalsApi } from '../api/signalsApi';
-import type { QuotationReportImportResult } from '../types/signals';
-import { Button } from './ui/Button';
+import { signalsApi } from '../../api/signalsApi';
+import type { QuotationReportImportResult } from '../../types/signals';
+import { Button } from '../ui/Button';
 
 interface QuotationReportImportButtonProps {
   /** Session the report belongs to. When null the server reads the date from the file itself. */

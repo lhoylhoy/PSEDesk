@@ -1,6 +1,6 @@
 using PseSignalDesk.Domain.Enums;
 
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.AI;
 
 /// <summary>
 /// One whole session priced by a single model call. Each book carries its own candidate table,

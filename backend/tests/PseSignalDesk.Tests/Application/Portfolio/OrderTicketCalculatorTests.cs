@@ -1,8 +1,9 @@
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.Portfolio;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Portfolio;
 
 /// <summary>
 /// The order ticket is the desk's own sizing arithmetic, so it is tested on its own: whole

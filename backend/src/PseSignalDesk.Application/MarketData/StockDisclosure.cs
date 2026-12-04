@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.MarketData;
 
 /// <summary>
 /// A PSE Edge disclosure/catalyst surfaced to the LLM for fundamental auditing.

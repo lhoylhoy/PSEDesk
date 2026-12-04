@@ -1,12 +1,12 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Infrastructure.Configuration;
 using PseSignalDesk.WebApi.Controllers;
+using PseSignalDesk.Application.MarketData;
+using PseSignalDesk.Application.Signals;
 
 namespace PseSignalDesk.Tests.WebApi;
 

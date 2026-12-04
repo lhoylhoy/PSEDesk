@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { Horizon, SignalItem, WaveTradePlan } from '../types/signals';
-import { cn } from '../lib/cn';
+import type { Horizon, SignalItem, WaveTradePlan } from '../../types/signals';
+import { cn } from '../../lib/cn';
 import {
   formatCompactPeso,
   formatDeltaPercent,
@@ -8,8 +8,8 @@ import {
   formatPrice,
   formatRatio,
   formatWeekday,
-} from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
+} from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
 import {
   computePlanPercentages,
   describeEntryTiming,
@@ -19,12 +19,12 @@ import {
   describeSignalRow,
   plainVerdictBadgeClass,
   type PlainOrderGuide,
-} from '../lib/plainAdvice';
-import { companyLabel } from '../lib/pseNicknames';
-import { preloadTickerDetailDialog } from '../lib/preloaders';
-import { computeRiskSizing, formatProbability, formatR } from '../lib/riskSizing';
+} from '../../lib/plainAdvice';
+import { companyLabel } from '../../lib/pseNicknames';
+import { preloadTickerDetailDialog } from '../../lib/preloaders';
+import { computeRiskSizing, formatProbability, formatR } from '../../lib/riskSizing';
 import { DriftBadge } from './DriftBadge';
-import { InfoTip } from './ui/InfoTip';
+import { InfoTip } from '../ui/InfoTip';
 
 interface AdviceCardListProps {
   items: SignalItem[];

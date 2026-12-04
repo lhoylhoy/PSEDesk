@@ -13,15 +13,15 @@ import { prefetchQuery, queryKeys, queryStaleTime } from './queryCache';
  */
 
 const chunkLoaders = {
-  portfolio: () => import('../components/PortfolioDialog'),
-  scorecard: () => import('../components/ScorecardDialog'),
-  research: () => import('../components/ResearchDialog'),
-  tickerDetail: () => import('../components/TickerDetailDialog'),
-  knowledge: () => import('../components/KnowledgeBaseDialog'),
-  guide: () => import('../components/BeginnerGuideDialog'),
-  signalTable: () => import('../components/SignalTable'),
-  shortcuts: () => import('../components/KeyboardShortcutsDialog'),
-  screener: () => import('../components/CompsScreenerDialog'),
+  portfolio: () => import('../components/portfolio/PortfolioDialog'),
+  scorecard: () => import('../components/scorecard/ScorecardDialog'),
+  research: () => import('../components/research/ResearchDialog'),
+  tickerDetail: () => import('../components/research/TickerDetailDialog'),
+  knowledge: () => import('../components/knowledge/KnowledgeBaseDialog'),
+  guide: () => import('../components/shell/BeginnerGuideDialog'),
+  signalTable: () => import('../components/signals/SignalTable'),
+  shortcuts: () => import('../components/shell/KeyboardShortcutsDialog'),
+  screener: () => import('../components/research/CompsScreenerDialog'),
 } as const;
 
 type ChunkName = keyof typeof chunkLoaders;

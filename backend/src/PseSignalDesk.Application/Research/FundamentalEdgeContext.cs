@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Research;
 
 /// <summary>
 /// Optional institutional context (PSE Edge fundamentals, sector peer valuation,

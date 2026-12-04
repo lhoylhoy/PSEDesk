@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.MarketData;
 
 /// <summary>
 /// One ticker's foreign-flow line from an official PSE Daily Quotation Report. The net

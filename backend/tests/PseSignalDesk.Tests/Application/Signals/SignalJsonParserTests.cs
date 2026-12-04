@@ -1,7 +1,7 @@
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Signals;
 
 public sealed class SignalJsonParserTests
 {

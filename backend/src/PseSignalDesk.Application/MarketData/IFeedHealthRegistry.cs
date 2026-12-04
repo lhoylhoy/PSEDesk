@@ -1,6 +1,5 @@
-using PseSignalDesk.Application.Models;
 
-namespace PseSignalDesk.Application.Interfaces;
+namespace PseSignalDesk.Application.MarketData;
 
 /// <summary>
 /// Records what each upstream actually answered, so the desk can report a silent degradation

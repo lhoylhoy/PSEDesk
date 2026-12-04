@@ -1,10 +1,9 @@
 using Microsoft.Extensions.Logging;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.MarketData;
 
 /// <summary>
 /// Applies an official PSE Daily Quotation Report (downloaded by the operator, or fetched live)

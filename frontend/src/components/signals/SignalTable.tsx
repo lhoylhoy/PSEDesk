@@ -1,19 +1,19 @@
-import type { Horizon, SignalItem } from '../types/signals';
-import { cn } from '../lib/cn';
+import type { Horizon, SignalItem } from '../../types/signals';
+import { cn } from '../../lib/cn';
 import {
   formatCompactPeso,
   formatDeltaPercent,
   formatInteger,
   formatPrice,
   formatRatio,
-} from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
-import { describePriceDeltaTone } from '../lib/plainAdvice';
-import { computeRiskSizing, formatProbability, formatR } from '../lib/riskSizing';
-import { preloadTickerDetailDialog } from '../lib/preloaders';
+} from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
+import { describePriceDeltaTone } from '../../lib/plainAdvice';
+import { computeRiskSizing, formatProbability, formatR } from '../../lib/riskSizing';
+import { preloadTickerDetailDialog } from '../../lib/preloaders';
 import { DriftBadge, driftAccent } from './DriftBadge';
 import { VerdictBadge, verdictDescription } from './VerdictBadge';
-import { Tooltip } from './ui/Tooltip';
+import { Tooltip } from '../ui/Tooltip';
 
 interface SignalTableProps {
   items: SignalItem[];

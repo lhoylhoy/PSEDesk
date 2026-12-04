@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { signalsApi } from '../api/signalsApi';
-import type { BacktestResult, Horizon } from '../types/signals';
-import { cn } from '../lib/cn';
-import { formatDate, formatInteger, formatPercent, formatPrice, formatRatio } from '../lib/formatters';
-import { horizonMeta } from '../lib/horizons';
-import { describeAlphaPct, describeBacktestExit, describeFriendlyError } from '../lib/plainAdvice';
-import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../lib/queryCache';
-import { formatProbability, formatR } from '../lib/riskSizing';
-import type { ViewMode } from '../lib/viewMode';
+import { signalsApi } from '../../api/signalsApi';
+import type { BacktestResult, Horizon } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { formatDate, formatInteger, formatPercent, formatPrice, formatRatio } from '../../lib/formatters';
+import { horizonMeta } from '../../lib/horizons';
+import { describeAlphaPct, describeBacktestExit, describeFriendlyError } from '../../lib/plainAdvice';
+import { fetchQuery, getSnapshot, queryKeys, queryStaleTime } from '../../lib/queryCache';
+import { formatProbability, formatR } from '../../lib/riskSizing';
+import type { ViewMode } from '../../lib/viewMode';
 
 interface BacktestPanelProps {
   horizon: Horizon;

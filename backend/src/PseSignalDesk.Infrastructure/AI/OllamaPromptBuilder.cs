@@ -1,8 +1,12 @@
 using System.Globalization;
 using System.Text;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.AI;
+using PseSignalDesk.Application.Analytics;
+using PseSignalDesk.Application.Knowledge;
+using PseSignalDesk.Application.Portfolio;
+using PseSignalDesk.Application.Research;
+using PseSignalDesk.Application.Signals;
 
 namespace PseSignalDesk.Infrastructure.AI;
 

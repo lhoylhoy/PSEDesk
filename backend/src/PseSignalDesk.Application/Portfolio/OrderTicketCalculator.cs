@@ -1,8 +1,8 @@
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Portfolio;
 
 /// <summary>
 /// Snapshot of the desk's capital position used to size one new order: equity, free cash,

@@ -29,10 +29,11 @@ dotnet run --project src/PseSignalDesk.WebApi        # http://localhost:5236
 
 # Backend tests
 cd backend
-dotnet test PseSignalDesk.slnx                        # 793 passing, 1 skipped (the manual benchmark)
+dotnet test PseSignalDesk.slnx                        # 807 passing, 1 skipped (the manual benchmark)
 
-# Package restore is pinned by the committed packages.lock.json files (Directory.Build.props
-# sets RestorePackagesWithLockFile); this fails instead of resolving a different graph.
+# Package restore is pinned by the committed packages.lock.json files (Directory.Build.props sets
+# RestorePackagesWithLockFile; Directory.Packages.props holds every PackageVersion under CPM);
+# this fails instead of resolving a different graph.
 dotnet restore PseSignalDesk.slnx --locked-mode
 
 # Golden snapshots (output-equivalence guard: replay + quantitative filter)
@@ -48,7 +49,7 @@ cd frontend
 npm install
 npm run dev                                          # http://localhost:5173 (strict port)
 npm run build                                        # tsc --noEmit && vite build
-npm test                                             # node --test "src/lib/__tests__/*.test.ts" (104 passing)
+npm test                                             # node --test "src/lib/__tests__/*.test.ts" (110 passing)
 npm run icons                                        # regenerate public/favicon.{svg,ico} + apple-touch-icon.png
 npm run fonts                                        # re-download the bundled Outfit woff2 + OFL.txt
 node scripts/fetch-fonts.mjs --check                 # print the upstream subset URLs without writing (offline → error)
@@ -212,7 +213,7 @@ cd backend/src/PseSignalDesk.WebApi
 dotnet user-secrets set "OllamaCloud:ApiKey" "..."   # UserSecretsId already in the csproj
 ```
 
-Environment variables (`OllamaCloud__ApiKey`, `OLLAMA_API_KEY`) still win, so CI and the sandbox can inject the key without user-secrets. The compliance operator key has the same shape: `PSEDESK_OPERATOR_API_KEY` (bound over `Compliance:OperatorApiKey` in `Program.cs`) and never committed — `appsettings.json` ships it blank.
+Environment variables (`OllamaCloud__ApiKey`, `OLLAMA_API_KEY`) still win, so CI and the sandbox can inject the key without user-secrets. The compliance operator key has the same shape: `PSEDESK_OPERATOR_API_KEY` (bound over `Compliance:OperatorApiKey` in `Startup/ServiceCollectionExtensions.cs`) and never committed — `appsettings.json` ships it blank.
 
 ## Legal notices
 
@@ -227,7 +228,9 @@ Environment variables (`OllamaCloud__ApiKey`, `OLLAMA_API_KEY`) still win, so CI
 | `README.md` | The user-facing manual: what the desk does, how to run it, the API table, tests and limitations |
 | `LICENSE` | The grant: one personal non-commercial copy, no redistribution or third-party hosting, "as is" + liability cap. Not open source |
 | `DISCLAIMER.md` / `PRIVACY.md` / `THIRD_PARTY_NOTICES.md` | Legal posture, data handling and licences (linked from the README and mirrored by the first-run gate) |
-| `security_audit_report.md` | The 2026-11-26 read-only audit (OWASP ASVS / API Top 10 / LLM Top 10) with the still-open remediation list |
+| `docs/audits/security_audit_report.md` | The 2026-11-26 read-only audit (OWASP ASVS / API Top 10 / LLM Top 10) with the still-open remediation list |
+| `docs/audits/audit_report.md` | The 2026-11-30 functional/code audit (findings A-01…A-14, each closed or documented) |
+| `docs/plans/recommendations_plan.md` | The live product roadmap (phases P0…P4) and the master verification gate |
 | `memory-bank/*.md` | Durable engineering context: brief, product, patterns, toolchain, active state, progress |
 | `.clinerules/memory-bank.md` | The protocol that keeps the memory bank current |
 | `backend/knowledge-base/` | The grounding library the model is allowed to cite (also documented product content) |
@@ -299,13 +302,13 @@ the API at all.
 
 ## Constraints and gotchas
 
-- **The response headers ride on `OnStarting`, not on the way in.** `SecurityHeadersMiddleware` (registered first in `Program.cs`) registers its five headers through `Response.OnStarting`, because the compliance guard, the rate limiter and the problem-details handler all call `Response.Clear()` before answering and an eagerly-set header would vanish on every `4xx`. So `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy` and a `default-src 'none'` CSP are present on `200` and `400`/`403`/`429`/`503` alike; `UseHsts()` runs outside Development (inert on `http://`, localhost excluded by default) and `AddServerHeader = false` removes `Server: Kestrel`. `DefaultHttpContext` never fires `OnStarting` — `SecurityHeadersMiddlewareTests` installs a response feature that does, so the hook is actually exercised.
+- **The response headers ride on `OnStarting`, not on the way in.** `SecurityHeadersMiddleware` (registered first in `Startup/WebApplicationExtensions.UseDeskPipelineAsync`) registers its five headers through `Response.OnStarting`, because the compliance guard, the rate limiter and the problem-details handler all call `Response.Clear()` before answering and an eagerly-set header would vanish on every `4xx`. So `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy` and a `default-src 'none'` CSP are present on `200` and `400`/`403`/`429`/`503` alike; `UseHsts()` runs outside Development (inert on `http://`, localhost excluded by default) and `AddServerHeader = false` removes `Server: Kestrel`. `DefaultHttpContext` never fires `OnStarting` — `SecurityHeadersMiddlewareTests` installs a response feature that does, so the hook is actually exercised.
 - **Reads are keyed only where the deployment says so.** `ComplianceOptions.KeyedReadsRequired` is `RequireOperatorKeyOnReads ?? IsLicensedCommercial`: personal keeps `GET` open (the loopback rule is the boundary and the terminal has no login), licensed closes it. `OPTIONS` is never keyed because a CORS preflight cannot carry a header, and `/health` always passes. Do **not** add an explicit `false` to `appsettings.json` — that would silently disable the licensed default.
 - **Never front a `PersonalLocal` API with a reverse proxy.** The loopback refusal reads `Connection.RemoteIpAddress` and forwarded headers are deliberately not processed, so a same-machine proxy makes every caller look local and ends the "no redistribution off this machine" rule silently. A proxy belongs in `LicensedCommercial` mode with your own per-user login in front.
 - **Upstream bodies are capped and the HTML regexes are linear.** `MaxResponseContentBufferSize = 8 MB` on the market-data typed client, and the five `PseEdgeDisclosureBodySource` patterns use `RegexOptions.NonBacktracking` (linear time, so no timeout to tune; `Compiled` is dropped because it buys nothing there).
-- **The SQLite book is `0600` from the first open.** `HardenDatabaseFilePermissions` runs before `MigrateAsync`, chmods the data source and any existing `-wal`/`-shm`, skips Windows (per-user profile ACL) and `:memory:`, and warns — never fails the boot — when the path is not writable.
+- **The SQLite book is `0600` from the first open.** `Startup/DatabaseConnection.HardenDatabaseFilePermissions` runs before `MigrateAsync`, chmods the data source and any existing `-wal`/`-shm`, skips Windows (per-user profile ACL) and `:memory:`, and warns — never fails the boot — when the path is not writable.
 - **`MovableHolidays` is a hand-maintained table: review it every January.** `PseTradingSessionRules.MovableHolidayYears` lists the covered years and `PseTradingSessionRulesTests` fails when next year (Manila clock) is missing. A missing year silently treats Chinese New Year, Holy Week and both Eids as trading days; nothing invents a date.
-- **Restore is pinned.** `backend/Directory.Build.props` sets `RestorePackagesWithLockFile`; the five `packages.lock.json` files are committed and `dotnet restore --locked-mode` is the CI gate. Locked mode is deliberately not the default — a normal restore updates the lock file.
+- **Package versions and restore are pinned.** `backend/Directory.Build.props` shares `TargetFramework`/`Nullable`/`ImplicitUsings` and sets `RestorePackagesWithLockFile`; `backend/Directory.Packages.props` holds every `PackageVersion` (Central Package Management), so a new dependency is a `PackageReference` without a version plus one `PackageVersion` line. The five `packages.lock.json` files are committed and `dotnet restore --locked-mode` is the CI gate. Locked mode is deliberately not the default — a normal restore updates the lock file. CPM changed what the locks record, so they were re-emitted at lock schema v2 (identical resolved versions, entries reordered).
 - **`/api/research/{symbol}` refuses a shape, not a catalog miss.** More than 10 characters, a character outside `[A-Z0-9&-]`, or no letter at all → `400` before any fetch; a well-formed untracked symbol still goes to the feed and answers `503`. Research deliberately serves any PSE name (`TickerResearchService` doc), so a membership gate would narrow a documented contract.
 
 - **All four horizons are live.** `DAY`/`WEEK`/`MONTH`/`YEAR` each get their own run, mandate (`HorizonProfile`) and drift chain.
@@ -313,7 +316,7 @@ the API at all.
 - **Foreign flow needs a DQR.** No public feed exposes per-ticker net foreign flow; the desk reads the official Daily Quotation Report only when a template is configured or an operator uploads one. Without it the columns stay `null`, the UI shows `—` / `unreported` and `ComputePreScore` rescales its 85 technical points.
 - **Macro dials are context, not inputs to a verdict.** All nine (`^TNX` / `BZ=F` / `EPHE` / `DX-Y.NYB` / `^VIX` / `^IRX` / `EMB` / `GC=F` / `HG=F`) can be missing or stale (older than `MaxSessionLagDays`) and report `null`; nothing gates on them.
 - **The DQR upload never fabricates.** An unmatched ticker keeps its stored value, a file with no recognizable rows is a `400`, an unstored session is a `404`, and a successful re-save preserves the macro dials, FX, realized vol, rotation and breadth.
-- **Configuration collections are additive, not replacing.** `ConfigurationBinder` binds an `IList<T>` property by **adding** the section's entries to the instance the class already initialized, so `MarketDataOptions` would end up with the code defaults *plus* the `appsettings.json` list (12 → 24 constituents, `PSEI.PS` twice) — which is exactly the "0 of 24" a failed run used to print. `MarketDataOptions.Normalize()` trims, drops blanks and de-duplicates those lists (case-insensitive, first spelling wins, order preserved); `Program.cs` runs it in a `PostConfigure` on the `MarketData` options, and `PseMarketDataProvider` normalises again in its constructor so a hand-built `Options.Create(...)` behaves the same. Never read `IndexYahooSymbols` / `IndexProxyConstituents` raw.
+- **Configuration collections are additive, not replacing.** `ConfigurationBinder` binds an `IList<T>` property by **adding** the section's entries to the instance the class already initialized, so `MarketDataOptions` would end up with the code defaults *plus* the `appsettings.json` list (12 → 24 constituents, `PSEI.PS` twice) — which is exactly the "0 of 24" a failed run used to print. `MarketDataOptions.Normalize()` trims, drops blanks and de-duplicates those lists (case-insensitive, first spelling wins, order preserved); `Startup/ServiceCollectionExtensions.cs` runs it in a `PostConfigure` on the `MarketData` options, and `PseMarketDataProvider` normalises again in its constructor so a hand-built `Options.Create(...)` behaves the same. Never read `IndexYahooSymbols` / `IndexProxyConstituents` raw.
 - **A failing proxy names every constituent once, in configured order.** `FetchProxyConstituentBarsAsync` returns a `ProxyConstituentFetch(bars, reason)` per name and appends the reasons after `Task.WhenAll` — the old code had 24 tasks writing one `List<string>`, which duplicated and shuffled the `503` detail. `JoinReasons` trims each reason's own period before the message adds one.
 - **SQLite stores decimals as TEXT**; do not assume numeric ordering/SQL aggregation on decimal columns.
 - **The market-data cache is a freshness window, not a source of truth.** Ten minutes for a chart body, five for an Edge page, in memory only (a restart is cold), and `POST /api/signals/run-now` clears it first. Nothing is fabricated and nothing is persisted, so a stale-cache bug can only serve a *real* older body, never a synthetic one.
@@ -350,7 +353,7 @@ the API at all.
   uploads restricted to `.md`/`.markdown`/`.txt`/`.pdf`. Keep the desk on `127.0.0.1`: there is no
   `ForwardedHeaders` trust, so fronting a `PersonalLocal` desk with a reverse proxy on the same
   machine would make every request look loopback. A real multi-user deployment needs OIDC, TLS and
-  security headers first (`security_audit_report.md` F-01/F-02/F-08).
+  security headers first (`docs/audits/security_audit_report.md` F-01/F-02/F-08).
 - **A leftover Vite server steals port 5173 and kills the debug launch.** `vite.config.ts` sets
   `strictPort: true`, so a second `npm run dev` (or the `Frontend: Vite dev server` launch) does not move to
   5174 — it dies with `error when starting dev server: Error: Port 5173 is already in use` from

@@ -1,11 +1,11 @@
-import { cn } from '../lib/cn';
+import { cn } from '../../lib/cn';
 import {
   DESK_MARK_BODY_RADIUS,
   DESK_MARK_BODY_WIDTH,
   DESK_MARK_CANDLES,
   DESK_MARK_VIEWBOX,
   DESK_MARK_WICK_WIDTH,
-} from '../lib/deskMarkGeometry';
+} from '../../lib/deskMarkGeometry';
 
 /**
  * The desk mark: three ascending candlesticks, drawn in `currentColor` so it inherits the palette

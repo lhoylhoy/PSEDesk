@@ -1,13 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { portfolioApi, researchApi, signalsApi } from './api/signalsApi';
-import { AdviceCardList } from './components/AdviceCardList';
-import { DropPanel } from './components/DropPanel';
-import { HowToReadStrip } from './components/HowToReadStrip';
-import { LegalDisclaimerGate } from './components/LegalDisclaimerGate';
-import { QuotationReportImportButton } from './components/QuotationReportImportButton';
-import { RegimeStrip } from './components/RegimeStrip';
-import { TerminalHeader } from './components/TerminalHeader';
-import { WelcomeSetupBanner } from './components/WelcomeSetupBanner';
+import { AdviceCardList } from './components/signals/AdviceCardList';
+import { DropPanel } from './components/signals/DropPanel';
+import { HowToReadStrip } from './components/signals/HowToReadStrip';
+import { LegalDisclaimerGate } from './components/shell/LegalDisclaimerGate';
+import { QuotationReportImportButton } from './components/signals/QuotationReportImportButton';
+import { RegimeStrip } from './components/signals/RegimeStrip';
+import { TerminalHeader } from './components/shell/TerminalHeader';
+import { WelcomeSetupBanner } from './components/shell/WelcomeSetupBanner';
 import { Button } from './components/ui/Button';
 import { TechnicalDisclosure } from './components/ui/TechnicalDisclosure';
 import { TooltipProvider } from './components/ui/Tooltip';
@@ -54,31 +54,31 @@ type BusyAction = 'run' | null;
 // asks for one. `preloaders.ts` warms the same modules on hover/focus, so the tap itself is
 // usually a cache hit rather than a spinner.
 const PortfolioDialog = lazy(async () => ({
-  default: (await import('./components/PortfolioDialog')).PortfolioDialog,
+  default: (await import('./components/portfolio/PortfolioDialog')).PortfolioDialog,
 }));
 const ScorecardDialog = lazy(async () => ({
-  default: (await import('./components/ScorecardDialog')).ScorecardDialog,
+  default: (await import('./components/scorecard/ScorecardDialog')).ScorecardDialog,
 }));
 const ResearchDialog = lazy(async () => ({
-  default: (await import('./components/ResearchDialog')).ResearchDialog,
+  default: (await import('./components/research/ResearchDialog')).ResearchDialog,
 }));
 const TickerDetailDialog = lazy(async () => ({
-  default: (await import('./components/TickerDetailDialog')).TickerDetailDialog,
+  default: (await import('./components/research/TickerDetailDialog')).TickerDetailDialog,
 }));
 const KnowledgeBaseDialog = lazy(async () => ({
-  default: (await import('./components/KnowledgeBaseDialog')).KnowledgeBaseDialog,
+  default: (await import('./components/knowledge/KnowledgeBaseDialog')).KnowledgeBaseDialog,
 }));
 const BeginnerGuideDialog = lazy(async () => ({
-  default: (await import('./components/BeginnerGuideDialog')).BeginnerGuideDialog,
+  default: (await import('./components/shell/BeginnerGuideDialog')).BeginnerGuideDialog,
 }));
 const KeyboardShortcutsDialog = lazy(async () => ({
-  default: (await import('./components/KeyboardShortcutsDialog')).KeyboardShortcutsDialog,
+  default: (await import('./components/shell/KeyboardShortcutsDialog')).KeyboardShortcutsDialog,
 }));
 const SignalTable = lazy(async () => ({
-  default: (await import('./components/SignalTable')).SignalTable,
+  default: (await import('./components/signals/SignalTable')).SignalTable,
 }));
 const CompsScreenerDialog = lazy(async () => ({
-  default: (await import('./components/CompsScreenerDialog')).CompsScreenerDialog,
+  default: (await import('./components/research/CompsScreenerDialog')).CompsScreenerDialog,
 }));
 
 export default function App() {

@@ -1,6 +1,6 @@
 using PseSignalDesk.Domain.Enums;
 
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Research;
 
 /// <summary>
 /// Raw parsed corporate profile and share-structure fields from PSE Edge

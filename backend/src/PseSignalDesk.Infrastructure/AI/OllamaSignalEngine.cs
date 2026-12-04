@@ -8,10 +8,9 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Infrastructure.Configuration;
+using PseSignalDesk.Application.AI;
+using PseSignalDesk.Application.Signals;
 
 namespace PseSignalDesk.Infrastructure.AI;
 

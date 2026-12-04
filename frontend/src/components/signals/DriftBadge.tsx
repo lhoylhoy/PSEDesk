@@ -1,6 +1,6 @@
-import type { DriftStatus } from '../types/signals';
-import { cn } from '../lib/cn';
-import { describeDriftStatus } from '../lib/plainAdvice';
+import type { DriftStatus } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { describeDriftStatus } from '../../lib/plainAdvice';
 
 const driftStyles: Record<DriftStatus, { label: string; icon: string; className: string }> = {
   NEW: {

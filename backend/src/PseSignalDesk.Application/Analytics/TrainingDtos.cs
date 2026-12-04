@@ -1,7 +1,7 @@
 using System.Text.Json;
 using PseSignalDesk.Domain.Entities;
 
-namespace PseSignalDesk.Application.Models;
+namespace PseSignalDesk.Application.Analytics;
 
 /// <summary>
 /// The fourteen scale-free factor inputs the money-manager model learns on. Every value is a

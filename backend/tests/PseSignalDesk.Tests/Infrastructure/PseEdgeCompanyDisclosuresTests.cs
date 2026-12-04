@@ -3,11 +3,10 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Infrastructure.Configuration;
 using PseSignalDesk.Infrastructure.Diagnostics;
 using PseSignalDesk.Infrastructure.MarketData;
+using PseSignalDesk.Application.MarketData;
 
 namespace PseSignalDesk.Tests.Infrastructure;
 

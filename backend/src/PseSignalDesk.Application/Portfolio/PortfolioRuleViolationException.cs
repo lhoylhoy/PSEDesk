@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Portfolio;
 
 /// <summary>
 /// Raised when a blotter action would break a deterministic desk rule (board-lot

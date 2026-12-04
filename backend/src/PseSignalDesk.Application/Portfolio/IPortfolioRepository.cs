@@ -1,6 +1,6 @@
 using PseSignalDesk.Domain.Entities;
 
-namespace PseSignalDesk.Application.Interfaces;
+namespace PseSignalDesk.Application.Portfolio;
 
 /// <summary>
 /// Persistence boundary for the desk's own book: one capital account plus the open and

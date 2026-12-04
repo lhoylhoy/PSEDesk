@@ -1,7 +1,7 @@
-import type { ForeignFlowStreak, InsiderActivitySummary, StockFundamentals } from '../types/signals';
-import { cn } from '../lib/cn';
-import { formatCompactPeso, formatDate, formatInteger, formatPercent, formatPrice } from '../lib/formatters';
-import { describeForeignStreak, describeInsiderSignal, describeValuationSummary } from '../lib/plainAdvice';
+import type { ForeignFlowStreak, InsiderActivitySummary, StockFundamentals } from '../../types/signals';
+import { cn } from '../../lib/cn';
+import { formatCompactPeso, formatDate, formatInteger, formatPercent, formatPrice } from '../../lib/formatters';
+import { describeForeignStreak, describeInsiderSignal, describeValuationSummary } from '../../lib/plainAdvice';
 
 function FactRow({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (

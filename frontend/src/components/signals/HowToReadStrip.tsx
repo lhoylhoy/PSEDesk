@@ -1,4 +1,4 @@
-import { HOW_TO_READ_STEPS, type HowToReadStepId } from '../lib/howToRead';
+import { HOW_TO_READ_STEPS, type HowToReadStepId } from '../../lib/howToRead';
 
 interface HowToReadStripProps {
   /** Focuses the market call above the list. */

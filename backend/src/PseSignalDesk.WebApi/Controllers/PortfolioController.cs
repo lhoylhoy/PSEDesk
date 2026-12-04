@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Portfolio;
+using PseSignalDesk.Application.Signals;
 
 namespace PseSignalDesk.WebApi.Controllers;
 

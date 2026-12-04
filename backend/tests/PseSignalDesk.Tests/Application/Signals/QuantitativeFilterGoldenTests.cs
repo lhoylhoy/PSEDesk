@@ -1,8 +1,7 @@
-using PseSignalDesk.Application.Models;
-using PseSignalDesk.Application.Services;
 using PseSignalDesk.Domain.Entities;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Tests.Application;
+namespace PseSignalDesk.Tests.Application.Signals;
 
 /// <summary>
 /// The guard for the indicator micro-refactors. Every field of <see cref="StockDailyMetric"/> is

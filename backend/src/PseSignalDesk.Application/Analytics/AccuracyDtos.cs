@@ -1,4 +1,7 @@
-namespace PseSignalDesk.Application.Models;
+using PseSignalDesk.Application.Outcomes;
+using PseSignalDesk.Application.Signals;
+
+namespace PseSignalDesk.Application.Analytics;
 
 /// <summary>
 /// Contract for <c>GET /api/signals/accuracy</c>: one cross-horizon accuracy report that answers

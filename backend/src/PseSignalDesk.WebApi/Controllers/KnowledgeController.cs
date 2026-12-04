@@ -1,8 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using PseSignalDesk.Application.Interfaces;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.WebApi.Services;
+using PseSignalDesk.Application.Knowledge;
 
 namespace PseSignalDesk.WebApi.Controllers;
 

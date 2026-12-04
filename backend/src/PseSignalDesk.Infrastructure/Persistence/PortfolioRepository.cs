@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using PseSignalDesk.Application.Interfaces;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.Portfolio;
 
 namespace PseSignalDesk.Infrastructure.Persistence;
 

@@ -1,9 +1,11 @@
 using System.Text.Json;
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.AI;
+using PseSignalDesk.Application.Research;
+using PseSignalDesk.Application.Signals;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.MarketData;
 
 /// <summary>
 /// Maps between the application models, persisted entities and API DTOs.

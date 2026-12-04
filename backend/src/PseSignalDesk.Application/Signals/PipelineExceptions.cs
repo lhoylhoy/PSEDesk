@@ -1,4 +1,4 @@
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Signals;
 
 /// <summary>
 /// Raised when Ollama Cloud is required but not configured. The API maps this to

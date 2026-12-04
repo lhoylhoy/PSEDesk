@@ -1,9 +1,10 @@
-using PseSignalDesk.Application.Models;
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
 using PseSignalDesk.Domain.Services;
+using PseSignalDesk.Application.Analytics;
+using PseSignalDesk.Application.Research;
 
-namespace PseSignalDesk.Application.Services;
+namespace PseSignalDesk.Application.Portfolio;
 
 /// <summary>
 /// One session's read of the desk's book — account, open trades and the day's metric map —

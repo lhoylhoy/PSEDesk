@@ -1,4 +1,5 @@
 using PseSignalDesk.Infrastructure.MarketData;
+using PseSignalDesk.Infrastructure.MarketData.PseEdge;
 
 namespace PseSignalDesk.Tests.Infrastructure;
 
