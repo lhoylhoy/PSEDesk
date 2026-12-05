@@ -406,6 +406,14 @@ public sealed record VerdictBreakdownDto(
 /// construction — so this is the only block that answers "does acting on the desk make money".
 /// Null until at least one endorsed pick resolves; an empty book is never reported as a 0% win rate.
 /// </summary>
+/// <remarks>
+/// <see cref="DistinctTickers"/> and <see cref="DistinctResolvedTickers"/> exist because the same name
+/// is published in several books and on several consecutive sessions. Counting rows alone lets a
+/// correlated book pose as an independent sample: three horizons on one name, one day, is one bet.
+/// <see cref="ExpectedCalibrationErrorPct"/> is measured on this endorsed subset only, because that is
+/// the subset whose probability the readiness gate grades — the whole-book calibration error stays on
+/// the scorecard's <c>Reliability</c> block.
+/// </remarks>
 public sealed record ActionableRecordDto(
     int Picks,
     int ResolvedCount,
@@ -414,7 +422,11 @@ public sealed record ActionableRecordDto(
     decimal TotalRealizedNetR,
     decimal ProfitFactor,
     int ForecastedCount,
-    decimal BrierScore);
+    decimal BrierScore,
+    // Appended with defaults so responses shaped before the distinct-name split still map.
+    int DistinctTickers = 0,
+    int DistinctResolvedTickers = 0,
+    decimal ExpectedCalibrationErrorPct = 0m);
 
 /// <summary>
 /// One graded pick from the forward-outcome ledger.

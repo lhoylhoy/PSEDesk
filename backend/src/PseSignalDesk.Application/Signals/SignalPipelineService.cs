@@ -248,6 +248,8 @@ public sealed class SignalPipelineService
     /// the wire during this call (so the session date may have been re-dated by the feed), and
     /// <see cref="BarrierStatsByTicker"/> is only valid for <see cref="FanoutHorizon"/>: barrier
     /// geometry is a function of the horizon, and a book never grades itself on another book's bars.
+    /// <see cref="OutcomesGraded"/> makes the forward-outcome pass idempotent across the four books
+    /// a session prices, so one tape grades the ledger once.
     /// </summary>
     private sealed record SessionTape(
         DateOnly RunDate,
@@ -255,7 +257,11 @@ public sealed class SignalPipelineService
         IReadOnlyList<StockDailyMetric> Metrics,
         bool FreshFetch,
         SignalHorizon FanoutHorizon,
-        IReadOnlyDictionary<string, BarrierStatistics>? BarrierStatsByTicker);
+        IReadOnlyDictionary<string, BarrierStatistics>? BarrierStatsByTicker)
+    {
+        /// <summary>True once the ledger has been graded against this tape.</summary>
+        public bool OutcomesGraded { get; set; }
+    }
 
     /// <summary>
     /// One book, fully prepared: its own disclosure window, candidate screen, playbooks, track record
@@ -401,6 +407,51 @@ public sealed class SignalPipelineService
     }
 
     /// <summary>
+    /// Grades every open pick and funnel row in the ledger against the sessions now stored, for all
+    /// four horizons. Runs at most once per session tape and never fails the run: a grading error is
+    /// logged and the ledger stays open rather than costing the desk its live book.
+    /// </summary>
+    /// <remarks>
+    /// The horizon argument is deliberately <c>null</c>. Grading per horizon is what let three of the
+    /// four books go ungraded while only the WEEK book ran: the tape had resolved those picks, but no
+    /// pass ever asked. The cost is bounded — one read of the runs, one read of the stored metrics
+    /// from the earliest open row, and one write per changed row — and it is paid once per session.
+    /// </remarks>
+    private async Task GradeOpenOutcomesAsync(SessionTape tape, CancellationToken cancellationToken)
+    {
+        if (tape.OutcomesGraded)
+        {
+            return;
+        }
+
+        tape.OutcomesGraded = true;
+
+        try
+        {
+            var graded = await _outcomes.ResolveOpenSignalsAsync(horizon: null, cancellationToken);
+
+            if (graded > 0)
+            {
+                _logger.LogInformation(
+                    "Graded {Count} open pick(s) across all four books against the {Date} session.",
+                    graded,
+                    tape.RunDate);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Forward-outcome grading failed before the {Date} run; the ledger stays open.",
+                tape.RunDate);
+        }
+    }
+
+    /// <summary>
     /// Everything one book needs before the model is asked: its own disclosure window, its candidate
     /// screen, its playbooks, its own track record and its order-ticket context, assembled into the
     /// request the engine sees. Pure reads apart from the enrichment calls, so preparing four books
@@ -447,25 +498,12 @@ public sealed class SignalPipelineService
             snapshot.Stage2Count ?? 0,
             snapshot.EvaluatedStockCount ?? metrics.Count);
 
-        // Before grading today's list, grade every earlier pick that now has forward
-        // history. A grading failure must never block a live run.
-        try
-        {
-            var graded = await _outcomes.ResolveOpenSignalsAsync(horizon, cancellationToken);
-
-            if (graded > 0)
-            {
-                _logger.LogInformation("Graded {Count} open {Horizon} picks against the new session.", graded, horizon);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Forward-outcome grading failed before the {Horizon} run; the ledger stays open.", horizon);
-        }
+        // Before grading today's list, grade every earlier pick that now has forward history —
+        // across all four books, not only the one being priced. A desk that runs its WEEK book
+        // every day would otherwise leave its DAY/MONTH/YEAR rows frozen on the day that book last
+        // ran, and a frozen row is not neutral evidence: it hides an outcome the stored tape has
+        // already decided. The pass runs once per tape, because a session prices up to four books.
+        await GradeOpenOutcomesAsync(tape, cancellationToken);
 
         var preScreenContext = await LoadPreScreenInstitutionalContextAsync(runDate, horizonMetrics, cancellationToken);
         // One screen call, two outputs: the capped candidate list the model sees and the disposition

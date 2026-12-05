@@ -92,6 +92,17 @@ function HorizonTableRow({
       </td>
       <td className="tabular py-1.5 text-right text-xs text-fg-muted">
         {endorsed ? `${formatInteger(endorsed.resolvedCount)} / ${formatInteger(endorsed.picks)}` : '—'}
+        {endorsed && endorsed.distinctResolvedTickers != null &&
+        endorsed.distinctResolvedTickers > 0 &&
+        endorsed.distinctResolvedTickers < endorsed.resolvedCount ? (
+          <span
+            className="ml-1 type-eyebrow text-fg-subtle"
+            title={`${formatInteger(endorsed.distinctResolvedTickers)} distinct name(s) behind those graded rows — a name republished in another book or session is a correlated row, not another bet.`}
+          >
+            · {formatInteger(endorsed.distinctResolvedTickers)} name
+            {endorsed.distinctResolvedTickers === 1 ? '' : 's'}
+          </span>
+        ) : null}
       </td>
       <td className="tabular py-1.5 text-right text-xs text-fg-muted">
         {endorsed && endorsed.resolvedCount > 0 ? formatProbability(endorsed.winRate) : '—'}

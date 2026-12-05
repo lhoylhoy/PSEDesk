@@ -84,6 +84,50 @@ public sealed class AccuracyReportServiceTests
     }
 
     [Fact]
+    public async Task BuildAsync_fails_calibration_on_the_endorsed_odds_even_when_the_whole_book_reads_honest()
+    {
+        var repository = new StubSignalRepository();
+
+        // Thirty endorsed losers printed at 45% (Brier 0.2025 — under the 0.25 floor) and thirty
+        // WATCH_ONLY winners printed at the same 45%. The whole book nets out to a 5-point error,
+        // which used to be the number the gate read; the odds the desk actually asked a reader to
+        // act on were 45 points wrong.
+        repository.Runs.Add(BuildRun(
+            count: 30,
+            status: SignalOutcomeStatus.LOSS_STOP,
+            realizedNetR: -1m,
+            winProbability: 0.45m,
+            skippedWinners: 30));
+
+        var report = await BuildAsync(repository);
+        var week = report.Horizons.Single(row => row.Horizon == nameof(SignalHorizon.WEEK));
+
+        Assert.Equal(0.2025m, week.Endorsed!.BrierScore);
+        Assert.Equal(45m, week.Endorsed.ExpectedCalibrationErrorPct);
+        Assert.Equal(5m, week.ExpectedCalibrationErrorPct);
+
+        var gate = GateOf(report, SignalHorizon.WEEK, AccuracyGateNames.CalibrationHonest);
+        Assert.Equal(AccuracyGateStatuses.Fail, gate.Status);
+        Assert.Contains("45.0pp calibration error on the same endorsed set", gate.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BuildAsync_counts_distinct_names_in_the_sample_size_gate()
+    {
+        var repository = new StubSignalRepository();
+        repository.Runs.Add(BuildRepeatedNameRun());
+
+        var report = await BuildAsync(repository);
+        var gate = GateOf(report, SignalHorizon.WEEK, AccuracyGateNames.SampleSize);
+
+        // Three graded rows, two companies, and one of them printed twice: the gate stays PENDING on
+        // rows (that is what it has always promised) but it says out loud how much is repetition.
+        Assert.Equal(AccuracyGateStatuses.Pending, gate.Status);
+        Assert.Contains("3 endorsed pick(s) graded across 2 distinct name(s)", gate.Detail, StringComparison.Ordinal);
+        Assert.Contains("correlated rows, not independent bets", gate.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task BuildAsync_lets_the_newest_stored_benchmark_decide_whether_the_llm_beats_the_quant_screen()
     {
         var repository = new StubSignalRepository();
@@ -216,11 +260,50 @@ public sealed class AccuracyReportServiceTests
     private static SignalRun BuildLossRun(int count) =>
         BuildRun(count, SignalOutcomeStatus.LOSS_STOP, realizedNetR: -1m, winProbability: 0.90m);
 
+    /// <summary>Three graded endorsed rows over two companies: one name is published twice.</summary>
+    private static SignalRun BuildRepeatedNameRun()
+    {
+        SignalItem Item(string ticker, int rank, decimal probability, decimal realizedNetR) => new()
+        {
+            Ticker = ticker,
+            Rank = rank,
+            ConvictionScore = 80,
+            EntryPrice = 100m,
+            StopLoss = 95m,
+            TargetPrice = 110m,
+            RiskRewardRatio = 2m,
+            Thesis = "Breakout on volume.",
+            DeviationReason = string.Empty,
+            WinProbability = probability,
+            EdgeVerdict = EdgeVerdict.SMALL_SIZE,
+            OutcomeStatus = SignalOutcomeStatus.LOSS_STOP,
+            RealizedNetR = realizedNetR,
+            OutcomeExitPrice = 95m,
+            OutcomeDate = RunDate.AddDays(5),
+            BarsHeld = 3
+        };
+
+        return new SignalRun
+        {
+            Id = 1,
+            RunDate = RunDate,
+            Horizon = SignalHorizon.WEEK,
+            CreatedAtUtc = DateTime.UtcNow,
+            Items = new List<SignalItem>
+            {
+                Item("AEV", 1, 0.30m, -1m),
+                Item("AEV", 2, 0.31m, -1m),
+                Item("MER", 3, 0.29m, -1m)
+            }
+        };
+    }
+
     private static SignalRun BuildRun(
         int count,
         SignalOutcomeStatus status,
         decimal realizedNetR,
-        decimal winProbability)
+        decimal winProbability,
+        int skippedWinners = 0)
     {
         var items = Enumerable.Range(0, count)
             .Select(index => new SignalItem
@@ -243,6 +326,33 @@ public sealed class AccuracyReportServiceTests
                 BarsHeld = 3
             })
             .ToList();
+
+        // The names the desk told the reader to skip, graded on the same print. They count in the
+        // all-picks headline and in the book-level calibration error; they must not count in the
+        // endorsed record or in the gate that judges it.
+        if (skippedWinners > 0)
+        {
+            items.AddRange(Enumerable.Range(0, skippedWinners)
+                .Select(index => new SignalItem
+                {
+                    Ticker = $"S{index:00}",
+                    Rank = count + index + 1,
+                    ConvictionScore = 40,
+                    EntryPrice = 100m,
+                    StopLoss = 95m,
+                    TargetPrice = 110m,
+                    RiskRewardRatio = 2m,
+                    Thesis = "Same tape, told to skip.",
+                    DeviationReason = string.Empty,
+                    WinProbability = winProbability,
+                    EdgeVerdict = EdgeVerdict.WATCH_ONLY,
+                    OutcomeStatus = SignalOutcomeStatus.WIN_TARGET,
+                    RealizedNetR = 2m,
+                    OutcomeExitPrice = 110m,
+                    OutcomeDate = RunDate.AddDays(5),
+                    BarsHeld = 3
+                }));
+        }
 
         return new SignalRun
         {

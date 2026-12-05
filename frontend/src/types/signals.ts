@@ -856,6 +856,12 @@ export interface ActionableRecord {
   profitFactor: number;
   forecastedCount: number;
   brierScore: number;
+  /** Different companies across every endorsed pick — the same name in four books is one idea. */
+  distinctTickers?: number;
+  /** Different companies across the graded endorsed rows, so repetition is not read as sample size. */
+  distinctResolvedTickers?: number;
+  /** Calibration error over the endorsed forecasts only, in probability points. */
+  expectedCalibrationErrorPct?: number;
 }
 
 /**

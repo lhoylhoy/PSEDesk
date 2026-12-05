@@ -180,3 +180,35 @@ The two engine-level defects above were fixed after this audit was written:
 
 The verdict is unchanged: there is still no resolved endorsed record, so the desk remains unproven. The
 odds it publishes are now honest about how much evidence stands behind them.
+## Remediation applied (2026-12-05, twentieth pass) — the report audited against itself
+
+The desk's returned signals were re-audited against the live ledger (11 runs, 97 picks over 20 tickers, 716 funnel
+rows, 4 trained models, 6 stored sessions) and the report's own verdict — **FAILING** — was confirmed and
+explained. 22 of 97 picks are graded: 2 wins (12.5%, Wilson CI 3.5–36%), mean −0.65 R, PF 0.26. The endorsed
+record is 0-for-4 across 2 distinct names at −1.00 R/pick; the mean printed probability is 0.288 against a
+realized 0.125. `LLM_BEATS_QUANT` fails on the live ledger (LLM 13.3% / −0.611 R versus quant 25.0% / −0.414 R at
+ρ = 0.9405), and all four learned models are `IsActive = 0` with held-out expectancy of −0.247 / −0.063 / −0.143 /
+−0.046 R.
+
+Two defects made the report *under-count* rather than over-count, and both are fixed:
+
+1. **Horizon-scoped grading froze three books.** The pre-run pass graded only the horizon being priced, so once
+   runs became WEEK-only the DAY/MONTH/YEAR rows stopped resolving against a tape that had already settled them
+   (a DAY pick holding ≈ +1.5 R still read `OPEN`). `SignalPipelineService.GradeOpenOutcomesAsync` now grades all
+   four books once per session tape (`ResolveOpenSignalsAsync(horizon: null)`, `SessionTape.OutcomesGraded`).
+2. **The calibration gate measured two populations.** Profit Brier came from the endorsed subset; ECE came from
+   the whole book, which includes the `WATCH_ONLY` rows the desk told the reader to skip. That pairing printed
+   16.3 pp against a 10 pp ceiling while the endorsed sets were 18.9–35.4 pp off. Both legs now read the endorsed
+   subset, and the book figure is quoted as context instead of deciding the gate.
+
+The endorsed record also stopped hiding its correlation: `DistinctTickers` / `DistinctResolvedTickers` are
+published, named in the `SAMPLE_SIZE` detail, and printed in the accuracy panel. The threshold still counts rows
+— that is a separate decision — but 4 graded rows can no longer be read as 4 bets.
+
+Still open, in the order that would move the verdict: the tape stores one bar per name per session and only six
+sessions, so the 3-bar DAY window is reachable while the 42/126-bar MONTH/YEAR windows are not and recent runs
+produced **zero** endorsed rows; stored picks predate rule set `f05ee27` and carry no pricing-rule version, so the
+old endorsed cohort cannot be separated from the new one (only 3 of the 20 graded picks would be endorsed today,
+all 3 still `OPEN`); and `PseiClose` / `PseiSma50` / `PseiSma200` are `0.0` on every snapshot, so the
+market-direction block should read `unmeasurable` rather than 0.0%.
+

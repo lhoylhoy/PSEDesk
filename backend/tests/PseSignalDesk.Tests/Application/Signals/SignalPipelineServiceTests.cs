@@ -375,6 +375,70 @@ public sealed class SignalPipelineServiceTests
             Assert.Single(dto.Items).BearCase);
     }
 
+    [Fact]
+    public async Task RunAsync_grades_open_picks_from_every_book_not_only_the_one_it_prices()
+    {
+        var repository = new FakeSignalRepository();
+
+        // A DAY book from four sessions ago. The DAY window is three bars and its entry-wait window
+        // is one, so by 2026-11-26 the tape had already decided this pick — but from 2026-11-27 on
+        // the desk only runs its WEEK book. Before this fix no pass ever asked, and the row sat OPEN
+        // while the accuracy report counted it as unmeasured.
+        var dayPick = BuildPriorItem("AAA", 1, entry: 104m, stop: 100m, target: 115m);
+        dayPick.OutcomeStatus = SignalOutcomeStatus.OPEN;
+        dayPick.WinProbability = 0.40m;
+        dayPick.EdgeVerdict = EdgeVerdict.SMALL_SIZE;
+
+        repository.AddRun(new SignalRun
+        {
+            Id = 7,
+            RunDate = DayOne,
+            Horizon = SignalHorizon.DAY,
+            CreatedAtUtc = DayOne.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+            RawModelResponseJson = "{}",
+            Items = new List<SignalItem> { dayPick }
+        });
+
+        repository.Metrics[DayTwo] = new List<StockDailyMetric>
+        {
+            BuildMetric(DayTwo, "AAA", close: 104m, score: 90)
+        };
+        repository.Metrics[DayTwo.AddDays(1)] = new List<StockDailyMetric>
+        {
+            BuildMetric(DayTwo.AddDays(1), "AAA", close: 106m, score: 90)
+        };
+        repository.Metrics[DayTwo.AddDays(2)] = new List<StockDailyMetric>
+        {
+            BuildMetric(DayTwo.AddDays(2), "AAA", close: 108m, score: 90)
+        };
+
+        var session = DayTwo.AddDays(3);
+        repository.Snapshots[session] = BuildSnapshot(session);
+        repository.Metrics[session] = new List<StockDailyMetric>
+        {
+            BuildMetric(session, "AAA", close: 104m, score: 90),
+            BuildMetric(session, "BBB", close: 46m, score: 70)
+        };
+
+        var engine = new FakeSignalEngine(new OllamaSignalOutput
+        {
+            Top10 =
+            {
+                BuildPick("AAA", entry: 100m, stop: 95m, target: 115m),
+                BuildPick("BBB", entry: 45m, stop: 43m, target: 52m)
+            }
+        });
+
+        await CreatePipeline(repository, engine).RunAsync(session, SignalHorizon.WEEK);
+
+        // One grading pass, and it reached the DAY book the WEEK run did not price.
+        Assert.Equal(1, repository.ResolvedOutcomeCalls);
+        var graded = Assert.Single(repository.ResolvedItems);
+        Assert.Equal("AAA", graded.Ticker);
+        Assert.Equal(SignalOutcomeStatus.EXPIRED_WIN, graded.OutcomeStatus);
+        Assert.True(graded.RealizedNetR is > 0m);
+    }
+
     private static SignalPipelineService CreatePipeline(
         ISignalRepository repository,
         IOllamaSignalEngine engine,

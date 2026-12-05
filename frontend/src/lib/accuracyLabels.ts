@@ -31,11 +31,11 @@ export function describeGate(gate: string): string {
 export function explainGate(gate: string): string {
   switch (gate) {
     case 'SAMPLE_SIZE':
-      return 'At least 30 endorsed picks — TRADE or SMALL_SIZE — must be graded before a win rate is evidence rather than noise.';
+      return 'At least 30 endorsed picks — TRADE or SMALL_SIZE — must be graded before a win rate is evidence rather than noise. The same name republished in several books or sessions is a correlated row, not an independent bet.';
     case 'POSITIVE_EXPECTANCY':
       return 'The average endorsed pick must make money after the round-trip fees. A high hit rate with negative expectancy still loses.';
     case 'CALIBRATION_HONEST':
-      return 'The published probability must be honest: profit Brier at or below 0.25 and calibration error at or below 10 points.';
+      return 'The published probability must be honest on the picks the desk asked you to take: profit Brier at or below 0.25 and calibration error at or below 10 points, both measured on the endorsed set.';
     case 'LLM_BEATS_QUANT':
       return 'The model must match or beat the deterministic Quant screen on top-three win rate and mean realized R, measured on a stored benchmark or the live ledger.';
     case 'HOLDOUT_EDGE':

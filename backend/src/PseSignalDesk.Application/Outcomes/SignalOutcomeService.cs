@@ -691,7 +691,10 @@ public sealed class SignalOutcomeService
                     MidpointRounding.AwayFromZero),
                 ProfitFactorOf(endorsedResolved),
                 endorsedForecasted.Count,
-                BrierScoreOf(endorsedForecasted));
+                BrierScoreOf(endorsedForecasted),
+                DistinctTickerCount(endorsed),
+                DistinctTickerCount(endorsedResolved),
+                ExpectedCalibrationErrorPct(endorsedForecasted));
 
         var recentResolved = resolved
             .OrderByDescending(entry => entry.Item.OutcomeDate ?? entry.Run.RunDate)
@@ -1049,6 +1052,19 @@ public sealed class SignalOutcomeService
 
         return decimal.Round(rho, 4, MidpointRounding.AwayFromZero);
     }
+
+    /// <summary>
+    /// How many different companies a slice of the ledger actually represents. The desk republishes
+    /// the same tape in four books and on consecutive sessions, so counting rows overstates the
+    /// evidence: AEV in DAY, WEEK and YEAR on one run date is three rows and one bet. The accuracy
+    /// report quotes both numbers so a reader can see the difference instead of inferring it.
+    /// </summary>
+    private static int DistinctTickerCount(IReadOnlyList<(SignalRun Run, SignalItem Item)> picks) =>
+        picks
+            .Select(entry => entry.Item.Ticker)
+            .Where(ticker => !string.IsNullOrWhiteSpace(ticker))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
 
     private static decimal WinRateOf(IReadOnlyList<(SignalRun Run, SignalItem Item)> picks)
     {

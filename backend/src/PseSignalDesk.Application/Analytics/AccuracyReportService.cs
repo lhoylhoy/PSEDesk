@@ -201,14 +201,23 @@ public sealed class AccuracyReportService
     private static ReadinessGateDto BuildSampleSizeGate(SignalScorecardDto scorecard)
     {
         var resolved = scorecard.ActionableRecord?.ResolvedCount ?? 0;
+        var names = scorecard.ActionableRecord?.DistinctResolvedTickers ?? 0;
         var status = resolved >= MinimumResolvedEndorsedPicks
             ? AccuracyGateStatuses.Pass
             : AccuracyGateStatuses.Pending;
 
-        return new ReadinessGateDto(
-            AccuracyGateNames.SampleSize,
-            status,
-            $"{resolved} endorsed pick(s) graded; {MinimumResolvedEndorsedPicks} needed before a win rate is evidence.");
+        // Rows and ideas are not the same thing: the same name printed in several books on one day
+        // is one bet. The count that decides the gate stays rows (that is what the gate always
+        // promised), but the detail says how much of it is repetition so nobody reads 30 rows as
+        // 30 independent trials.
+        var detail = resolved == 0
+            ? $"{MinimumResolvedEndorsedPicks} endorsed pick(s) must resolve before a win rate is evidence."
+            : names < resolved
+                ? $"{resolved} endorsed pick(s) graded across {names} distinct name(s) — repeated names are " +
+                  $"correlated rows, not independent bets; {MinimumResolvedEndorsedPicks} needed."
+                : $"{resolved} endorsed pick(s) graded; {MinimumResolvedEndorsedPicks} needed before a win rate is evidence.";
+
+        return new ReadinessGateDto(AccuracyGateNames.SampleSize, status, detail);
     }
 
     private static ReadinessGateDto BuildExpectancyGate(SignalScorecardDto scorecard)
@@ -246,11 +255,17 @@ public sealed class AccuracyReportService
         }
 
         var brier = record.BrierScore;
-        var ece = scorecard.Reliability?.ExpectedCalibrationErrorPct ?? 0m;
-        var passed = brier <= MaximumHonestBrierScore && ece <= MaximumHonestCalibrationErrorPct;
+
+        // Both legs are measured on the endorsed subset: the question is whether the number the desk
+        // told a reader to act on was honest, not whether the WATCH_ONLY rows it told them to skip
+        // were. The whole-book error is quoted beside it so the two readings cannot be confused.
+        var endorsedEce = record.ExpectedCalibrationErrorPct;
+        var bookEce = scorecard.Reliability?.ExpectedCalibrationErrorPct ?? 0m;
+        var passed = brier <= MaximumHonestBrierScore && endorsedEce <= MaximumHonestCalibrationErrorPct;
         var detail =
             $"{FormatScore(brier)} profit Brier on {forecasted} endorsed forecast(s) and " +
-            $"{FormatPct(ece)}pp calibration error across the book. Honest means " +
+            $"{FormatPct(endorsedEce)}pp calibration error on the same endorsed set " +
+            $"({FormatPct(bookEce)}pp across the whole book). Honest means " +
             $"Brier <= {FormatScore(MaximumHonestBrierScore)} and error <= " +
             $"{FormatPct(MaximumHonestCalibrationErrorPct)}pp.";
 
@@ -417,9 +432,11 @@ public sealed class AccuracyReportService
             row => (row.Endorsed?.BrierScore ?? 0m) * (row.Endorsed?.ForecastedCount ?? 0)) / forecasted;
         weightedBrier = decimal.Round(weightedBrier, 4, MidpointRounding.AwayFromZero);
 
+        // The endorsed error, not the book error: the gate is about the odds the desk published for
+        // the picks it told a reader to take.
         var worstEce = rows
             .Where(row => (row.Endorsed?.ForecastedCount ?? 0) > 0)
-            .Select(row => row.ExpectedCalibrationErrorPct)
+            .Select(row => row.Endorsed!.ExpectedCalibrationErrorPct)
             .DefaultIfEmpty(0m)
             .Max();
 
@@ -430,7 +447,7 @@ public sealed class AccuracyReportService
             AccuracyGateNames.CalibrationHonest,
             passed ? AccuracyGateStatuses.Pass : AccuracyGateStatuses.Fail,
             $"{FormatScore(weightedBrier)} profit Brier across {forecasted} endorsed forecast(s); " +
-            $"worst book-level calibration error {FormatPct(worstEce)}pp.");
+            $"worst book-level endorsed calibration error {FormatPct(worstEce)}pp.");
     }
 
     private static ReadinessGateDto CombineGate(

@@ -334,6 +334,87 @@ public sealed class SignalOutcomeServiceTests
     }
 
     [Fact]
+    public async Task BuildScorecardAsync_counts_distinct_names_so_repeated_rows_are_not_read_as_independent_bets()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Runs.Add(new SignalRun
+        {
+            Id = 1,
+            RunDate = RunDate,
+            Horizon = SignalHorizon.WEEK,
+            CreatedAtUtc = DateTime.UtcNow,
+            Items = new List<SignalItem>
+            {
+                BuildGradedItem("IMI", 0.30m, SignalOutcomeStatus.WIN_TARGET, 1.80m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(2)),
+                BuildGradedItem("MER", 0.35m, SignalOutcomeStatus.LOSS_STOP, -1m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(5))
+            }
+        });
+        var stillOpen = BuildGradedItem("GTCAP", 0.31m, SignalOutcomeStatus.OPEN, 0m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(7));
+        stillOpen.RealizedNetR = null;
+
+        repository.Runs.Add(new SignalRun
+        {
+            Id = 2,
+            RunDate = RunDate.AddDays(5),
+            Horizon = SignalHorizon.WEEK,
+            CreatedAtUtc = DateTime.UtcNow,
+            Items = new List<SignalItem>
+            {
+                // The same name republished a session later: a second row, not a second bet.
+                BuildGradedItem("IMI", 0.28m, SignalOutcomeStatus.WIN_TARGET, 1.78m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(7)),
+                // Still working, so it is a name in the book but not yet a graded row.
+                stillOpen
+            }
+        });
+
+        var scorecard = await new SignalOutcomeService(repository).BuildScorecardAsync(SignalHorizon.WEEK);
+        var actionable = Assert.IsType<ActionableRecordDto>(scorecard.ActionableRecord);
+
+        Assert.Equal(4, actionable.Picks);
+        Assert.Equal(3, actionable.ResolvedCount);
+        Assert.Equal(3, actionable.DistinctTickers);
+        Assert.Equal(2, actionable.DistinctResolvedTickers);
+
+        // The row count still decides the win rate; the distinct count is what says how much of it
+        // is the same tape sold twice.
+        Assert.Equal(0.6667m, actionable.WinRate);
+    }
+
+    [Fact]
+    public async Task BuildScorecardAsync_measures_calibration_error_on_the_endorsed_set_only()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Runs.Add(new SignalRun
+        {
+            Id = 1,
+            RunDate = RunDate,
+            Horizon = SignalHorizon.WEEK,
+            CreatedAtUtc = DateTime.UtcNow,
+            Items = new List<SignalItem>
+            {
+                // The desk told the reader to take this one at 60% and it lost: the endorsed odds were
+                // 60 points wrong.
+                BuildGradedItem("ENDORSED", 0.60m, SignalOutcomeStatus.LOSS_STOP, -1m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(5)),
+                // The desk told the reader to skip this one, at the same printed 60%, and it won. Its
+                // outcome says nothing about the endorsement, so it must not soften that reading.
+                BuildGradedItem("SKIPPED", 0.60m, SignalOutcomeStatus.WIN_TARGET, 1.9m, EdgeVerdict.WATCH_ONLY, RunDate.AddDays(2))
+            }
+        });
+
+        var scorecard = await new SignalOutcomeService(repository).BuildScorecardAsync(SignalHorizon.WEEK);
+        var actionable = Assert.IsType<ActionableRecordDto>(scorecard.ActionableRecord);
+
+        Assert.Equal(1, actionable.ForecastedCount);
+        Assert.Equal(0.36m, actionable.BrierScore);
+        Assert.Equal(60m, actionable.ExpectedCalibrationErrorPct);
+
+        // The whole book — one win and one loss at the same printed 60% — reads as only 10 points
+        // off, which is exactly why the readiness gate may not use it to judge an endorsed claim.
+        Assert.Equal(2, scorecard.Reliability!.ForecastedCount);
+        Assert.Equal(10m, scorecard.Reliability.ExpectedCalibrationErrorPct);
+    }
+
+    [Fact]
     public async Task BuildScorecardAsync_reports_no_endorsed_record_until_an_endorsed_pick_resolves()
     {
         var repository = new FakeSignalRepository();

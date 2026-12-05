@@ -2,8 +2,17 @@
 
 **Status snapshot:** 2026-12-02 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, a **graded screening-funnel audit** (every name the screen evaluates is stored with the disposition that refused it and graded in R), benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
 
-**Latest verification:** **817 backend tests green + 1 skipped (818 total) / 115 frontend tests green**
-(2026-12-05; nineteenth pass — **AI ↔ App Logic signal-accuracy handoff tightened across Phases 1–3**: `PromptEvalService` hybrid parity with server-edge hints + `ApplyAtrStopFloor` + `VerdictTier` sorting; request-aware `SignalJsonParser.ValidateAgainstRequest` wired into `OllamaSignalEngine`'s single corrective retry; `ProbabilisticEdgeService` bear-tape `<20%` breadth cash-preservation gate, per-horizon EV noise floor, asymmetric conviction-tilt guard, and `VerdictReason` surfaced on `SignalItemDto` + `AdviceCardList`; `BuildFastExtractionPrompt` sorted by `HorizonScore` up to 25 names with cross-book session union; per-candidate `PortfolioConstraintNote` from `BookSizingSnapshot`; funnel-inclusive `QuantTop3` attribution in `RankingQualityDto` and `FUNNEL_FEEDBACK` in `DeskMemorySummary`. Zero DB migrations, zero goldens moved, `PRAGMA integrity_check` `ok`. Before it, the 2026-12-04 **six-phase repository reorganisation** — folders, composition root and
+**Latest verification:** **822 backend tests green + 1 skipped (823 total) / 115 frontend tests green**
+(2026-12-05; twentieth pass — **the signal-accuracy report audited against the live ledger, and the two defects
+that made it under-count fixed**: (1) `SignalPipelineService.GradeOpenOutcomesAsync` grades **all four books** once
+per session tape (`ResolveOpenSignalsAsync(horizon: null)`, `SessionTape.OutcomesGraded`), because horizon-scoped
+grading had frozen DAY/MONTH/YEAR since 2026-11-27 while only WEEK ran; (2) `CALIBRATION_HONEST` now reads
+**endorsed** Brier *and* **endorsed** `ExpectedCalibrationErrorPct` (`ActionableRecordDto`), instead of pairing an
+endorsed Brier with the whole-book ECE; (3) `ActionableRecordDto` publishes `DistinctTickers` /
+`DistinctResolvedTickers` and the `SAMPLE_SIZE` detail plus `AccuracyBenchmarkPanel` name how much of a graded book
+is repetition. Audit verdict unchanged and confirmed: **FAILING** (22/97 graded, 12.5% wins, −0.65 R, PF 0.26;
+endorsed 0-for-4 across 2 names at −1.00 R). Zero migrations, zero goldens moved; the working DB was not written.
+Before it, the 2026-12-05 nineteenth pass — **AI ↔ App Logic signal-accuracy handoff tightened across Phases 1–3**: `PromptEvalService` hybrid parity with server-edge hints + `ApplyAtrStopFloor` + `VerdictTier` sorting; request-aware `SignalJsonParser.ValidateAgainstRequest` wired into `OllamaSignalEngine`'s single corrective retry; `ProbabilisticEdgeService` bear-tape `<20%` breadth cash-preservation gate, per-horizon EV noise floor, asymmetric conviction-tilt guard, and `VerdictReason` surfaced on `SignalItemDto` + `AdviceCardList`; `BuildFastExtractionPrompt` sorted by `HorizonScore` up to 25 names with cross-book session union; per-candidate `PortfolioConstraintNote` from `BookSizingSnapshot`; funnel-inclusive `QuantTop3` attribution in `RankingQualityDto` and `FUNNEL_FEEDBACK` in `DeskMemorySummary`. Before it, the 2026-12-04 **six-phase repository reorganisation** — folders, composition root and
 controller split only, zero behaviour change, evidence in the section below. Before it, the 2026-12-02
 **accuracy & AI-test report** — `PromptEvalRuns` persists every
 LLM-versus-Quant benchmark, `GET /api/signals/accuracy` answers "can any of this be trusted yet?" across
@@ -25,6 +34,39 @@ and the model's own ranking stop being unfalsifiable (backend was 773+1 before i
 2026-12-01 calibration-semantics + outcome-cause pass: `WinProbability` is graded only against the event
 it actually names, “profitable after fees”, through one `SignalOutcomeSemantics` seam, and every
 resolution records a deterministic `SignalOutcomeCause`. **No golden snapshot moved.**)
+
+## Signal-accuracy audit & the two measurement defects (2026-12-05 — "are the returned signals actually accurate?")
+
+The question was answered from the stored ledger alone (read-only `pse_signals.db`: 11 runs, 97 picks over 20
+tickers, 716 funnel rows, 4 trained models, 6 sessions) and the report's own verdict — **FAILING** — was confirmed:
+22 of 97 picks graded, 2 wins (12.5%, Wilson CI 3.5–36%), mean −0.65 R, PF 0.26; endorsed record 0-for-4 across 2
+distinct names at −1.00 R/pick; mean printed `p = 0.288` against a realized 0.125; `LLM_BEATS_QUANT` fails live
+(LLM 13.3% / −0.611 R vs quant 25.0% / −0.414 R, ρ = 0.9405); all four learned models `IsActive = 0` with
+held-out expectancy −0.247 / −0.063 / −0.143 / −0.046 R. Two defects made the report *under-count* and are fixed:
+
+| Change | Where | Evidence |
+| --- | --- | --- |
+| Grading runs over **all four books**, once per session tape (`ResolveOpenSignalsAsync(horizon: null)`, `SessionTape.OutcomesGraded`, failure still logged-and-swallowed) | `Signals/SignalPipelineService.cs` (`GradeOpenOutcomesAsync`) | new test `RunAsync_grades_open_picks_from_every_book_not_only_the_one_it_prices` — a DAY pick from 11-23 grades to `EXPIRED_WIN` during a 11-27 WEEK run (0 grading calls before the fix) |
+| `CALIBRATION_HONEST` reads **endorsed** Brier *and* **endorsed** ECE; the book figure is quoted, not used | `Analytics/AccuracyReportService.cs` (`BuildCalibrationGate`, `BuildOverallCalibrationGate`) | `BuildAsync_fails_calibration_on_the_endorsed_odds_even_when_the_whole_book_reads_honest` — endorsed ECE 45 pp vs book ECE 5 pp, gate `FAIL` |
+| `ActionableRecordDto` gains `DistinctTickers`, `DistinctResolvedTickers`, `ExpectedCalibrationErrorPct` (defaulted) | `Signals/SignalDtos.cs`, `Outcomes/SignalOutcomeService.cs` (`DistinctTickerCount`) | 4 picks / 3 resolved / 3 names / 2 graded names in `BuildScorecardAsync_counts_distinct_names_…`; 60 pp endorsed vs 10 pp book ECE in `…_measures_calibration_error_on_the_endorsed_set_only` |
+| `SAMPLE_SIZE` detail names the repetition; panel prints `· N names`; gate copy says "measured on the endorsed set" | `AccuracyReportService.BuildSampleSizeGate`, `AccuracyBenchmarkPanel.tsx`, `lib/accuracyLabels.ts`, `types/signals.ts` | `BuildAsync_counts_distinct_names_in_the_sample_size_gate` |
+
+- **Live proof on a copy of the ledger** (never the working DB): `GET /api/signals/accuracy` → `FAILING`, endorsed
+  ECE DAY 28.9 / WEEK 35.4 / YEAR 18.9 pp (book 26.2 / 13.1 / 19.5), `HOLDOUT_EDGE FAIL` on all four books;
+  `GET /api/signals/scorecard?horizon=DAY` → endorsed `picks 3 / resolved 1 / distinctTickers 3 /
+  distinctResolvedTickers 1 / expectedCalibrationErrorPct 28.9`. Ledger unchanged by the boot (22 graded / 97
+  picks / 716 funnel rows identical before and after).
+- **Verified:** `dotnet build` 0 warnings / 0 errors; `dotnet test` **822 passed + 1 skipped (823)**; frontend
+  `npm test` **115/115**, `npm run build` (tsc + vite) clean; no migration, no golden touched.
+- **Known issues / next (in the order that would move the verdict):** (1) tape density — one bar per name per run
+  date over six sessions, so the 42/126-bar MONTH/YEAR windows cannot complete and recent runs produced **zero**
+  endorsed rows, which is why `SAMPLE_SIZE` cannot advance; (2) no pricing-rule version is stored on
+  `SignalItem`/`SignalFunnelEntry`, so picks from before `f05ee27` cannot be separated from the current gate (only
+  3 of the 20 graded picks would be endorsed today, all still `OPEN`) — either stamp a rule version or recompute
+  the endorsed flag at read time; (3) `SAMPLE_SIZE` still counts rows, not distinct bets; (4) the PSEi index feed
+  is dark (`PseiClose`/`Sma50`/`Sma200` = 0.0 on all six snapshots), so `MarketDirectionAccuracyDto` should report
+  `unmeasurable` instead of 0.0% over 0 resolved calls; (5) `MONTH` has no endorsed resolved pick at all, so its
+  `POSITIVE_EXPECTANCY` leg rests on the all-picks book.
 
 ## Repository reorganisation verification (2026-12-04 — six behaviour-preserving phases)
 
@@ -78,7 +120,8 @@ the JSON left the process. This pass stores the benchmark and publishes one cros
 | `AccuracyBenchmarkPanel` as the fifth scorecard tab | `frontend/src/components/AccuracyBenchmarkPanel.tsx`, `ScorecardDialog.tsx` | `signalsApi.accuracy` + `evalLlmHistory`, `queryKeys.accuracy` (60 s) / `evalHistory` (30 s) |
 
 - **A gate may only pass on evidence that exists.** `SAMPLE_SIZE` (≥ 30 graded endorsed picks),
-  `POSITIVE_EXPECTANCY`, `CALIBRATION_HONEST` (profit Brier ≤ 0.25, ECE ≤ 10 pp),
+  `POSITIVE_EXPECTANCY`, `CALIBRATION_HONEST` (profit Brier ≤ 0.25 and ECE ≤ 10 pp — since 2026-12-05 both
+  legs are measured on the *endorsed* subset; the whole-book ECE is only quoted),
   `LLM_BEATS_QUANT` and `HOLDOUT_EDGE`. Missing measurement is `PENDING`; `FAIL` means the evidence
   exists and points the wrong way; `UNPROVEN` is "nothing failed, not everything is measured yet".
 - **Endorsed record only.** Every gate reads `TRADE + SMALL_SIZE` rows through `SignalOutcomeSemantics`;
