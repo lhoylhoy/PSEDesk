@@ -220,7 +220,8 @@ public sealed record SignalCandidateInput(
     ForeignFlowStreakDto? ForeignFlowStreak = null,
     TickerResearchNoteSummaryDto? ResearchNotes = null,
     PeerValuationContextDto? PeerValuation = null,
-    IReadOnlyList<DisclosureExcerptDto>? DisclosureExcerpts = null);
+    IReadOnlyList<DisclosureExcerptDto>? DisclosureExcerpts = null,
+    string? PortfolioConstraintNote = null);
 
 public sealed record PriorSignalInput(
     string Ticker,

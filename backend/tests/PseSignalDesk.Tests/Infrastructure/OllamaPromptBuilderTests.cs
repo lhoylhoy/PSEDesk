@@ -838,6 +838,81 @@ public sealed class OllamaPromptBuilderTests
         Assert.DoesNotContain(" | cause ", legacySegment, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void BuildFastExtractionPrompt_orders_by_horizon_score_and_covers_beyond_top_12()
+    {
+        var template = BuildRequest(marketFlow: null, candidateFlow: null).Candidates[0];
+        var candidates = Enumerable.Range(1, 14)
+            .Select(i => template with
+            {
+                Ticker = $"T{i:00}",
+                QuantPreScore = 90 - i,
+                HorizonScore = 80m - i,
+                Disclosures = Array.Empty<StockDisclosure>()
+            })
+            .Concat(new[]
+            {
+                template with
+                {
+                    Ticker = "FUND15",
+                    QuantPreScore = 40,
+                    HorizonScore = 96m,
+                    Disclosures = new[]
+                    {
+                        new StockDisclosure(TradeDate, "Major expansion capex disclosed", "Material")
+                    }
+                }
+            })
+            .ToList();
+
+        var request = BuildRequest(marketFlow: null, candidateFlow: null) with
+        {
+            Horizon = SignalHorizon.MONTH,
+            Candidates = candidates
+        };
+
+        var fastPrompt = OllamaPromptBuilder.BuildFastExtractionPrompt(request);
+
+        Assert.Contains("- FUND15 |", fastPrompt, StringComparison.Ordinal);
+        Assert.Contains("- T14 |", fastPrompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildUserPrompt_renders_portfolio_constraint_note_and_funnel_feedback()
+    {
+        var baseline = BuildRequest(marketFlow: null, candidateFlow: null);
+        var constrainedCandidate = baseline.Candidates[0] with
+        {
+            PortfolioConstraintNote = "sector Industrial at cap (2/2, 35%/35%)"
+        };
+
+        var request = baseline with
+        {
+            Candidates = new[] { constrainedCandidate },
+            DeskMemory = new DeskMemorySummary(
+                "WEEK", 4, 0.50m, 0.25m, 0.20m, -2.0m,
+                Array.Empty<SectorMemoryDto>(),
+                Array.Empty<SectorMemoryDto>(),
+                Array.Empty<LearnedFactorWeightDto>(),
+                Array.Empty<LossPostMortemDto>(),
+                Array.Empty<WinPostMortemDto>(),
+                new FunnelMemoryFeedbackDto(
+                    PickedGraded: 4,
+                    PickedAvgR: 0.25m,
+                    SkippedGraded: 3,
+                    SkippedAvgR: 0.85m,
+                    TopMissedWinners: new[] { "BDO (+1.90R, rank #2)" },
+                    TopAvoidedLosses: new[] { "AEV (-1.00R, rank #5)" }))
+        };
+
+        var prompt = OllamaPromptBuilder.BuildUserPrompt(request);
+
+        Assert.Contains("portfolio constraint: sector Industrial at cap (2/2, 35%/35%)", prompt, StringComparison.Ordinal);
+        Assert.Contains("FUNNEL_FEEDBACK: picked avg +0.25R (4 graded) vs skipped candidates avg +0.85R (3 graded)", prompt, StringComparison.Ordinal);
+        Assert.Contains("missed winners: BDO (+1.90R, rank #2)", prompt, StringComparison.Ordinal);
+        Assert.Contains("avoided losses: AEV (-1.00R, rank #5)", prompt, StringComparison.Ordinal);
+    }
+
     private static OllamaSignalRequest BuildRequest(decimal? marketFlow, decimal? candidateFlow) =>
         new(
             TradeDate,

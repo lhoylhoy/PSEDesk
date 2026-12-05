@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Domain.Services;
 using PseSignalDesk.Application.AI;
 
 namespace PseSignalDesk.Application.Signals;
@@ -180,6 +182,88 @@ public sealed class SignalJsonParser
         }
 
         return new SignalSessionParseResult(books, errors, json);
+    }
+
+    /// <summary>
+    /// Validates a structurally valid model output against the candidate universe and deterministic
+    /// PSE microstructure gates (DAY static band, ATR stop floor, and per-horizon net R:R) so the
+    /// single corrective retry can repair hallucinated tickers or tight-stop rejections before
+    /// <see cref="SignalPipelineService"/> discards them silently.
+    /// </summary>
+    public IReadOnlyList<string> ValidateAgainstRequest(OllamaSignalOutput output, OllamaSignalRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.Candidates.Count == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        var errors = new List<string>();
+        var profile = HorizonProfile.For(request.Horizon);
+        var candidateByTicker = request.Candidates
+            .ToDictionary(c => c.Ticker.Trim().ToUpperInvariant(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var pick in output.Top10)
+        {
+            var ticker = (pick.Ticker ?? string.Empty).Trim().ToUpperInvariant();
+            if (ticker.Length == 0)
+            {
+                continue;
+            }
+
+            if (!candidateByTicker.TryGetValue(ticker, out var candidate))
+            {
+                errors.Add($"{ticker}: ticker is not in CANDIDATES; only choose from the provided candidate list.");
+                continue;
+            }
+
+            var plan = profile.Horizon == SignalHorizon.DAY
+                ? PseBoardLotService.NormalizeTradePlanWithinStaticLimits(
+                    candidate.ClosePrice,
+                    pick.EntryPrice,
+                    pick.StopLoss,
+                    pick.TargetPrice)
+                : PseBoardLotService.NormalizeTradePlan(pick.EntryPrice, pick.StopLoss, pick.TargetPrice);
+
+            var flooredStop = PseBoardLotService.ApplyAtrStopFloor(
+                plan.Entry,
+                plan.StopLoss,
+                candidate.Atr14,
+                profile.AtrStopMultiplier);
+
+            if (flooredStop < plan.StopLoss)
+            {
+                plan = profile.Horizon == SignalHorizon.DAY
+                    ? PseBoardLotService.NormalizeTradePlanWithinStaticLimits(
+                        candidate.ClosePrice,
+                        plan.Entry,
+                        flooredStop,
+                        plan.Target)
+                    : PseBoardLotService.NormalizeTradePlan(plan.Entry, flooredStop, plan.Target);
+            }
+
+            if (profile.RequireNetRewardRisk)
+            {
+                var netRr = PseBoardLotService.ComputeNetRiskReward(plan.Entry, plan.StopLoss, plan.Target);
+                if (netRr < profile.MinimumNetRiskReward)
+                {
+                    errors.Add(string.Format(
+                        CultureInfo.InvariantCulture,
+                        "{0}: after the {1} {2:0.##}x ATR stop floor (stop {3:0.###}), net reward-to-risk is {4:0.00} " +
+                        "which is below the {5:0.00} minimum; widen target_price or choose another candidate.",
+                        ticker,
+                        profile.Horizon,
+                        profile.AtrStopMultiplier,
+                        plan.StopLoss,
+                        netRr,
+                        profile.MinimumNetRiskReward));
+                }
+            }
+        }
+
+        return errors;
     }
 
     /// <summary>

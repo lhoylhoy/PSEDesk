@@ -115,17 +115,21 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine, IOllamaSignalSessi
 
         var completion = await SendRankingChatAsync(messages, _options.RequestTimeoutSeconds, cancellationToken);
         var parse = _parser.Parse(completion.Content);
+        var semanticErrors = parse.IsSuccess
+            ? _parser.ValidateAgainstRequest(parse.Output!, enriched)
+            : Array.Empty<string>();
         var retryCount = completion.RetryCount;
 
-        if (!parse.IsSuccess)
+        if (!parse.IsSuccess || semanticErrors.Count > 0)
         {
+            var retryErrors = !parse.IsSuccess ? parse.Errors : semanticErrors;
             _logger.LogWarning(
                 "Ollama Cloud response failed validation ({Errors}). Sending one corrective retry.",
-                string.Join(" | ", parse.Errors));
+                string.Join(" | ", retryErrors));
 
             retryCount++;
             messages.Add(new ChatMessage("assistant", completion.Content));
-            messages.Add(new ChatMessage("user", OllamaPromptBuilder.BuildCorrectionPrompt(parse.Errors, enriched)));
+            messages.Add(new ChatMessage("user", OllamaPromptBuilder.BuildCorrectionPrompt(retryErrors, enriched)));
 
             completion = await SendRankingChatAsync(messages, _options.RequestTimeoutSeconds, cancellationToken);
             retryCount += completion.RetryCount;
@@ -199,19 +203,21 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine, IOllamaSignalSessi
 
         var completion = await SendSessionChatAsync(messages, cancellationToken);
         var parse = _parser.ParseSession(completion.Content, session.Horizons);
+        var sessionSemanticErrors = CollectSessionSemanticErrors(parse, session);
         var retryCount = completion.RetryCount;
 
-        if (!parse.IsSuccess)
+        if (!parse.IsSuccess || sessionSemanticErrors.Count > 0)
         {
+            var retryErrors = parse.Errors.Concat(sessionSemanticErrors).ToList();
             _logger.LogWarning(
                 "The session answer failed validation ({Errors}). Sending one corrective retry.",
-                string.Join(" | ", parse.Errors));
+                string.Join(" | ", retryErrors));
 
             retryCount++;
             messages.Add(new ChatMessage("assistant", completion.Content));
             messages.Add(new ChatMessage(
                 "user",
-                OllamaPromptBuilder.BuildSessionCorrectionPrompt(parse.Errors, session)));
+                OllamaPromptBuilder.BuildSessionCorrectionPrompt(retryErrors, session)));
 
             completion = await SendSessionChatAsync(messages, cancellationToken);
             retryCount += completion.RetryCount;
@@ -257,6 +263,32 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine, IOllamaSignalSessi
         }
 
         return new OllamaSessionResult(parse.Books, metadata);
+    }
+
+    private IReadOnlyList<string> CollectSessionSemanticErrors(
+        SignalSessionParseResult parse,
+        OllamaSessionRequest session)
+    {
+        if (parse.Books.Count == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        var errors = new List<string>();
+        foreach (var book in session.Books)
+        {
+            if (!parse.Books.TryGetValue(book.Horizon, out var output))
+            {
+                continue;
+            }
+
+            foreach (var error in _parser.ValidateAgainstRequest(output, book))
+            {
+                errors.Add($"{book.Horizon}: {error}");
+            }
+        }
+
+        return errors;
     }
 
     private async Task ArchivePromptAsync(
@@ -801,30 +833,35 @@ public sealed class OllamaSignalEngine : IOllamaSignalEngine, IOllamaSignalSessi
         }
     }
     /// <summary>
-    /// One screening pass for the whole session. The note is built from the book with the widest
-    /// candidate table (the most names the desk screened) and then attached to every book: paying the
-    /// cheap model once per book would give back what the batch just saved, and the note is about the
-    /// session's disclosures rather than about a single horizon.
+    /// One screening pass for the whole session. Deduplicates the candidates across every book in
+    /// the session so horizon-promoted names (e.g. fundamental MONTH/YEAR picks) are never missed,
+    /// then attaches the single screening note to every book.
     /// </summary>
     private async Task<(OllamaSessionRequest Session, string? Summary)> EnrichSessionWithFastExtractionAsync(
         OllamaSessionRequest session,
         CancellationToken cancellationToken)
     {
-        if (!_options.HasFastExtractionModel || _fastExtractionUnavailable)
+        if (!_options.HasFastExtractionModel || _fastExtractionUnavailable || session.Books.Count == 0)
         {
             return (session, null);
         }
 
-        var widest = session.Books
-            .OrderByDescending(book => book.Candidates.Count)
-            .FirstOrDefault();
+        var mergedCandidates = session.Books
+            .SelectMany(book => book.Candidates)
+            .GroupBy(c => c.Ticker, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group
+                .OrderByDescending(c => c.Disclosures.Count + (c.DisclosureExcerpts?.Count ?? 0))
+                .ThenByDescending(c => c.HorizonScore ?? c.QuantPreScore)
+                .First())
+            .ToList();
 
-        if (widest is null || widest.Candidates.Count == 0)
+        if (mergedCandidates.Count == 0)
         {
             return (session, null);
         }
 
-        var enriched = await EnrichWithFastExtractionAsync(widest, cancellationToken);
+        var representative = session.Books[0] with { Candidates = mergedCandidates };
+        var enriched = await EnrichWithFastExtractionAsync(representative, cancellationToken);
         var summary = enriched.FastExtractionSummary;
 
         if (string.IsNullOrWhiteSpace(summary))

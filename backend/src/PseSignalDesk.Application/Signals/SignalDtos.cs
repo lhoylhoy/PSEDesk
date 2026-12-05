@@ -144,7 +144,10 @@ public sealed record SignalItemDto(
     // the stop, a stop inside its ATR floor, a trap filed after entry, a sector drawdown…). "NONE"
     // while the pick is still open and on rows persisted before the diagnosis existed, so the
     // terminal can hide it rather than invent a cause.
-    string OutcomeCause = "NONE");
+    string OutcomeCause = "NONE",
+    // Deterministic explanation when EdgeVerdict is WATCH_ONLY (cash preservation, noise floor,
+    // conviction guard, or non-positive EV). Derived server-side so stored runs render cleanly.
+    string? VerdictReason = null);
 
 public sealed record SignalDropDto(
     string Ticker,
@@ -449,7 +452,12 @@ public sealed record RankingQualityDto(
     decimal ModelTop3AverageRealizedNetR,
     int QuantTop3Resolved,
     decimal QuantTop3WinRate,
-    decimal QuantTop3AverageRealizedNetR);
+    decimal QuantTop3AverageRealizedNetR,
+    // Funnel-inclusive Quant Top-3 metrics: grades #1-#3 quant candidates even when the LLM
+    // skipped them, while leaving SignalScorecardDto KPIs and ActionableRecord untouched.
+    int FunnelQuantTop3Resolved = 0,
+    decimal FunnelQuantTop3WinRate = 0m,
+    decimal FunnelQuantTop3AverageRealizedNetR = 0m);
 
 /// <summary>
 /// Forward-outcome scorecard for one horizon: win rate, expectancy, profit factor,

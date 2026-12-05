@@ -23,7 +23,9 @@ public sealed record HorizonProfile(
     IReadOnlyList<string> PreferredCategories,
     int ForwardWindowBars,
     decimal TargetNetRiskReward,
-    decimal MinimumExpectedValueR)
+    decimal MinimumExpectedValueR,
+    decimal SmallSizeMinimumExpectedValueR = 0.06m,
+    decimal SmallSizeProbabilityBuffer = 0.015m)
 {
     public const decimal DefaultMinimumNetRiskReward = 2.0m;
 
@@ -61,7 +63,9 @@ public sealed record HorizonProfile(
             PreferredCategories: new[] { "TECHNICAL", "MOMENTUM", "RISK", "POSITION_SIZING" },
             ForwardWindowBars: 3,
             TargetNetRiskReward: 2.0m,
-            MinimumExpectedValueR: 0.20m),
+            MinimumExpectedValueR: 0.20m,
+            SmallSizeMinimumExpectedValueR: 0.08m,
+            SmallSizeProbabilityBuffer: 0.015m),
         new HorizonProfile(
             SignalHorizon.WEEK,
             Mission:
@@ -79,7 +83,9 @@ public sealed record HorizonProfile(
             PreferredCategories: new[] { "TECHNICAL", "MOMENTUM", "RISK", "POSITION_SIZING" },
             ForwardWindowBars: 10,
             TargetNetRiskReward: 1.5m,
-            MinimumExpectedValueR: 0.15m),
+            MinimumExpectedValueR: 0.15m,
+            SmallSizeMinimumExpectedValueR: 0.06m,
+            SmallSizeProbabilityBuffer: 0.015m),
         new HorizonProfile(
             SignalHorizon.MONTH,
             Mission:
@@ -98,7 +104,9 @@ public sealed record HorizonProfile(
             PreferredCategories: new[] { "FUNDAMENTAL", "VALUE", "GROWTH", "MACRO", "SECTOR_ROTATION" },
             ForwardWindowBars: 42,
             TargetNetRiskReward: 1.6m,
-            MinimumExpectedValueR: 0.20m),
+            MinimumExpectedValueR: 0.20m,
+            SmallSizeMinimumExpectedValueR: 0.08m,
+            SmallSizeProbabilityBuffer: 0.015m),
         new HorizonProfile(
             SignalHorizon.YEAR,
             Mission:
@@ -117,7 +125,9 @@ public sealed record HorizonProfile(
             PreferredCategories: new[] { "FUNDAMENTAL", "VALUE", "GROWTH", "MACRO" },
             ForwardWindowBars: 126,
             TargetNetRiskReward: 1.8m,
-            MinimumExpectedValueR: 0.25m)
+            MinimumExpectedValueR: 0.25m,
+            SmallSizeMinimumExpectedValueR: 0.10m,
+            SmallSizeProbabilityBuffer: 0.015m)
     };
 
     public static HorizonProfile For(SignalHorizon horizon) =>

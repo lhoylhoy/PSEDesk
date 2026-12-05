@@ -32,6 +32,15 @@ public sealed record WinPostMortemDto(
     string OutcomeStatus,
     string? Thesis = null);
 
+/// <summary>Compact feedback contrasting picks against candidates the model skipped in the funnel.</summary>
+public sealed record FunnelMemoryFeedbackDto(
+    int PickedGraded,
+    decimal PickedAvgR,
+    int SkippedGraded,
+    decimal SkippedAvgR,
+    IReadOnlyList<string> TopMissedWinners,
+    IReadOnlyList<string> TopAvoidedLosses);
+
 /// <summary>
 /// The desk's memory of its own results, fed back into the model prompt. It is computed from
 /// the stored forward ledger only — never from the model's claims — so the prompt can say
@@ -48,7 +57,8 @@ public sealed record DeskMemorySummary(
     IReadOnlyList<SectorMemoryDto> WorstSectors,
     IReadOnlyList<LearnedFactorWeightDto> TopFactors,
     IReadOnlyList<LossPostMortemDto> RecentStopOuts,
-    IReadOnlyList<WinPostMortemDto>? RecentWinners = null)
+    IReadOnlyList<WinPostMortemDto>? RecentWinners = null,
+    FunnelMemoryFeedbackDto? FunnelFeedback = null)
 {
     public static DeskMemorySummary Empty(string horizon) => new(
         horizon,

@@ -14,9 +14,9 @@ import {
   computePlanPercentages,
   describeEntryTiming,
   describeNextStep,
-  describePlainVerdict,
   describePriceDeltaTone,
   describeSignalRow,
+  describeWatchOnlyReason,
   type PlainOrderGuide,
 } from '../../lib/plainAdvice';
 import { companyLabel } from '../../lib/pseNicknames';
@@ -29,6 +29,8 @@ import { InfoTip } from '../ui/InfoTip';
 interface AdviceCardListProps {
   items: SignalItem[];
   horizon: Horizon;
+  /** Cash reserve percentage the desk recommends for this run (0–100). */
+  recommendedCashPct?: number;
   /** The stored session being read; the heading names it instead of saying "today". */
   runDate?: string | null;
   /** True while a session other than the newest one is on screen. */
@@ -483,7 +485,7 @@ function WatchList({ items, onSelect }: { items: SignalItem[]; onSelect: (ticker
                   </p>
                 ) : null}
                 <p className="type-caption measure mt-1.5 text-fg-muted simple-note">
-                  {describePlainVerdict(item.edgeVerdict).explanation}
+                  {describeWatchOnlyReason(item)}
                 </p>
               </li>
             );
@@ -502,11 +504,19 @@ function WatchList({ items, onSelect }: { items: SignalItem[]; onSelect: (ticker
  * Nothing here is recomputed — a row only renames server fields, and the modal formats the
  * server order ticket.
  */
-export function AdviceCardList({ items, horizon, runDate, historical = false, onSelect }: AdviceCardListProps) {
+export function AdviceCardList({
+  items,
+  horizon,
+  recommendedCashPct,
+  runDate,
+  historical = false,
+  onSelect,
+}: AdviceCardListProps) {
   const meta = horizonMeta[horizon];
   const buyable = items.filter((item) => item.edgeVerdict !== 'WATCH_ONLY');
   const watchOnly = items.filter((item) => item.edgeVerdict === 'WATCH_ONLY');
   const nextStep = describeNextStep({ buyableCount: buyable.length, watchOnlyCount: watchOnly.length });
+  const cashPreservation = (recommendedCashPct ?? 0) >= 95;
 
   return (
     <section className="panel @container overflow-hidden">
@@ -536,6 +546,21 @@ export function AdviceCardList({ items, horizon, runDate, historical = false, on
         </span>
         <span className="measure">{nextStep}</span>
       </p>
+
+      {cashPreservation ? (
+        <div
+          role="status"
+          className="mx-4 mb-3 rounded-xl border border-amber-400/35 bg-amber-400/8 px-4 py-3 sm:mx-5"
+        >
+          <p className="type-body font-semibold text-amber-300 simple-copy">
+            Watchlist Posture — Cash Preservation ({Math.round(recommendedCashPct ?? 100)}% cash)
+          </p>
+          <p className="type-caption measure mt-1 text-fg-muted simple-note">
+            Market participation is weak, so the desk keeps names on watch rather than sizing fresh positions into a
+            headwind.
+          </p>
+        </div>
+      ) : null}
 
       {buyable.length === 0 ? (
         <div className="mx-4 mb-4 rounded-xl border border-dashed border-line/80 bg-ink-950/40 px-5 py-8 text-center sm:mx-5">

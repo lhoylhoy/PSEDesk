@@ -27,6 +27,7 @@ public static class SignalRunMapper
         IReadOnlyDictionary<string, TickerResearchNoteSummaryDto>? researchNotesByTicker = null,
         bool reused = false)
     {
+        var profile = HorizonProfile.For(run.Horizon);
         var items = run.Items
             .OrderBy(i => i.Rank)
             .Select(item =>
@@ -125,7 +126,8 @@ public static class SignalRunMapper
                     insiders,
                     foreignStreak,
                     researchNotes,
-                    item.OutcomeCause.ToString());
+                    item.OutcomeCause.ToString(),
+                    ResolveVerdictReason(run, item, profile));
             })
             .ToList();
 
@@ -201,5 +203,31 @@ public static class SignalRunMapper
         {
             return Array.Empty<string>();
         }
+    }
+
+    private static string? ResolveVerdictReason(SignalRun run, SignalItem item, HorizonProfile profile)
+    {
+        if (item.EdgeVerdict != EdgeVerdict.WATCH_ONLY)
+        {
+            return null;
+        }
+
+        if (run.RecommendedCashPct >= 95m && run.BreadthAboveSma50Pct is decimal breadth && breadth < 20m)
+        {
+            return "Bearish tape cash-preservation gate (<20% breadth above 50D).";
+        }
+
+        if (item.ExpectedValueR <= 0m)
+        {
+            return "Expected value after fees is non-positive.";
+        }
+
+        if (item.ExpectedValueR < profile.SmallSizeMinimumExpectedValueR ||
+            item.WinProbability < item.BreakEvenWinRate + profile.SmallSizeProbabilityBuffer)
+        {
+            return "Expected value or win probability sits inside the noise floor.";
+        }
+
+        return "Setup did not clear the edge noise floor before LLM conviction tilt.";
     }
 }

@@ -420,6 +420,8 @@ export interface SignalItem {
    * rows graded before the diagnosis existed.
    */
   outcomeCause?: SignalOutcomeCause | string;
+  /** Server-derived reason when `edgeVerdict === 'WATCH_ONLY'` (cash preservation, noise floor, etc.). */
+  verdictReason?: string | null;
   /** Server-sized order ticket for this pick, null when the account has no equity. */
   orderTicket?: OrderTicket | null;
   /** The four-step exit roadmap; null on runs persisted before it existed. */

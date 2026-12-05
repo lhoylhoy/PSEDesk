@@ -34,7 +34,7 @@ public sealed class OllamaSignalEngineTests
               "conviction_score": 88,
               "entry_price": 506.5,
               "stop_loss": 473.2,
-              "target_price": 575.0,
+              "target_price": 590.0,
               "thesis": "Breakout above the resistance shelf on 2.4x volume.",
               "bear_case": "A close under 473 invalidates the breakout."
             }
@@ -293,7 +293,7 @@ public sealed class OllamaSignalEngineTests
               "conviction_score": 88,
               "entry_price": 506.5,
               "stop_loss": 473.2,
-              "target_price": 575.0
+              "target_price": 590.0
             }
           ],
           "dropped_from_yesterday": []
@@ -360,7 +360,7 @@ public sealed class OllamaSignalEngineTests
                     "conviction_score": 88,
                     "entry_price": 506.5,
                     "stop_loss": 473.2,
-                    "target_price": 575.0
+                    "target_price": 590.0
                   }
                 ],
                 "dropped_from_yesterday": []
@@ -449,6 +449,106 @@ public sealed class OllamaSignalEngineTests
         Assert.Equal(1, reasoningCalls);
         Assert.True(result.Metadata.FastExtractionApplied);
         Assert.Equal(4, result.Books.Count);
+    }
+
+    [Fact]
+    public async Task GenerateSignalAsync_retries_once_when_pick_is_not_in_candidates()
+    {
+        const string hallucinatedPayload = """
+            {
+              "top_10": [
+                {
+                  "ticker": "FAKE",
+                  "bear_case": "A close under 95 invalidates the setup.",
+                  "thesis": "Not in the screened candidate table.",
+                  "conviction_score": 82,
+                  "entry_price": 100.0,
+                  "stop_loss": 95.0,
+                  "target_price": 115.0
+                }
+              ],
+              "dropped_from_yesterday": []
+            }
+            """;
+
+        var handler = new CapturingHandler((_, call) =>
+            call == 1 ? ChatOk(hallucinatedPayload) : ChatOk(ValidPayload));
+        var engine = CreateEngine(handler);
+
+        var result = await engine.GenerateSignalAsync(BuildRequest());
+
+        Assert.Equal(2, handler.Bodies.Count);
+        Assert.Equal(1, result.Metadata.RetryCount);
+        Assert.Equal("ICT", Assert.Single(result.Output.Top10).Ticker);
+        Assert.Contains("FAKE: ticker is not in CANDIDATES", handler.Bodies[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GenerateSessionAsync_unions_candidates_across_books_for_fast_extraction()
+    {
+        var dayBook = BuildRequest() with { Horizon = SignalHorizon.DAY };
+        var monthCandidate = dayBook.Candidates[0] with
+        {
+            Ticker = "ALI",
+            CompanyName = "Ayala Land, Inc.",
+            HorizonScore = 91m,
+            Disclosures = new[]
+            {
+                new StockDisclosure(new DateOnly(2026, 11, 24), "Ayala Land Q3 earnings beat", "Earnings")
+            }
+        };
+        var monthBook = dayBook with
+        {
+            Horizon = SignalHorizon.MONTH,
+            Candidates = new[] { monthCandidate }
+        };
+
+        var session = new OllamaSessionRequest(new DateOnly(2026, 11, 24), new[] { dayBook, monthBook });
+        string? capturedFastPrompt = null;
+
+        var handler = new CapturingHandler((document, _) =>
+        {
+            var model = document.RootElement.GetProperty("model").GetString();
+            if (string.Equals(model, FastModel, StringComparison.Ordinal))
+            {
+                capturedFastPrompt = document.RootElement.GetProperty("messages")[1].GetProperty("content").GetString();
+                return ChatOk("""{"summary": "ALI reported earnings growth; ICT steady."}""");
+            }
+
+            const string monthBook = """
+                {
+                  "top_10": [
+                    {
+                      "ticker": "ALI",
+                      "bear_case": "A close below 30 breaks support.",
+                      "thesis": "Earnings catalyst.",
+                      "conviction_score": 82,
+                      "entry_price": 32.0,
+                      "stop_loss": 30.0,
+                      "target_price": 38.0
+                    }
+                  ],
+                  "dropped_from_yesterday": []
+                }
+                """;
+            var payload = "{\"DAY\": " + SessionBookPayload + ", \"MONTH\": " + monthBook + "}";
+            return ChatOk(payload);
+        });
+
+        var engine = CreateEngine(handler, new OllamaCloudOptions
+        {
+            BaseUrl = "https://ollama.test",
+            ApiKey = "test-key",
+            Model = ReasoningModel,
+            FastExtractionModel = FastModel
+        });
+
+        var result = await engine.GenerateSessionAsync(session);
+
+        Assert.NotNull(capturedFastPrompt);
+        Assert.Contains("- ICT |", capturedFastPrompt, StringComparison.Ordinal);
+        Assert.Contains("- ALI |", capturedFastPrompt, StringComparison.Ordinal);
+        Assert.Equal(2, result.Books.Count);
     }
 
     /// <summary>

@@ -584,6 +584,11 @@ public static class OllamaPromptBuilder
                 builder.AppendLine($"   trap flags: {string.Join(", ", traps)}");
             }
 
+            if (!string.IsNullOrWhiteSpace(candidate.PortfolioConstraintNote))
+            {
+                builder.AppendLine($"   portfolio constraint: {candidate.PortfolioConstraintNote}");
+            }
+
             builder.AppendLine(
                 candidate.Disclosures.Count == 0
                     ? "   disclosures: none"
@@ -835,6 +840,26 @@ public static class OllamaPromptBuilder
                            $"stop {Money(stopOut.StopLoss)}, {Signed(stopOut.RealizedNetR)}R, {stopOut.BarsHeld} bars{cause}{thesis}{bear})";
                 })));
         }
+
+        if (memory is { FunnelFeedback: { SkippedGraded: > 0 } funnel })
+        {
+            var funnelParts = new List<string>
+            {
+                $"picked avg {Signed(funnel.PickedAvgR)}R ({funnel.PickedGraded} graded) vs skipped candidates avg {Signed(funnel.SkippedAvgR)}R ({funnel.SkippedGraded} graded)"
+            };
+
+            if (funnel.TopMissedWinners.Count > 0)
+            {
+                funnelParts.Add($"missed winners: {string.Join(", ", funnel.TopMissedWinners)}");
+            }
+
+            if (funnel.TopAvoidedLosses.Count > 0)
+            {
+                funnelParts.Add($"avoided losses: {string.Join(", ", funnel.TopAvoidedLosses)}");
+            }
+
+            builder.AppendLine($"FUNNEL_FEEDBACK: {string.Join(" | ", funnelParts)}");
+        }
     }
 
     private static void AppendBookContext(StringBuilder builder, PromptBookContextDto? book)
@@ -958,7 +983,14 @@ public static class OllamaPromptBuilder
         builder.AppendLine($"PSE trading date {request.TradeDate:yyyy-MM-dd}, regime {request.Regime}.");
         builder.AppendLine("Summarise the structural situation for the screened candidates below.");
 
-        foreach (var candidate in request.Candidates.OrderByDescending(c => c.QuantPreScore).Take(12))
+        var screened = request.Candidates
+            .OrderByDescending(c => HasDisclosureContext(c) ? 1 : 0)
+            .ThenByDescending(c => c.HorizonScore ?? c.QuantPreScore)
+            .ThenByDescending(c => c.AvgTurnover20dPhp)
+            .ThenBy(c => c.Ticker, StringComparer.Ordinal)
+            .Take(25);
+
+        foreach (var candidate in screened)
         {
             var traps = candidate.TrapFlags is { Count: > 0 } flags ? string.Join(", ", flags) : "none";
 
@@ -986,6 +1018,11 @@ public static class OllamaPromptBuilder
 
         return builder.ToString();
     }
+
+    private static bool HasDisclosureContext(SignalCandidateInput candidate) =>
+        candidate.Disclosures.Count > 0 ||
+        (candidate.DisclosureExcerpts?.Count ?? 0) > 0 ||
+        (candidate.TrapFlags?.Any(flag => flag != PseTrapFlag.NONE) ?? false);
 
     public static string BuildCorrectionPrompt(IReadOnlyList<string> errors, OllamaSignalRequest request)
     {

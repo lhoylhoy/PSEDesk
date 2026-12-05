@@ -65,6 +65,35 @@ export function describePlainVerdict(verdict: EdgeVerdict | string): PlainVerdic
   return verdictCopy[verdict as EdgeVerdict] ?? verdictCopy.WATCH_ONLY;
 }
 
+/**
+ * Plain-English downgrade explanation for a `WATCH_ONLY` row, mapping the server's
+ * deterministic `verdictReason` without exposing R-multiples or jargon in Simple mode.
+ */
+export function describeWatchOnlyReason(item: Pick<SignalItem, 'edgeVerdict' | 'verdictReason'>): string {
+  const reason = item.verdictReason?.trim();
+  if (!reason) {
+    return describePlainVerdict(item.edgeVerdict).explanation;
+  }
+
+  if (/cash-preservation/i.test(reason)) {
+    return 'Market breadth is too weak right now — staying in cash protects your capital.';
+  }
+
+  if (/before LLM conviction/i.test(reason)) {
+    return 'The setup did not clear the fee-adjusted edge hurdle on its own numbers.';
+  }
+
+  if (/noise floor/i.test(reason)) {
+    return 'The estimated edge is too small to clear normal market noise after broker fees.';
+  }
+
+  if (/non-positive/i.test(reason)) {
+    return describePlainVerdict('WATCH_ONLY').explanation;
+  }
+
+  return reason;
+}
+
 /** Badge styling shared by the friendly verdict pill. */
 export function plainVerdictBadgeClass(verdict: EdgeVerdict | string): string {
   switch (verdict as EdgeVerdict) {

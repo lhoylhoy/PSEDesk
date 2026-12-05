@@ -128,6 +128,66 @@ public sealed class ProbabilisticEdgeServiceTests
     }
 
     [Fact]
+    public void EvaluateSetup_enforces_watch_only_on_bearish_tape_with_collapsed_breadth()
+    {
+        var request = BuildStrongRequest(traps: null) with
+        {
+            MarketRegime = MarketRegime.BEARISH,
+            BreadthAboveSma50Pct = 10m
+        };
+
+        var assessment = _service.EvaluateSetup(request);
+
+        Assert.Equal(EdgeVerdict.WATCH_ONLY, assessment.Verdict);
+        Assert.Contains("cash-preservation", assessment.VerdictReason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void EvaluateSetup_downgrades_noise_floor_expected_value_to_watch_only()
+    {
+        // Just above 0 EV but inside WEEK's 0.06R small-size noise floor.
+        var request = new SetupEdgeRequest(
+            EntryPrice: 100m,
+            StopLoss: 94m,
+            TargetPrice: 110.5m,
+            ConvictionScore: 50m,
+            MarketRegime: MarketRegime.NEUTRAL,
+            Profile: HorizonProfile.For(SignalHorizon.WEEK),
+            EmpiricalWinRate: 0.42m,
+            BreadthAboveSma50Pct: 50m);
+
+        var assessment = _service.EvaluateSetup(request);
+
+        Assert.True(assessment.ExpectedValueR > 0m && assessment.ExpectedValueR < 0.06m);
+        Assert.Equal(EdgeVerdict.WATCH_ONLY, assessment.Verdict);
+        Assert.Contains("noise floor", assessment.VerdictReason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void EvaluateSetup_forbids_conviction_tilt_from_promoting_watch_only_to_small_size()
+    {
+        var neutralRequest = new SetupEdgeRequest(
+            EntryPrice: 100m,
+            StopLoss: 94m,
+            TargetPrice: 110.5m,
+            ConvictionScore: 50m,
+            MarketRegime: MarketRegime.NEUTRAL,
+            Profile: HorizonProfile.For(SignalHorizon.WEEK),
+            EmpiricalWinRate: 0.42m,
+            BreadthAboveSma50Pct: 50m);
+
+        var neutral = _service.EvaluateSetup(neutralRequest);
+        Assert.Equal(EdgeVerdict.WATCH_ONLY, neutral.Verdict);
+
+        // Even with maximum LLM conviction (100 -> +2.5pp), pre-conviction WATCH_ONLY stays WATCH_ONLY.
+        var highConviction = _service.EvaluateSetup(neutralRequest with { ConvictionScore = 100m });
+
+        Assert.True(highConviction.ExpectedValueR >= 0.06m);
+        Assert.Equal(EdgeVerdict.WATCH_ONLY, highConviction.Verdict);
+        Assert.Contains("before LLM conviction", highConviction.VerdictReason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void ComputeBarrierStatistics_classifies_a_profitable_trailed_stop_as_an_exit_not_an_expiry()
     {
         var stats = ProbabilisticEdgeService.ComputeBarrierStatistics(

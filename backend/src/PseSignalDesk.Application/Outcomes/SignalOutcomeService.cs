@@ -992,6 +992,21 @@ public sealed class SignalOutcomeService
             .Where(entry => entry.Item.QuantRank is >= 1 and <= 3)
             .ToList();
 
+        // Funnel-inclusive Quant Top-3: evaluates #1-#3 quant candidates even when the LLM
+        // skipped them, without leaking funnel rows into SignalScorecardDto headline KPIs.
+        var funnelQuantTop3 = runs
+            .SelectMany(run => run.Funnel)
+            .Where(entry => entry.QuantRank is >= 1 and <= 3 &&
+                            SignalOutcomeSemantics.IsGraded(entry.OutcomeStatus, entry.RealizedNetR))
+            .ToList();
+        var funnelQuantWins = funnelQuantTop3.Count(entry => SignalOutcomeSemantics.IsProfitable(entry.OutcomeStatus));
+        var funnelQuantWinRate = funnelQuantTop3.Count == 0
+            ? 0m
+            : decimal.Round((decimal)funnelQuantWins / funnelQuantTop3.Count, 4, MidpointRounding.AwayFromZero);
+        var funnelQuantAvgR = funnelQuantTop3.Count == 0
+            ? 0m
+            : decimal.Round(funnelQuantTop3.Average(entry => entry.RealizedNetR!.Value), 4, MidpointRounding.AwayFromZero);
+
         return new RankingQualityDto(
             measuredRuns.Count,
             picksWithQuantRank,
@@ -1003,7 +1018,10 @@ public sealed class SignalOutcomeService
             AverageRealizedROf(modelTop3),
             quantTop3.Count,
             WinRateOf(quantTop3),
-            AverageRealizedROf(quantTop3));
+            AverageRealizedROf(quantTop3),
+            funnelQuantTop3.Count,
+            funnelQuantWinRate,
+            funnelQuantAvgR);
     }
 
     /// <summary>
@@ -1505,7 +1523,69 @@ public sealed class SignalOutcomeService
             sectors.OrderBy(sector => sector.AverageRealizedNetR).Take(3).ToList(),
             TrainedModelPresenter.ToWeightDtos(model).Take(5).ToList(),
             stopOuts,
-            recentWinners);
+            recentWinners,
+            BuildFunnelFeedback(runs));
+    }
+
+    private static FunnelMemoryFeedbackDto? BuildFunnelFeedback(IReadOnlyList<SignalRun> runs)
+    {
+        var gradedFunnel = runs
+            .SelectMany(run => run.Funnel)
+            .Where(entry => SignalOutcomeSemantics.IsGraded(entry.OutcomeStatus, entry.RealizedNetR))
+            .ToList();
+
+        var skipped = gradedFunnel
+            .Where(entry => entry.Disposition is ScreenDisposition.CANDIDATE_NOT_PICKED
+                or ScreenDisposition.MODEL_DISCARDED_NO_THESIS
+                or ScreenDisposition.MODEL_DISCARDED_NET_RR)
+            .ToList();
+
+        if (skipped.Count == 0)
+        {
+            return null;
+        }
+
+        var picked = gradedFunnel
+            .Where(entry => entry.Disposition == ScreenDisposition.PICKED)
+            .ToList();
+
+        var pickedAvgR = picked.Count == 0
+            ? 0m
+            : decimal.Round(picked.Average(entry => entry.RealizedNetR!.Value), 2, MidpointRounding.AwayFromZero);
+        var skippedAvgR = decimal.Round(skipped.Average(entry => entry.RealizedNetR!.Value), 2, MidpointRounding.AwayFromZero);
+
+        var missedWinners = skipped
+            .Where(entry => entry.RealizedNetR > 0m)
+            .OrderByDescending(entry => entry.RealizedNetR!.Value)
+            .ThenBy(entry => entry.QuantRank ?? int.MaxValue)
+            .Take(2)
+            .Select(FormatFunnelExample)
+            .ToList();
+
+        var avoidedLosses = skipped
+            .Where(entry => entry.RealizedNetR < 0m)
+            .OrderBy(entry => entry.RealizedNetR!.Value)
+            .ThenBy(entry => entry.QuantRank ?? int.MaxValue)
+            .Take(2)
+            .Select(FormatFunnelExample)
+            .ToList();
+
+        return new FunnelMemoryFeedbackDto(
+            picked.Count,
+            pickedAvgR,
+            skipped.Count,
+            skippedAvgR,
+            missedWinners,
+            avoidedLosses);
+    }
+
+    private static string FormatFunnelExample(SignalFunnelEntry entry)
+    {
+        var r = entry.RealizedNetR!.Value;
+        var rText = r.ToString("+0.00;-0.00;0.00", System.Globalization.CultureInfo.InvariantCulture);
+        return entry.QuantRank is int rank
+            ? $"{entry.Ticker} ({rText}R, rank #{rank})"
+            : $"{entry.Ticker} ({rText}R)";
     }
 
     private async Task<IReadOnlyList<SectorMemoryDto>> LoadSectorMemoryAsync(

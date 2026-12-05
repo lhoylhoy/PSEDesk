@@ -31,6 +31,7 @@ import {
   describeSignalRow,
   describeTrimGuidance,
   describeTrustPulse,
+  describeWatchOnlyReason,
   describeWinRate,
   explainScreenDisposition,
   safetyPresetForSettings,
@@ -574,5 +575,33 @@ test('describePositionAction explains TRAIL_STOP_SMA50 in plain English', () => 
   assert.match(sma50Trail.label, /50D/i);
   assert.match(sma50Trail.description, /50-day average/i);
   assert.equal(sma50Trail.urgent, false);
+});
+
+test('describeWatchOnlyReason maps server downgrade causes into plain English', () => {
+  assert.match(
+    describeWatchOnlyReason({
+      edgeVerdict: 'WATCH_ONLY',
+      verdictReason: 'Bearish tape cash-preservation gate (<20% breadth above 50D).',
+    }),
+    /staying in cash protects your capital/i,
+  );
+  assert.match(
+    describeWatchOnlyReason({
+      edgeVerdict: 'WATCH_ONLY',
+      verdictReason: 'Expected value or win probability sits inside the noise floor.',
+    }),
+    /normal market noise after broker fees/i,
+  );
+  assert.match(
+    describeWatchOnlyReason({
+      edgeVerdict: 'WATCH_ONLY',
+      verdictReason: 'Setup did not clear the edge noise floor before LLM conviction tilt.',
+    }),
+    /on its own numbers/i,
+  );
+  assert.equal(
+    describeWatchOnlyReason({ edgeVerdict: 'WATCH_ONLY', verdictReason: null }),
+    describePlainVerdict('WATCH_ONLY').explanation,
+  );
 });
 

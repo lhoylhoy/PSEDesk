@@ -228,6 +228,63 @@ public sealed class BookSizingSnapshot
     }
 
     /// <summary>
+    /// Compact crowding/correlation constraint note for a single candidate in the LLM prompt,
+    /// returning <c>null</c> when the book has no active constraint on that name so empty/flat books
+    /// emit zero extra prompt tokens.
+    /// </summary>
+    public string? DescribeConstraintForPrompt(string? ticker)
+    {
+        if (string.IsNullOrWhiteSpace(ticker) || _openTrades.Count == 0)
+        {
+            return null;
+        }
+
+        var ctx = For(ticker);
+        var notes = new List<string>(4);
+
+        if (ctx.ExistingEntryPrice is decimal)
+        {
+            var rText = ctx.ExistingUnrealizedR is decimal r
+                ? $" ({r.ToString("+0.##;-0.##;0", System.Globalization.CultureInfo.InvariantCulture)}R)"
+                : string.Empty;
+            notes.Add($"already open{rText}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(ctx.Sector) &&
+            (ctx.SectorPositionCount >= ctx.MaxPositionsPerSector ||
+             (ctx.SectorExposurePct is decimal secExp && secExp >= ctx.MaxSectorExposurePct)))
+        {
+            notes.Add(string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                "sector {0} at cap ({1}/{2}, {3:0.#}%/{4:0.#}%)",
+                ctx.Sector,
+                ctx.SectorPositionCount,
+                ctx.MaxPositionsPerSector,
+                ctx.SectorExposurePct ?? 0m,
+                ctx.MaxSectorExposurePct));
+        }
+
+        if (!string.IsNullOrWhiteSpace(ctx.CorporateGroup) &&
+            (ctx.GroupPositionCount >= ctx.MaxPositionsPerGroup ||
+             (ctx.GroupExposurePct is decimal grpExp && grpExp >= ctx.MaxGroupExposurePct)))
+        {
+            notes.Add(string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                "group {0} at cap ({1}/{2})",
+                ctx.CorporateGroup,
+                ctx.GroupPositionCount,
+                ctx.MaxPositionsPerGroup));
+        }
+
+        if (ctx.CorrelationRiskMultiplier < 1m && !string.IsNullOrWhiteSpace(ctx.CorrelationRiskWarning))
+        {
+            notes.Add(ctx.CorrelationRiskWarning);
+        }
+
+        return notes.Count == 0 ? null : string.Join("; ", notes);
+    }
+
+    /// <summary>
     /// Compact portfolio exposure, open heat, and drawdown posture snapshot for the ranking LLM
     /// so sector saturation and open risk are respected before picks are ranked.
     /// </summary>

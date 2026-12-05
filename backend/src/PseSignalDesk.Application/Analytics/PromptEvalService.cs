@@ -178,6 +178,58 @@ public sealed class PromptEvalService
             var breadth = QuantitativeFilterService.ComputeMarketBreadth(dayMetrics);
             var sectorRotation = SectorRotationService.Compute(dayMetrics);
             var playbooks = await RetrievePlaybooksSafeAsync(horizon, candidates, cancellationToken);
+            var candidateInputs = candidates.Select(candidate =>
+            {
+                var quadrant = SectorRotationService.QuadrantFor(sectorRotation, candidate.Sector);
+                var input = MarketDataMapper.ToCandidate(candidate, quadrant, profile);
+
+                if (input.ReferenceEntryPrice is decimal refEntry &&
+                    input.ReferenceStopLoss is decimal refStop &&
+                    input.ReferenceTargetPrice is decimal refTarget &&
+                    refEntry > 0m)
+                {
+                    var tickSpreadPct = PseBoardLotService.ComputeTickSpreadRate(refEntry) * 100m;
+                    var effectiveFeeRate = PseBoardLotService.ComputeEffectiveRoundTripFeeRate(
+                        refEntry,
+                        SignalPipelineService.DefaultPositionBudgetPhp,
+                        candidate.AvgTurnover20dPhp,
+                        candidate.AtrPct);
+
+                    var assessment = _edge.EvaluateSetup(new SetupEdgeRequest(
+                        refEntry,
+                        refStop,
+                        refTarget,
+                        ConvictionScore: 50m,
+                        regime,
+                        profile,
+                        candidate.EmpiricalWinRateFor(horizon),
+                        candidate.RelativeStrength63d,
+                        candidate.VolatilityContractionRatio,
+                        candidate.WeinsteinStage,
+                        breadth.AboveSma50Pct,
+                        PseDisclosureClassifier.DetectTrapFlags(
+                            MarketDataMapper.DeserializeDisclosures(candidate.RecentDisclosuresJson)),
+                        candidate.AtrPct,
+                        candidate.TrailingDividendYieldPct,
+                        quadrant,
+                        tickSpreadPct,
+                        candidate.UpDownVolumeRatio20d,
+                        SlippageInclusiveFeeRate: effectiveFeeRate,
+                        Sector: candidate.Sector,
+                        BarrierStats: barrierStatsByTicker.TryGetValue(candidate.Ticker, out var bStats) && bStats.Trials > 0
+                            ? bStats
+                            : null));
+
+                    input = input with
+                    {
+                        ServerWinProbability = assessment.WinProbability,
+                        ServerExpectedValueR = assessment.ExpectedValueR,
+                        ServerEdgeVerdict = assessment.Verdict.ToString()
+                    };
+                }
+
+                return input;
+            }).ToList();
 
             var request = new OllamaSignalRequest(
                 sessionDate,
@@ -187,10 +239,7 @@ public sealed class PromptEvalService
                 pseiClose,
                 NetForeignFlowPhp: null,
                 batch.UsdPhp,
-                candidates.Select(candidate => MarketDataMapper.ToCandidate(
-                    candidate,
-                    SectorRotationService.QuadrantFor(sectorRotation, candidate.Sector),
-                    profile)).ToList(),
+                candidateInputs,
                 YesterdayTop10: Array.Empty<PriorSignalInput>(),
                 ReferencePlaybooks: playbooks,
                 Breadth: breadth,
@@ -320,6 +369,23 @@ public sealed class PromptEvalService
                     pick.TargetPrice)
                 : PseBoardLotService.NormalizeTradePlan(pick.EntryPrice, pick.StopLoss, pick.TargetPrice);
 
+            var flooredStop = PseBoardLotService.ApplyAtrStopFloor(
+                plan.Entry,
+                plan.StopLoss,
+                metric.Atr14,
+                profile.AtrStopMultiplier);
+
+            if (flooredStop < plan.StopLoss)
+            {
+                plan = profile.Horizon == SignalHorizon.DAY
+                    ? PseBoardLotService.NormalizeTradePlanWithinStaticLimits(
+                        metric.ClosePrice,
+                        plan.Entry,
+                        flooredStop,
+                        plan.Target)
+                    : PseBoardLotService.NormalizeTradePlan(plan.Entry, flooredStop, plan.Target);
+            }
+
             if (profile.RequireNetRewardRisk)
             {
                 var netRr = PseBoardLotService.ComputeNetRiskReward(plan.Entry, plan.StopLoss, plan.Target);
@@ -343,7 +409,7 @@ public sealed class PromptEvalService
             items.Add(item);
         }
 
-        return items;
+        return OrderByVerdictTier(items);
     }
 
     private List<SignalItem> BuildQuantBaselineItems(
@@ -398,8 +464,32 @@ public sealed class PromptEvalService
                 barrierStatsByTicker));
         }
 
-        return items;
+        return OrderByVerdictTier(items);
     }
+
+    private static List<SignalItem> OrderByVerdictTier(List<SignalItem> items)
+    {
+        var ordered = items
+            .Select((item, index) => (Item: item, Index: index))
+            .OrderBy(entry => VerdictTier(entry.Item.EdgeVerdict))
+            .ThenBy(entry => entry.Index)
+            .Select(entry => entry.Item)
+            .ToList();
+
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            ordered[i].Rank = i + 1;
+        }
+
+        return ordered;
+    }
+
+    private static int VerdictTier(EdgeVerdict verdict) => verdict switch
+    {
+        EdgeVerdict.TRADE => 0,
+        EdgeVerdict.SMALL_SIZE => 1,
+        _ => 2
+    };
 
     private SignalItem ScoreItem(
         int rank,

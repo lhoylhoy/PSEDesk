@@ -820,6 +820,7 @@ export default function App() {
                     <AdviceCardList
                       items={items}
                       horizon={horizon}
+                      recommendedCashPct={run.recommendedCashPct}
                       runDate={run.runDate}
                       historical={viewingHistory}
                       onSelect={setActiveTicker}

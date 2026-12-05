@@ -76,6 +76,9 @@ public sealed record EdgeAssessment(
 
     /// <summary>Share of the sample's windows that expired without touching either barrier.</summary>
     public decimal ExpiryRate { get; init; }
+
+    /// <summary>Deterministic server-side reason when a setup is capped at <c>WATCH_ONLY</c>.</summary>
+    public string? VerdictReason { get; init; }
 }
 
 /// <summary>
@@ -592,7 +595,10 @@ public sealed class ProbabilisticEdgeService
 
         if (netReward <= 0m || netRisk <= 0m)
         {
-            return new EdgeAssessment(0m, 0m, breakEven, 0m, 0m, EdgeVerdict.WATCH_ONLY);
+            return new EdgeAssessment(0m, 0m, breakEven, 0m, 0m, EdgeVerdict.WATCH_ONLY)
+            {
+                VerdictReason = "Reward or risk after fees is non-positive."
+            };
         }
 
         var netRiskReward = decimal.Round(netReward / netRisk, 2, MidpointRounding.AwayFromZero);
@@ -789,11 +795,87 @@ public sealed class ProbabilisticEdgeService
 
         probability -= Math.Min(0.045m, softWarnings * 0.015m);
 
+        // Evaluate the pre-conviction baseline before applying LLM conviction tilt so model
+        // optimism can adjust nuance within actionable setups without flipping a WATCH_ONLY
+        // noise-floor setup into SMALL_SIZE.
+        var preConvictionProbability = decimal.Round(Math.Clamp(probability, 0.05m, 0.95m), 4, MidpointRounding.AwayFromZero);
+        var preConvictionPayoff = EvaluatePayoffAndKelly(preConvictionProbability, netRiskReward, request, applyLearnedModel);
+        var preConvictionBlocked = preConvictionPayoff.ExpectedValueR <= 0m ||
+                                   preConvictionPayoff.ExpectedValueR < request.Profile.SmallSizeMinimumExpectedValueR ||
+                                   preConvictionProbability < breakEven + request.Profile.SmallSizeProbabilityBuffer;
+
         // Conviction may tilt the odds by at most +/-2.5 points: it is a weak signal, not
         // the odds themselves.
         var convictionTilt = Math.Clamp((request.ConvictionScore - 50m) / 50m, -1m, 1m) * 0.025m;
         probability = decimal.Round(Math.Clamp(probability + convictionTilt, 0.05m, 0.95m), 4, MidpointRounding.AwayFromZero);
 
+        var (expectedValue, kelly, expectedLossR, expiryRate) = EvaluatePayoffAndKelly(
+            probability,
+            netRiskReward,
+            request,
+            applyLearnedModel);
+
+        // A promoted model also owns how much of full Kelly the desk should stake. The
+        // Quarter-Kelly figure is the neutral reference, so 0.25x leaves it unchanged.
+        if (applyLearnedModel && request.LearnedModel is { } learnedModel && learnedModel.KellyScale > 0m)
+        {
+            kelly = decimal.Round(kelly * learnedModel.KellyScale, 6, MidpointRounding.AwayFromZero);
+        }
+
+        EdgeVerdict verdict;
+        string? verdictReason = null;
+
+        if (request.MarketRegime == MarketRegime.BEARISH &&
+            request.BreadthAboveSma50Pct is decimal breadthPct &&
+            breadthPct < 20m)
+        {
+            verdict = EdgeVerdict.WATCH_ONLY;
+            verdictReason = "Bearish tape cash-preservation gate (<20% breadth above 50D).";
+        }
+        else if (expectedValue <= 0m)
+        {
+            verdict = EdgeVerdict.WATCH_ONLY;
+            verdictReason = "Expected value after fees is non-positive.";
+        }
+        else if (expectedValue < request.Profile.SmallSizeMinimumExpectedValueR ||
+                 probability < breakEven + request.Profile.SmallSizeProbabilityBuffer)
+        {
+            verdict = EdgeVerdict.WATCH_ONLY;
+            verdictReason = "Expected value or win probability sits inside the noise floor.";
+        }
+        else if (preConvictionBlocked)
+        {
+            verdict = EdgeVerdict.WATCH_ONLY;
+            verdictReason = "Setup did not clear the edge noise floor before LLM conviction tilt.";
+        }
+        else if (netRiskReward >= request.Profile.TargetNetRiskReward &&
+                 expectedValue >= request.Profile.MinimumExpectedValueR &&
+                 probability >= breakEven + 0.05m &&
+                 request.MarketRegime != MarketRegime.BEARISH &&
+                 softWarnings == 0)
+        {
+            verdict = EdgeVerdict.TRADE;
+        }
+        else
+        {
+            verdict = EdgeVerdict.SMALL_SIZE;
+        }
+
+        return new EdgeAssessment(netRiskReward, probability, breakEven, expectedValue, kelly, verdict)
+        {
+            LearnedEdgeTilt = learnedTilt,
+            ExpectedLossR = expectedLossR,
+            ExpiryRate = expiryRate,
+            VerdictReason = verdictReason
+        };
+    }
+
+    private static (decimal ExpectedValueR, decimal QuarterKellyFraction, decimal ExpectedLossR, decimal ExpiryRate) EvaluatePayoffAndKelly(
+        decimal probability,
+        decimal netRiskReward,
+        SetupEdgeRequest request,
+        bool applyLearnedModel)
+    {
         var expectedValue = PseBoardLotService.ComputeExpectedValueR(probability, netRiskReward);
         var kelly = PseBoardLotService.ComputeQuarterKellyFraction(probability, netRiskReward);
         var expectedLossR = 1m;
@@ -839,38 +921,7 @@ public sealed class ProbabilisticEdgeService
             }
         }
 
-        // A promoted model also owns how much of full Kelly the desk should stake. The
-        // Quarter-Kelly figure is the neutral reference, so 0.25x leaves it unchanged.
-        if (applyLearnedModel && request.LearnedModel is { } learnedModel && learnedModel.KellyScale > 0m)
-        {
-            kelly = decimal.Round(kelly * learnedModel.KellyScale, 6, MidpointRounding.AwayFromZero);
-        }
-
-        EdgeVerdict verdict;
-
-        if (expectedValue <= 0m)
-        {
-            verdict = EdgeVerdict.WATCH_ONLY;
-        }
-        else if (netRiskReward >= request.Profile.TargetNetRiskReward &&
-                 expectedValue >= request.Profile.MinimumExpectedValueR &&
-                 probability >= breakEven + 0.05m &&
-                 request.MarketRegime != MarketRegime.BEARISH &&
-                 softWarnings == 0)
-        {
-            verdict = EdgeVerdict.TRADE;
-        }
-        else
-        {
-            verdict = EdgeVerdict.SMALL_SIZE;
-        }
-
-        return new EdgeAssessment(netRiskReward, probability, breakEven, expectedValue, kelly, verdict)
-        {
-            LearnedEdgeTilt = learnedTilt,
-            ExpectedLossR = expectedLossR,
-            ExpiryRate = expiryRate
-        };
+        return (expectedValue, kelly, expectedLossR, expiryRate);
     }
 
     /// <summary>

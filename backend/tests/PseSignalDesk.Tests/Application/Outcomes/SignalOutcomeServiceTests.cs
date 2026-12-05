@@ -1272,6 +1272,55 @@ public sealed class SignalOutcomeServiceTests
         Assert.Equal("only 4 of the last 20 sessions traded (minimum 16)", liquidity.TopReasons[0]);
     }
 
+    [Fact]
+    public async Task BuildScorecard_and_DeskMemory_measure_funnel_quant_top3_and_skipped_feedback_without_leaking_kpis()
+    {
+        var repository = new FakeSignalRepository();
+        var picked = BuildGradedItem("ICT", 0.45m, SignalOutcomeStatus.LOSS_STOP, -1.0m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(2));
+        picked.Rank = 1;
+        picked.QuantRank = 4;
+
+        var skippedTop1 = BuildFunnelRow("BDO", ScreenDisposition.CANDIDATE_NOT_PICKED, 50_000_000m, SignalOutcomeStatus.WIN_TARGET, 1.50m, "the model did not rank this candidate");
+        skippedTop1.QuantRank = 1;
+        var skippedTop2 = BuildFunnelRow("ALI", ScreenDisposition.CANDIDATE_NOT_PICKED, 40_000_000m, SignalOutcomeStatus.WIN_TARGET, 2.00m, "the model did not rank this candidate");
+        skippedTop2.QuantRank = 2;
+        var pickedFunnel = BuildFunnelRow("ICT", ScreenDisposition.PICKED, 60_000_000m, SignalOutcomeStatus.LOSS_STOP, -1.0m, "ranked and published in the book");
+        pickedFunnel.QuantRank = 4;
+
+        repository.Runs.Add(new SignalRun
+        {
+            Id = 1,
+            RunDate = RunDate,
+            Horizon = SignalHorizon.WEEK,
+            Items = new List<SignalItem> { picked },
+            Funnel = new List<SignalFunnelEntry> { pickedFunnel, skippedTop1, skippedTop2 }
+        });
+
+        var service = new SignalOutcomeService(repository);
+        var scorecard = await service.BuildScorecardAsync(SignalHorizon.WEEK);
+        var memory = await service.BuildDeskMemoryAsync(SignalHorizon.WEEK);
+
+        // Scorecard headline KPIs and ActionableRecord stay strictly isolated from funnel rows.
+        Assert.Equal(1, scorecard.TotalPicks);
+        Assert.Equal(1, scorecard.ResolvedCount);
+        Assert.Equal(-1.0m, scorecard.ExpectancyR);
+        Assert.Equal(-1.0m, scorecard.ActionableRecord!.AverageRealizedNetR);
+
+        // Funnel-inclusive Quant Top-3 captures skipped #1-#3 quant leaders.
+        Assert.NotNull(scorecard.RankingQuality);
+        Assert.Equal(2, scorecard.RankingQuality!.FunnelQuantTop3Resolved);
+        Assert.Equal(1.0m, scorecard.RankingQuality.FunnelQuantTop3WinRate);
+        Assert.Equal(1.75m, scorecard.RankingQuality.FunnelQuantTop3AverageRealizedNetR);
+
+        // Desk memory surfaces skipped-candidate feedback for the LLM prompt.
+        Assert.NotNull(memory.FunnelFeedback);
+        Assert.Equal(1, memory.FunnelFeedback!.PickedGraded);
+        Assert.Equal(-1.00m, memory.FunnelFeedback.PickedAvgR);
+        Assert.Equal(2, memory.FunnelFeedback.SkippedGraded);
+        Assert.Equal(1.75m, memory.FunnelFeedback.SkippedAvgR);
+        Assert.Contains(memory.FunnelFeedback.TopMissedWinners, line => line.Contains("ALI (+2.00R, rank #2)", StringComparison.Ordinal));
+    }
+
 
     private static SignalItem BuildItem() =>
         new()

@@ -1,4 +1,6 @@
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Application.AI;
+using PseSignalDesk.Application.MarketData;
 using PseSignalDesk.Application.Signals;
 
 namespace PseSignalDesk.Tests.Application.Signals;
@@ -288,5 +290,73 @@ public sealed class SignalJsonParserTests
         Assert.Equal(SignalHorizon.DAY, Assert.Single(result.Books).Key);
         Assert.Equal(3, result.Errors.Count);
         Assert.All(result.Errors, error => Assert.Contains("missing", error, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateAgainstRequest_flags_non_candidate_tickers_and_post_atr_floor_net_rr_failures()
+    {
+        var request = new OllamaSignalRequest(
+            new DateOnly(2026, 11, 24),
+            SignalHorizon.DAY,
+            MarketRegime.BULLISH,
+            "Bullish",
+            6_500m,
+            null,
+            58m,
+            new[]
+            {
+                new SignalCandidateInput(
+                    Ticker: "ICT",
+                    CompanyName: "ICTSI",
+                    Sector: "Industrials",
+                    ClosePrice: 100m,
+                    ChangePct: 1m,
+                    AvgTurnover20dPhp: 100_000_000m,
+                    VolumeRatioVs20d: 1.5m,
+                    Rsi14: 58m,
+                    Ema20: 98m,
+                    Sma50: 95m,
+                    Sma200: 90m,
+                    Atr14: 5m,
+                    SupportLevel: 95m,
+                    ResistanceLevel: 112m,
+                    NetForeignTodayPhp: null,
+                    QuantPreScore: 80,
+                    Disclosures: Array.Empty<StockDisclosure>())
+            },
+            Array.Empty<PriorSignalInput>());
+
+        // FAKE is not in CANDIDATES; ICT gives a tight 2-peso stop (gross R:R = 4.0) that
+        // widens to 1.2x ATR14 (6.0 pesos) under DAY's floor, leaving net R:R below 2.00.
+        var output = new OllamaSignalOutput
+        {
+            Top10 = new List<OllamaTopPick>
+            {
+                new()
+                {
+                    Ticker = "FAKE",
+                    ConvictionScore = 80,
+                    EntryPrice = 50m,
+                    StopLoss = 45m,
+                    TargetPrice = 62m,
+                    Thesis = "Hallucinated."
+                },
+                new()
+                {
+                    Ticker = "ICT",
+                    ConvictionScore = 78,
+                    EntryPrice = 100m,
+                    StopLoss = 98m,
+                    TargetPrice = 108m,
+                    Thesis = "Tight stop becomes sub-2.0 after ATR floor."
+                }
+            }
+        };
+
+        var errors = _parser.ValidateAgainstRequest(output, request);
+
+        Assert.Equal(2, errors.Count);
+        Assert.Contains(errors, e => e.Contains("FAKE", StringComparison.Ordinal) && e.Contains("CANDIDATES", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("ICT", StringComparison.Ordinal) && e.Contains("ATR stop floor", StringComparison.Ordinal));
     }
 }

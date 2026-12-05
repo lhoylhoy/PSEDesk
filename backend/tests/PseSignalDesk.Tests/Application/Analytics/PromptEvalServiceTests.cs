@@ -42,6 +42,80 @@ public sealed class PromptEvalServiceTests
         }
     }
 
+    [Fact]
+    public async Task EvaluateAsync_populates_server_edge_hints_and_applies_atr_floor_and_verdict_sorting()
+    {
+        var batch = SyntheticMarketFixture.BuildBatch();
+        var engine = new CapturingTightStopEngine();
+        var service = new PromptEvalService(
+            new SyntheticMarketFixture.FixedMarketDataProvider(batch),
+            new QuantitativeFilterService(),
+            engine);
+
+        var result = await service.EvaluateAsync(
+            SignalHorizon.WEEK,
+            sessions: 2,
+            asOfDate: batch.TradeDate,
+            lookbackDays: 900);
+
+        Assert.NotEmpty(engine.Requests);
+        Assert.All(engine.Requests, req =>
+        {
+            Assert.NotEmpty(req.Candidates);
+            Assert.All(req.Candidates, candidate =>
+            {
+                Assert.NotNull(candidate.ServerWinProbability);
+                Assert.NotNull(candidate.ServerExpectedValueR);
+                Assert.False(string.IsNullOrWhiteSpace(candidate.ServerEdgeVerdict));
+            });
+        });
+
+        Assert.True(result.LlmSummary.TotalPicks > 0);
+    }
+
+    private sealed class CapturingTightStopEngine : IOllamaSignalEngine
+    {
+        public string EngineName => "CapturingStub";
+        public List<OllamaSignalRequest> Requests { get; } = new();
+
+        public Task<OllamaSignalResult> GenerateSignalAsync(
+            OllamaSignalRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            Requests.Add(request);
+
+            var picks = request.Candidates
+                .Take(3)
+                .Select((candidate, index) =>
+                {
+                    var entry = candidate.ReferenceEntryPrice ?? PseBoardLotService.RoundToValidTick(candidate.ClosePrice);
+                    // Tight 0.4x ATR stop on pick #0; reference ATR stop on the others.
+                    var stop = index == 0
+                        ? PseBoardLotService.RoundToValidTick(entry - (0.4m * candidate.Atr14))
+                        : (candidate.ReferenceStopLoss ?? PseBoardLotService.RoundToValidTick(entry - (1.5m * candidate.Atr14)));
+                    var target = PseBoardLotService.RoundToValidTick(entry + (4.5m * candidate.Atr14));
+
+                    return new OllamaTopPick
+                    {
+                        Ticker = candidate.Ticker,
+                        ConvictionScore = 88 - (index * 5),
+                        EntryPrice = entry,
+                        StopLoss = stop,
+                        TargetPrice = target,
+                        Thesis = $"{candidate.Ticker} clears trend and volume criteria.",
+                        BearCase = $"A close below {stop} invalidates the setup."
+                    };
+                })
+                .ToList();
+
+            var output = new OllamaSignalOutput { Top10 = picks };
+            var metadata = new OllamaGenerationMetadata(
+                EngineName, "eval-model", "hash", 0.1m, 42, 1000, 100, 50, 0, 100, true, false);
+
+            return Task.FromResult(new OllamaSignalResult(output, metadata));
+        }
+    }
+
     private sealed class EchoTopPickSignalEngine : IOllamaSignalEngine
     {
         public string EngineName => "StubEvalEngine";

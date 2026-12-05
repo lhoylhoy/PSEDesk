@@ -552,7 +552,8 @@ public sealed class SignalPipelineService
             researchNotesByTicker,
             peerValuationByTicker,
             disclosureExcerptsByTicker,
-            book?.ToPromptContext());
+            book?.ToPromptContext(),
+            book);
 
         return new PreparedBook(
             runDate,
@@ -900,7 +901,8 @@ public sealed class SignalPipelineService
         IReadOnlyDictionary<string, TickerResearchNoteSummaryDto>? researchNotesByTicker = null,
         IReadOnlyDictionary<string, PeerValuationContextDto>? peerValuationByTicker = null,
         IReadOnlyDictionary<string, IReadOnlyList<DisclosureExcerptDto>>? disclosureExcerptsByTicker = null,
-        PromptBookContextDto? bookContext = null)
+        PromptBookContextDto? bookContext = null,
+        BookSizingSnapshot? bookSnapshot = null)
     {
         var profile = HorizonProfile.For(horizon);
         var yesterday = previousRun is null
@@ -1018,8 +1020,13 @@ public sealed class SignalPipelineService
                 {
                     ServerWinProbability = assessment.WinProbability,
                     ServerExpectedValueR = assessment.ExpectedValueR,
-                    ServerEdgeVerdict = assessment.Verdict.ToString()
+                    ServerEdgeVerdict = assessment.Verdict.ToString(),
+                    PortfolioConstraintNote = bookSnapshot?.DescribeConstraintForPrompt(candidate.Ticker)
                 };
+            }
+            else if (bookSnapshot?.DescribeConstraintForPrompt(candidate.Ticker) is string constraintNote)
+            {
+                input = input with { PortfolioConstraintNote = constraintNote };
             }
 
             return input;
