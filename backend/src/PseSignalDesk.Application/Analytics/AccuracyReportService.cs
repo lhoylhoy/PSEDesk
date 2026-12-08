@@ -67,6 +67,10 @@ public sealed class AccuracyReportService
         var snapshots = await _repository.GetAllSnapshotsAsync(cancellationToken);
         var models = await LoadLatestModelsAsync(cancellationToken);
 
+        // The cross-horizon sample is a union, not a sum: the same name published in four books on
+        // one session is four rows and one bet. Read once, then used by the overall gate.
+        var overallBets = await _outcomes.CountIndependentBetsAsync(cancellationToken);
+
         var rows = new List<HorizonAccuracyRowDto>(AllHorizons.Length);
         foreach (var horizon in AllHorizons)
         {
@@ -78,7 +82,7 @@ public sealed class AccuracyReportService
             DateTime.UtcNow,
             OverallVerdictOf(rows),
             rows,
-            BuildOverallGates(rows),
+            BuildOverallGates(rows, overallBets),
             BuildMarketDirection(snapshots));
     }
 
@@ -198,24 +202,36 @@ public sealed class AccuracyReportService
             BuildHoldoutGate(holdout)
         };
 
+    /// <summary>
+    /// The sample gate counts independent bets, not rows. Thirty graded rows can be three companies
+    /// over six sessions — the same tape republished into four books — and a win rate over three
+    /// ideas is not a win rate. The gate reads the distinct ticker-session count and reports the row
+    /// and name counts beside it so the repetition stays visible instead of being corrected away.
+    /// </summary>
     private static ReadinessGateDto BuildSampleSizeGate(SignalScorecardDto scorecard)
     {
-        var resolved = scorecard.ActionableRecord?.ResolvedCount ?? 0;
-        var names = scorecard.ActionableRecord?.DistinctResolvedTickers ?? 0;
-        var status = resolved >= MinimumResolvedEndorsedPicks
+        var record = scorecard.ActionableRecord;
+        var resolvedRows = record?.ResolvedCount ?? 0;
+        var names = record?.DistinctResolvedTickers ?? 0;
+        var bets = record?.DistinctResolvedTickerSessions ?? 0;
+        var legacy = scorecard.LegacyPricingPickCount;
+        var status = bets >= MinimumResolvedEndorsedPicks
             ? AccuracyGateStatuses.Pass
             : AccuracyGateStatuses.Pending;
 
-        // Rows and ideas are not the same thing: the same name printed in several books on one day
-        // is one bet. The count that decides the gate stays rows (that is what the gate always
-        // promised), but the detail says how much of it is repetition so nobody reads 30 rows as
-        // 30 independent trials.
-        var detail = resolved == 0
-            ? $"{MinimumResolvedEndorsedPicks} endorsed pick(s) must resolve before a win rate is evidence."
-            : names < resolved
-                ? $"{resolved} endorsed pick(s) graded across {names} distinct name(s) — repeated names are " +
-                  $"correlated rows, not independent bets; {MinimumResolvedEndorsedPicks} needed."
-                : $"{resolved} endorsed pick(s) graded; {MinimumResolvedEndorsedPicks} needed before a win rate is evidence.";
+        var legacyNote = legacy == 0
+            ? string.Empty
+            : $" {legacy} stored pick(s) predate pricing rule {scorecard.PricingRuleVersion} and are reported " +
+              "as history, not as evidence for the current rules.";
+
+        var detail = bets == 0
+            ? $"No endorsed pick priced under rule {scorecard.PricingRuleVersion} has resolved yet; " +
+              $"{MinimumResolvedEndorsedPicks} independent bets are needed before a win rate is evidence." +
+              legacyNote
+            : $"{bets} independent bet(s) — distinct ticker-session(s) — graded under pricing rule " +
+              $"{scorecard.PricingRuleVersion}, from {resolvedRows} endorsed row(s) across {names} name(s); " +
+              $"{MinimumResolvedEndorsedPicks} needed. Repeated names and repeated sessions are correlated " +
+              $"rows, not independent bets.{legacyNote}";
 
         return new ReadinessGateDto(AccuracyGateNames.SampleSize, status, detail);
     }
@@ -371,28 +387,39 @@ public sealed class AccuracyReportService
     }
 
     private static IReadOnlyList<ReadinessGateDto> BuildOverallGates(
-        IReadOnlyList<HorizonAccuracyRowDto> rows) =>
+        IReadOnlyList<HorizonAccuracyRowDto> rows,
+        IndependentBetCount overallBets) =>
         new[]
         {
-            BuildOverallSampleSizeGate(rows),
+            BuildOverallSampleSizeGate(overallBets),
             BuildOverallExpectancyGate(rows),
             BuildOverallCalibrationGate(rows),
             CombineGate(rows, AccuracyGateNames.LlmBeatsQuant, "model-versus-quant proof"),
             CombineGate(rows, AccuracyGateNames.HoldoutEdge, "five-year holdout edge")
         };
 
-    private static ReadinessGateDto BuildOverallSampleSizeGate(IReadOnlyList<HorizonAccuracyRowDto> rows)
+    /// <summary>
+    /// The cross-horizon sample: the union of ticker-sessions the four books share, not the sum of
+    /// their rows. One session's tape republished into DAY, WEEK, MONTH and YEAR is one bet in four
+    /// places, and summing the books is exactly the arithmetic that made a thin ledger look wide.
+    /// </summary>
+    private static ReadinessGateDto BuildOverallSampleSizeGate(IndependentBetCount bets)
     {
-        var resolved = rows.Sum(row => row.Endorsed?.ResolvedCount ?? 0);
-        var picks = rows.Sum(row => row.Endorsed?.Picks ?? 0);
+        // Only explain the gap when there is one: a ledger whose rows and bets agree needs no
+        // arithmetic lesson, and an empty ledger has nothing to sum.
+        var repetitionNote = bets.ResolvedPicks > bets.ResolvedTickerSessions
+            ? $" {bets.ResolvedPicks} graded rows over {bets.ResolvedTickerSessions} bet(s) is the same tape " +
+              "counted in more than one book, which is why the two figures differ."
+            : string.Empty;
 
         return new ReadinessGateDto(
             AccuracyGateNames.SampleSize,
-            resolved >= MinimumResolvedEndorsedPicks
+            bets.ResolvedTickerSessions >= MinimumResolvedEndorsedPicks
                 ? AccuracyGateStatuses.Pass
                 : AccuracyGateStatuses.Pending,
-            $"{resolved} endorsed pick(s) graded across all four books " +
-            $"({picks} endorsed in total); {MinimumResolvedEndorsedPicks} needed.");
+            $"{bets.ResolvedTickerSessions} independent bet(s) graded across all four books " +
+            $"({bets.ResolvedPicks} endorsed row(s) across {bets.DistinctTickers} name(s)).{repetitionNote} " +
+            $"{MinimumResolvedEndorsedPicks} independent bets are needed.");
     }
 
     private static ReadinessGateDto BuildOverallExpectancyGate(IReadOnlyList<HorizonAccuracyRowDto> rows)
@@ -515,11 +542,20 @@ public sealed class AccuracyReportService
     }
 
     /// <summary>
-    /// Grades every stored market call against the PSEi return a fixed window of sessions later.
-    /// The call is re-evaluated here rather than read from a stored forecast, so a change to the
-    /// deterministic rules re-grades the whole tape instead of leaving two vintages of history in
+    /// Grades every stored market call against the benchmark return a fixed window of sessions
+    /// later. The call is re-evaluated here rather than read from a stored forecast, so a change to
+    /// the deterministic rules re-grades the whole tape instead of leaving two vintages of history in
     /// the same table.
     /// </summary>
+    /// <remarks>
+    /// The forward return is compounded from each stored session's own benchmark return
+    /// (<see cref="DailyMarketSnapshot.IndexReturn1dPct"/>) and only falls back to the PSEi level
+    /// ratio when both closes are reported. That matters because Yahoo stopped publishing
+    /// <c>PSEI.PS</c> history: the stored level is <c>0</c> on every recent session, so a
+    /// level-based grade silently resolved nothing and the report printed <c>0.0%</c> over
+    /// <c>0</c> calls — a score of zero for a question nobody had measured. When no benchmark return
+    /// exists the report now says <c>UNMEASURABLE</c> and names why.
+    /// </remarks>
     private static MarketDirectionAccuracyDto BuildMarketDirection(
         IReadOnlyList<DailyMarketSnapshot> snapshots)
     {
@@ -530,6 +566,9 @@ public sealed class AccuracyReportService
             [MarketDirectionService.BeSelective] = new CallBucketAccumulator(),
             [MarketDirectionService.StayInCash] = new CallBucketAccumulator()
         };
+
+        var sessionsWithBenchmarkReturn = ordered.Count(snapshot => snapshot.IndexReturn1dPct is not null);
+        var insideForwardWindow = 0;
 
         for (var index = 0; index < ordered.Count; index++)
         {
@@ -543,18 +582,15 @@ public sealed class AccuracyReportService
             }
 
             var forwardIndex = index + ForwardWindowSessions;
-            var hasForwardClose = forwardIndex < ordered.Count &&
-                                  snapshot.PseiClose > 0m &&
-                                  ordered[forwardIndex].PseiClose > 0m;
+            if (forwardIndex >= ordered.Count)
+            {
+                // Still inside the forward window: there is not enough stored tape after this call.
+                insideForwardWindow++;
+                bucket.Add(null);
+                continue;
+            }
 
-            decimal? forwardReturn = hasForwardClose
-                ? decimal.Round(
-                    (ordered[forwardIndex].PseiClose - snapshot.PseiClose) / snapshot.PseiClose * 100m,
-                    2,
-                    MidpointRounding.AwayFromZero)
-                : null;
-
-            bucket.Add(forwardReturn);
+            bucket.Add(ComputeForwardBenchmarkReturnPct(ordered, index, forwardIndex));
         }
 
         var calls = buckets
@@ -578,7 +614,89 @@ public sealed class AccuracyReportService
             resolved,
             correct,
             accuracy,
-            calls);
+            calls,
+            resolved > 0
+                ? MarketDirectionMeasurementStatus.Measured
+                : MarketDirectionMeasurementStatus.Unmeasurable,
+            BuildMeasurementNote(
+                ordered.Count,
+                sessionsWithBenchmarkReturn,
+                insideForwardWindow,
+                resolved),
+            sessionsWithBenchmarkReturn);
+    }
+
+    /// <summary>
+    /// The benchmark's move across the window a call is graded on: compounding each stored session's
+    /// own return is the honest read, because the stored levels are 0 while the PSEi history feed is
+    /// dark. The level ratio stays as a fallback for older tapes that carry real index closes but no
+    /// per-session return.
+    /// </summary>
+    private static decimal? ComputeForwardBenchmarkReturnPct(
+        IReadOnlyList<DailyMarketSnapshot> ordered,
+        int fromIndex,
+        int toIndex)
+    {
+        var compounded = 1m;
+        var compoundedSessions = 0;
+
+        for (var index = fromIndex + 1; index <= toIndex; index++)
+        {
+            if (ordered[index].IndexReturn1dPct is not decimal sessionReturn)
+            {
+                continue;
+            }
+
+            compounded *= 1m + (sessionReturn / 100m);
+            compoundedSessions++;
+        }
+
+        if (compoundedSessions == ForwardWindowSessions)
+        {
+            return decimal.Round((compounded - 1m) * 100m, 2, MidpointRounding.AwayFromZero);
+        }
+
+        var start = ordered[fromIndex].PseiClose;
+        var end = ordered[toIndex].PseiClose;
+
+        return start > 0m && end > 0m
+            ? decimal.Round((end - start) / start * 100m, 2, MidpointRounding.AwayFromZero)
+            : null;
+    }
+
+    /// <summary>
+    /// Why the market-direction score is what it is. An unmeasured call and a wrong call both print
+    /// 0%, and the difference between them is the difference between "we do not know" and "we are
+    /// bad at this", so the note always separates them.
+    /// </summary>
+    private static string BuildMeasurementNote(
+        int totalSnapshots,
+        int sessionsWithBenchmarkReturn,
+        int insideForwardWindow,
+        int resolved)
+    {
+        if (resolved > 0)
+        {
+            return $"{resolved} directional call(s) graded on a compounded benchmark return over " +
+                   $"{ForwardWindowSessions} stored session(s); {sessionsWithBenchmarkReturn} of " +
+                   $"{totalSnapshots} snapshot(s) carry a benchmark return.";
+        }
+
+        if (totalSnapshots == 0)
+        {
+            return "No market snapshot is stored yet, so no market call can be graded.";
+        }
+
+        if (sessionsWithBenchmarkReturn < ForwardWindowSessions + 1)
+        {
+            return $"{totalSnapshots} snapshot(s) stored but only {sessionsWithBenchmarkReturn} carry a " +
+                   $"benchmark return; grading needs {ForwardWindowSessions + 1} consecutive reported " +
+                   "sessions. The calls are unmeasured, not wrong.";
+        }
+
+        return $"{totalSnapshots} snapshot(s) stored, but every directional call sits inside the " +
+               $"{ForwardWindowSessions}-session forward window ({insideForwardWindow} of them), so there " +
+               "is no forward return to grade against yet.";
     }
 
     private static string FormatR(decimal value) =>

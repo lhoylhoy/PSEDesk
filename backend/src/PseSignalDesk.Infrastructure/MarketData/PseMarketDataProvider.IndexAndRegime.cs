@@ -301,6 +301,12 @@ public sealed partial class PseMarketDataProvider
     /// downstream code already reads as "unknown" instead of printing a rebased number as a PSEi
     /// moving average.
     /// </summary>
+    /// <remarks>
+    /// The session return is read from whichever series produced the trend — the index's own bars
+    /// when the feed publishes them, otherwise the equal-weight proxy — because it is the one
+    /// figure that survives the missing PSEi history: <c>PseiClose</c> is 0 in proxy mode, so the
+    /// accuracy report cannot derive a market return from the stored level and must be handed one.
+    /// </remarks>
     private static (
         decimal Close,
         decimal Sma50,
@@ -308,7 +314,8 @@ public sealed partial class PseMarketDataProvider
         MarketRegime Regime,
         decimal? IndexVsSma50Pct,
         decimal? IndexVsSma200Pct,
-        decimal? IndexSma50VsSma200Pct) ComputeIndexRegime(IndexSeries index)
+        decimal? IndexSma50VsSma200Pct,
+        decimal? IndexReturn1dPct) ComputeIndexRegime(IndexSeries index)
     {
         var closes = index.Bars.Select(bar => bar.Close).ToList();
         var sma50 = QuantitativeFilterService.ComputeSma(closes, QuantitativeFilterService.SmaShortPeriod);
@@ -330,6 +337,7 @@ public sealed partial class PseMarketDataProvider
         var sma50Vs200 = sma200.Value > 0m
             ? decimal.Round((sma50.Value - sma200.Value) / sma200.Value * 100m, 2, MidpointRounding.AwayFromZero)
             : (decimal?)null;
+        var return1d = ComputeSessionReturnPct(closes);
 
         if (index.IsProxy)
         {
@@ -342,7 +350,8 @@ public sealed partial class PseMarketDataProvider
                 ComputeRegime(index.Bars),
                 vsSma50,
                 vsSma200,
-                sma50Vs200);
+                sma50Vs200,
+                return1d);
         }
 
         return (
@@ -352,7 +361,27 @@ public sealed partial class PseMarketDataProvider
             ComputeRegime(index.Bars),
             vsSma50,
             vsSma200,
-            sma50Vs200);
+            sma50Vs200,
+            return1d);
+    }
+
+    /// <summary>
+    /// The trend series' own close-to-close move for the session, in percent. Null when fewer than
+    /// two bars exist — a single print is a level, not a return.
+    /// </summary>
+    private static decimal? ComputeSessionReturnPct(IReadOnlyList<decimal> closes)
+    {
+        if (closes.Count < 2)
+        {
+            return null;
+        }
+
+        var previous = closes[^2];
+        var latest = closes[^1];
+
+        return previous <= 0m || latest <= 0m
+            ? null
+            : decimal.Round((latest - previous) / previous * 100m, 2, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>
@@ -418,7 +447,8 @@ public sealed partial class PseMarketDataProvider
         decimal? netForeignFlowPhp,
         string? foreignFlowSource,
         IndexSeries index,
-        MacroBenchmarks macro)
+        MacroBenchmarks macro,
+        decimal? indexReturn1dPct = null)
     {
         var note = new StringBuilder(620);
 
@@ -438,6 +468,14 @@ public sealed partial class PseMarketDataProvider
         {
             note.Append($"PSEi closed at {FormatNumber(close, "0.##")} versus its 50D average of ")
                 .Append($"{FormatNumber(sma50, "0.##")} and 200D average of {FormatNumber(sma200, "0.##")}");
+        }
+
+        // The benchmark's own session move. This is the figure the accuracy report grades a market
+        // call against, and the only one that survives the missing PSEi history, so it is printed
+        // beside the trend rather than left implicit in the bars.
+        if (indexReturn1dPct is decimal sessionMove)
+        {
+            note.Append($"; the benchmark moved {FormatNumber(sessionMove, "+0.00;-0.00;0.00")}% on the session");
         }
 
         if (pseiRealizedVol20dPct is decimal realizedVol)

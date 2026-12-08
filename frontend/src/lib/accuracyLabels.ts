@@ -117,6 +117,34 @@ export function describeMarketCall(call: string): string {
 }
 
 /**
+ * Whether the market call could be graded at all. A score of 0% means two opposite things — "we were
+ * wrong every time" and "nothing has been measured" — so this label is what tells them apart.
+ */
+export function describeMarketMeasurement(status: string): string {
+  switch (status) {
+    case 'MEASURED':
+      return 'graded';
+    case 'UNMEASURABLE':
+      return 'not measurable yet';
+    default:
+      return status;
+  }
+}
+
+/** Why the market-direction score is what it is, in the reader's own words. */
+export function explainMarketMeasurement(
+  status: string,
+  sessionsWithBenchmarkReturn: number,
+  totalSnapshots: number,
+): string {
+  if (status === 'MEASURED') {
+    return `Graded on the benchmark’s own session returns, compounded across the window. ${sessionsWithBenchmarkReturn} of ${totalSnapshots} stored session(s) carry one.`;
+  }
+
+  return `No stored session carries a benchmark return to grade against yet, so the calls are unmeasured rather than wrong. ${sessionsWithBenchmarkReturn} of ${totalSnapshots} stored session(s) report one.`;
+}
+
+/**
  * Whether the model beat the deterministic screen on one stored benchmark. The gate uses the same
  * two conditions, so the sentence next to a run can never disagree with the badge above it.
  */

@@ -140,4 +140,12 @@ public class SignalItem
     /// Sessions held before the outcome resolved.
     /// </summary>
     public int? BarsHeld { get; set; }
+
+    /// <summary>
+    /// The pricing rule set that issued this plan, copied from its run at write time. The scorecard
+    /// grades only rows whose stamp matches <see cref="PseSignalDesk.Domain.Services.PricingRules.CurrentVersion"/>: a
+    /// pick taken before the bear-tape gate or the expected-value noise floor existed cannot be
+    /// evidence for the desk that prices today's book.
+    /// </summary>
+    public string PricingRuleVersion { get; set; } = PseSignalDesk.Domain.Services.PricingRules.CurrentVersion;
 }

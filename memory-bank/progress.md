@@ -2,8 +2,16 @@
 
 **Status snapshot:** 2026-12-02 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, a **graded screening-funnel audit** (every name the screen evaluates is stored with the disposition that refused it and graded in R), benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
 
-**Latest verification:** **822 backend tests green + 1 skipped (823 total) / 115 frontend tests green**
-(2026-12-05; twentieth pass — **the signal-accuracy report audited against the live ledger, and the two defects
+**Latest verification:** **838 backend tests green + 1 skipped (839 total) / 116 frontend tests green**
+(2026-12-08; twenty-first pass — **Step 1 of the desk redesign: measurement & feeds**. (1) `PricingRules`
+stamps every run and pick with the rule set that priced it (`2026-12-r1`; pre-stamp rows read `''`), and the
+endorsed record counts only current-rule rows while `LegacyPricingPickCount` reports the rest. (2) Both
+`SAMPLE_SIZE` gates read distinct **ticker-session** bets — the cross-horizon one reads the *union* of the four
+books, not the sum of their rows. (3) Market-direction calls are graded on `DailyMarketSnapshot.IndexReturn1dPct`
+compounded over the forward window, and the report says `UNMEASURABLE` with a reason when the benchmark feed is
+dark instead of printing `0.0%` over `0` calls. One migration (`AddPricingRuleVersionAndIndexReturn`, applied,
+`integrity_check` `ok`, backup in `/tmp`), zero goldens moved, live smoke test on the real ledger.)
+Before it, the 2026-12-05 twentieth pass — **the signal-accuracy report audited against the live ledger, and the two defects
 that made it under-count fixed**: (1) `SignalPipelineService.GradeOpenOutcomesAsync` grades **all four books** once
 per session tape (`ResolveOpenSignalsAsync(horizon: null)`, `SessionTape.OutcomesGraded`), because horizon-scoped
 grading had frozen DAY/MONTH/YEAR since 2026-11-27 while only WEEK ran; (2) `CALIBRATION_HONEST` now reads
@@ -34,6 +42,31 @@ and the model's own ranking stop being unfalsifiable (backend was 773+1 before i
 2026-12-01 calibration-semantics + outcome-cause pass: `WinProbability` is graded only against the event
 it actually names, “profitable after fees”, through one `SignalOutcomeSemantics` seam, and every
 resolution records a deterministic `SignalOutcomeCause`. **No golden snapshot moved.**)
+
+## Measurement & feeds — pricing-rule versions, independent bets, a dark-feed-proof benchmark return (2026-12-08)
+
+Step 1 of the desk redesign: make the grading trustworthy before changing any geometry. Three defects were
+fixed and one capability was added.
+
+| Change | Where | Evidence |
+| --- | --- | --- |
+| `PricingRules.CurrentVersion = "2026-12-r1"` / `Unversioned = ""` / `IsCurrent` / `Normalize`; `SignalRun.PricingRuleVersion` stamped in `BuildRun` and copied onto every `SignalItem` | `Domain/Services/PricingRules.cs`, `Signals/SignalPipelineService.cs`, `Domain/Entities/{SignalRun,SignalItem}.cs` | `Domain/PricingRulesTests.cs` (padded stamp trims, near-miss rejected, entity defaults are the current stamp) |
+| Endorsed record restricted to current-rule rows; `SignalScorecardDto.PricingRuleVersion` + `LegacyPricingPickCount` | `Outcomes/SignalOutcomeService.cs`, `Signals/SignalDtos.cs` | `BuildScorecardAsync_keeps_rows_priced_under_an_older_rule_set_out_of_the_current_record` — 1 current winner + 2 legacy rows → record 1/1/1, legacy 2, headline still 3 graded |
+| `IndependentBetCount` (ticker-session pairs, union across books) + `ActionableRecordDto.DistinctTickerSessions` / `DistinctResolvedTickerSessions`; both `SAMPLE_SIZE` gates read them | `Outcomes/IndependentBetCount.cs`, `Analytics/AccuracyReportService.cs` | `BuildScorecardAsync_counts_distinct_names_…` (4 picks / 4 ticker-sessions / 3 graded ticker-sessions), `BuildAsync_counts_independent_ticker_sessions_…` (3 rows, 2 bets), `BuildAsync_counts_a_session_republished_into_four_books_as_one_bet_…` (60 rows → 30 bets, gate `PASS`) |
+| `DailyMarketSnapshot.IndexReturn1dPct` fed from `ComputeSessionReturnPct` (index bars or proxy); `BuildRegimeNote` prints the session move | `Infrastructure/MarketData/PseMarketDataProvider{,.IndexAndRegime}.cs`, `Application/MarketData/{MarketDataBatch,MarketDataMapper}.cs`, `Persistence/SignalRepository.cs` | `FetchAsync_publishes_the_index_session_return_so_a_stored_session_can_be_graded`, `FetchAsync_reads_the_regime_from_the_heavyweight_proxy_…` (proxy: level 0, return present, note says "moved") |
+| `MarketDirectionAccuracyDto.MeasurementStatus` / `MeasurementNote` / `SessionsWithBenchmarkReturn`; forward return compounded from stored session returns | `Analytics/{AccuracyDtos,AccuracyReportService}.cs`, `lib/accuracyLabels.ts`, `AccuracyBenchmarkPanel.tsx`, `types/signals.ts` | `BuildAsync_grades_market_direction_from_the_stored_session_return_when_the_index_level_is_dark` (−2.47% compounded, 4/4 correct), `BuildAsync_says_the_market_call_is_unmeasurable_…`, frontend `an ungraded market call never reads as a score of zero` |
+| `ScorecardDialog` names the independent-bet count, the pricing rule and the legacy remainder (and says "nothing graded under today's rules" when the whole book is legacy) | `components/scorecard/ScorecardDialog.tsx` | live payload: WEEK `pricingRuleVersion 2026-12-r1`, `legacyPricingPickCount 47`, `actionableRecord null` |
+
+- **Live proof on the working DB** (backup `/tmp/pse_signals.db.bak-20261208185748`): `PRAGMA integrity_check` →
+  `ok`; 97 `SignalItems` and 11 `SignalRuns` defaulted to `''` (unversioned), 6 snapshots carry a null return.
+  `GET /api/signals/accuracy` → market direction `UNMEASURABLE`, "6 snapshot(s) stored but only 0 carry a
+  benchmark return; grading needs 11 consecutive reported sessions. The calls are unmeasured, not wrong.";
+  overall `SAMPLE_SIZE` `PENDING` at 0 independent bets; DAY/WEEK/MONTH/YEAR `SAMPLE_SIZE` each name their legacy
+  count (10 / 47 / 20 / 20). Verdict stays `FAILING` — `HOLDOUT_EDGE` fails on all four books (fitted, not
+  promoted), unchanged by this pass.
+- **Still open, by design.** The *legacy* picks are now history: the current record is 0 picks until the next run
+  is stamped and graded, which is the honest reading rather than a defect. The market-direction feed only fills
+  from the next live fetch onward (older snapshots never recorded a return).
 
 ## Signal-accuracy audit & the two measurement defects (2026-12-05 — "are the returned signals actually accurate?")
 
@@ -1821,11 +1854,12 @@ Not run: `dotnet ef database update` (startup applies migrations), any network c
 
 ### Platform and invariants
 - [x] Clean Architecture solution (`PseSignalDesk.slnx`) on .NET 10: Domain → Application → Infrastructure → WebApi, plus one xUnit test project with no network access.
+- [x] **A pick carries the pricing rule set that issued it.** `Domain/Services/PricingRules` (`CurrentVersion = "2026-12-r1"`, `Unversioned = ""`, `IsCurrent`, `Normalize`) stamps `SignalRun.PricingRuleVersion` once in `SignalPipelineService.BuildRun` and copies it onto every `SignalItem`; the endorsed record grades only current-rule rows and reports `LegacyPricingPickCount` for the rest. Bump `CurrentVersion` whenever a deterministic pricing rule moves — the stamp is a rule-set identifier, never a date.
 - [x] Domain model (`DailyMarketSnapshot`, `StockDailyMetric`, `SignalRun`, `SignalItem`, `SignalDrop`, `KnowledgeDocument`, `KnowledgeChunk`, `PortfolioAccount`, `PortfolioTrade`, `TrainedHorizonModel`) and enums serialized as strings.
 - [x] `PseBoardLotService`: the official 15-tier PSE board-lot/tick table, bracket-crossing re-rounding, the static `+50%/-30%` band, `target > entry > stop` repair, **dated** per-leg fees (`BuyLegFeeRate` 0.295%, `StockTransactionTaxRate(date)` 0.60% pre-CMEPA / 0.10% from 2025-07-01, `RoundTripFeeRateOn(date)`), the PHP 20 + 12% VAT commission floor through `ComputeLegFeePhp`, settled-peso risk/reward (`ComputeNetRiskPhp`, `ComputeNetRewardPhp`, `ComputeNetRiskRewardPeso`), the expectancy layer (break-even rate, EV, Quarter-Kelly, risk-budget sizing), gap-aware `ResolveStopFillPrice`, tick spread, ADV participation and estimated slippage.
 - [x] `PseTradingSessionRules.TradingSessionsBetween` — the exchange calendar (weekends **and** PSE holidays) behind `WeekdaySessionsBetween`, embargo lengths and forward windows.
 - [x] `HorizonProfile` holds every per-horizon parameter (mission, `MinHistoryBars`, RSI band, ATR multiples, disclosure lookback, hysteresis, net-R:R requirement, EV minimum, `MinimumVolumeRatio` 1.2/1.2/1.1/1.0, preferred knowledge categories). All four horizons require net R:R ≥ 2.0; EV minima are 0.20 / 0.15 / 0.20 / 0.25.
-- [x] EF Core + SQLite with eleven migrations (`InitialCreate` → `AddLiveDriftState`), unique indexes, cascade deletes, replace-on-rerun semantics and no-tracking reads.
+- [x] EF Core + SQLite with twenty migrations (`InitialCreate` → `AddPricingRuleVersionAndIndexReturn`), unique indexes, cascade deletes, replace-on-rerun semantics and no-tracking reads.
 - [x] Point-in-time discipline: `EvaluateStock(..., includeLiveForeignFlow: false)` for every replay/training call, `ScopeToSession` / `IsAvailableBy` / `ScopeDisclosures` honouring the filing date and the 15:00 PHT `MarketClose` cutoff (`StockDisclosure.FiledAtPht`).
 
 ### Signal pipeline and pricing
@@ -1974,6 +2008,14 @@ Counts are the executed `dotnet test --list-tests` rows per class (parameterised
 | `theme.test.ts` | the automatic palette: light on `[06:00, 18:00)`, dark at both edges and overnight, and the timer landing on the next 06:00/18:00 boundary | 2 |
 
 ## Remaining
+
+### Desk redesign — Step 1 done, Steps 2–6 open (2026-12-08)
+
+- [x] **Step 1 — measurement & feeds.** Pricing-rule stamps, independent-bet sample gates, and market-direction grading on the stored benchmark return (see the section at the top). Live ledger now reads 0 current-rule endorsed picks and names its 97 legacy rows.
+- [ ] **Step 2 — backtest experiment.** Compare uncapped trailing exits against the current 2:1 ATR boxes, pullback vs breakout entries, and a top-K-conditioned `MoneyManagerTrainingService.BuildTrials`, on the stored tape; record the winner by expectancy *and* by independent bets, not by rows.
+- [ ] **Step 3 — calibration + LLM quant-rank/veto.** Use the newly trustworthy scorecard as the calibration target and verify any LLM ranking/veto change through `POST /api/signals/eval-llm` (persisted before it answers).
+- [ ] **Steps 4–6** — geometry/probability changes, then the terminal surfaces for whatever Step 2 proves.
+- [ ] **Backfill note:** `IndexReturn1dPct` only fills from the next live fetch onward; snapshots fetched before 2026-12-08 keep a null return and stay unresolved in market-direction grading (by design — no fabricated flat tape).
 
 ### Accuracy pillars — remainder (next up)
 

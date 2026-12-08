@@ -15,8 +15,10 @@ import {
   describeGate,
   describeGateStatus,
   describeMarketCall,
+  describeMarketMeasurement,
   describeVerdict,
   explainGate,
+  explainMarketMeasurement,
   explainVerdict,
   gateStatusTone,
 } from '../../lib/accuracyLabels';
@@ -305,14 +307,14 @@ export function AccuracyBenchmarkPanel({
           <span className="tabular text-2xs text-fg-muted">
             {report.marketDirection.resolvedCalls > 0
               ? `${report.marketDirection.accuracyPct.toFixed(1)}% over ${formatInteger(report.marketDirection.resolvedCalls)} call(s)`
-              : 'no graded call yet'}
+              : describeMarketMeasurement(report.marketDirection.measurementStatus)}
           </span>
         </div>
         {report.marketDirection.calls.every((call) => call.calls === 0) ? (
           <p className="mt-2 text-xs text-fg-subtle">
             {simple
               ? 'No stored sessions yet, so there is no market call to grade.'
-              : `No stored market snapshot carries a forward close, so nothing can be graded against the ${report.marketDirection.forwardWindowSessions}-session window.`}
+              : `No stored market snapshot carries a benchmark return, so nothing can be graded against the ${report.marketDirection.forwardWindowSessions}-session window.`}
           </p>
         ) : (
           <div className="scroll-x mt-2">
@@ -352,10 +354,22 @@ export function AccuracyBenchmarkPanel({
             </table>
           </div>
         )}
+        {report.marketDirection.resolvedCalls === 0 &&
+        report.marketDirection.calls.some((call) => call.calls > 0) ? (
+          <p className="mt-2 text-xs text-amber-400">
+            {simple
+              ? explainMarketMeasurement(
+                  report.marketDirection.measurementStatus,
+                  report.marketDirection.sessionsWithBenchmarkReturn,
+                  report.marketDirection.totalSnapshots,
+                )
+              : report.marketDirection.measurementNote}
+          </p>
+        ) : null}
         <p className="mt-2 type-caption text-fg-faint">
           {simple
-            ? `A call is graded against where the PSEi stood ${report.marketDirection.forwardWindowSessions} sessions later. “Ride the wave” is right when the index rose; “stay in cash” is right when it fell; “be selective” is a do-less call, so it is reported but not scored.`
-            : `Each stored session is re-evaluated by the current deterministic rules and graded on the PSEi return ${report.marketDirection.forwardWindowSessions} sessions later. BE_SELECTIVE is neutral by construction and excluded from the accuracy headline. A session with a missing or zero close stays unresolved rather than being graded against a fabricated level.`}
+            ? `A call is graded against how the market moved over the ${report.marketDirection.forwardWindowSessions} sessions that followed it. “Ride the wave” is right when the market rose; “stay in cash” is right when it fell; “be selective” is a do-less call, so it is reported but not scored.`
+            : `Each stored session is re-evaluated by the current deterministic rules and graded on the benchmark’s own session returns, compounded over the ${report.marketDirection.forwardWindowSessions} sessions that follow. BE_SELECTIVE is neutral by construction and excluded from the accuracy headline. A session whose benchmark return is unreported stays unresolved — the old level-based grading read 0.0% over 0 calls whenever the PSEi history feed was dark, which is a missing measurement printed as a failing score.`}
         </p>
       </section>
 

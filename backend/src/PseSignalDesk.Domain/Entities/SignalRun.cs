@@ -112,4 +112,12 @@ public class SignalRun
 
     /// <summary>How many books the call behind <see cref="PromptBatchId"/> produced.</summary>
     public int PromptBatchSize { get; set; } = 1;
+
+    /// <summary>
+    /// The deterministic pricing rule set that produced this book
+    /// (<see cref="PseSignalDesk.Domain.Services.PricingRules.CurrentVersion"/> at write time). Rows written before the
+    /// stamp existed read <see cref="PseSignalDesk.Domain.Services.PricingRules.Unversioned"/> from the database and are
+    /// reported as pre-version history rather than graded as evidence for today's rules.
+    /// </summary>
+    public string PricingRuleVersion { get; set; } = PseSignalDesk.Domain.Services.PricingRules.CurrentVersion;
 }

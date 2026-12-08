@@ -112,7 +112,7 @@ public sealed class AccuracyReportServiceTests
     }
 
     [Fact]
-    public async Task BuildAsync_counts_distinct_names_in_the_sample_size_gate()
+    public async Task BuildAsync_counts_independent_ticker_sessions_in_the_sample_size_gate()
     {
         var repository = new StubSignalRepository();
         repository.Runs.Add(BuildRepeatedNameRun());
@@ -120,11 +120,38 @@ public sealed class AccuracyReportServiceTests
         var report = await BuildAsync(repository);
         var gate = GateOf(report, SignalHorizon.WEEK, AccuracyGateNames.SampleSize);
 
-        // Three graded rows, two companies, and one of them printed twice: the gate stays PENDING on
-        // rows (that is what it has always promised) but it says out loud how much is repetition.
+        // Three graded rows, two companies, one printed twice on the same session: two independent
+        // bets. The gate stays PENDING on the honest count and says out loud where the row count
+        // came from, so thirty rows of the same tape cannot pass as thirty trials.
         Assert.Equal(AccuracyGateStatuses.Pending, gate.Status);
-        Assert.Contains("3 endorsed pick(s) graded across 2 distinct name(s)", gate.Detail, StringComparison.Ordinal);
-        Assert.Contains("correlated rows, not independent bets", gate.Detail, StringComparison.Ordinal);
+        Assert.Contains("2 independent bet(s)", gate.Detail, StringComparison.Ordinal);
+        Assert.Contains("from 3 endorsed row(s) across 2 name(s)", gate.Detail, StringComparison.Ordinal);
+        Assert.Contains("not independent bets", gate.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BuildAsync_counts_a_session_republished_into_four_books_as_one_bet_in_the_overall_gate()
+    {
+        var repository = new StubSignalRepository();
+
+        // The same thirty names on the same session, published into WEEK and DAY. Sixty rows, thirty
+        // bets: the overall gate reads the union of the books, not the sum of their rows.
+        repository.Runs.Add(BuildWinRun(count: 30));
+        repository.Runs.Add(BuildRun(
+            count: 30,
+            status: SignalOutcomeStatus.WIN_TARGET,
+            realizedNetR: 1m,
+            winProbability: 0.95m,
+            horizon: SignalHorizon.DAY,
+            runId: 2));
+
+        var report = await BuildAsync(repository);
+        var gate = report.OverallGates.Single(gate => gate.Gate == AccuracyGateNames.SampleSize);
+
+        Assert.Equal(AccuracyGateStatuses.Pass, gate.Status);
+        Assert.Contains("30 independent bet(s) graded across all four books", gate.Detail, StringComparison.Ordinal);
+        Assert.Contains("60 endorsed row(s) across 30 name(s)", gate.Detail, StringComparison.Ordinal);
+        Assert.Contains("which is why the two figures differ", gate.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -239,6 +266,70 @@ public sealed class AccuracyReportServiceTests
         Assert.Equal(100m, report.MarketDirection.AccuracyPct);
     }
 
+    [Fact]
+    public async Task BuildAsync_grades_market_direction_from_the_stored_session_return_when_the_index_level_is_dark()
+    {
+        var repository = new StubSignalRepository();
+        var firstDate = new DateOnly(2026, 9, 1);
+
+        // The PSEi history feed stopped publishing, so every stored level is 0 while the session
+        // return is real. The call is still graded: -0.25% a session, compounded over the ten-session
+        // window, is a falling tape, which is what STAY_IN_CASH said it would be.
+        for (var index = 0; index < 14; index++)
+        {
+            repository.Snapshots.Add(new DailyMarketSnapshot
+            {
+                TradeDate = firstDate.AddDays(index),
+                PseiClose = 0m,
+                PseiSma50 = 0m,
+                PseiSma200 = 0m,
+                IndexReturn1dPct = -0.25m,
+                MarketRegime = MarketRegime.BEARISH,
+                RegimeNote = "Benchmark history unavailable; session returns retained."
+            });
+        }
+
+        var report = await BuildAsync(repository);
+        var stayInCash = report.MarketDirection.Calls
+            .Single(call => call.Call == MarketDirectionService.StayInCash);
+
+        Assert.Equal(MarketDirectionMeasurementStatus.Measured, report.MarketDirection.MeasurementStatus);
+        Assert.Equal(14, report.MarketDirection.SessionsWithBenchmarkReturn);
+        Assert.Equal(4, stayInCash.ResolvedCalls);
+        Assert.Equal(4, stayInCash.CorrectCalls);
+
+        // Ten compounded -0.25% sessions compound to about -2.47%, not to the -2.50% the sum printed.
+        Assert.InRange(stayInCash.AverageForwardReturnPct, -2.5m, -2.4m);
+        Assert.Contains("compounded benchmark return", report.MarketDirection.MeasurementNote, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BuildAsync_says_the_market_call_is_unmeasurable_rather_than_zero_when_no_benchmark_return_is_stored()
+    {
+        var repository = new StubSignalRepository();
+        var firstDate = new DateOnly(2026, 9, 1);
+
+        // Fourteen sessions, no level and no session return: there is nothing to grade against. The
+        // report must say "unmeasured", not print 0.0% over 0 calls as though the desk had scored.
+        for (var index = 0; index < 14; index++)
+        {
+            repository.Snapshots.Add(new DailyMarketSnapshot
+            {
+                TradeDate = firstDate.AddDays(index),
+                PseiClose = 0m,
+                MarketRegime = MarketRegime.BEARISH,
+                RegimeNote = "Level and session return both missing."
+            });
+        }
+
+        var report = await BuildAsync(repository);
+
+        Assert.Equal(MarketDirectionMeasurementStatus.Unmeasurable, report.MarketDirection.MeasurementStatus);
+        Assert.Equal(0, report.MarketDirection.ResolvedCalls);
+        Assert.Equal(0, report.MarketDirection.SessionsWithBenchmarkReturn);
+        Assert.Contains("The calls are unmeasured, not wrong", report.MarketDirection.MeasurementNote, StringComparison.Ordinal);
+    }
+
     private static Task<AccuracyReportDto> BuildAsync(StubSignalRepository repository) =>
         new AccuracyReportService(repository, new SignalOutcomeService(repository))
             .BuildAsync(RunDate);
@@ -303,7 +394,9 @@ public sealed class AccuracyReportServiceTests
         SignalOutcomeStatus status,
         decimal realizedNetR,
         decimal winProbability,
-        int skippedWinners = 0)
+        int skippedWinners = 0,
+        SignalHorizon horizon = SignalHorizon.WEEK,
+        int runId = 1)
     {
         var items = Enumerable.Range(0, count)
             .Select(index => new SignalItem
@@ -356,9 +449,9 @@ public sealed class AccuracyReportServiceTests
 
         return new SignalRun
         {
-            Id = 1,
+            Id = runId,
             RunDate = RunDate,
-            Horizon = SignalHorizon.WEEK,
+            Horizon = horizon,
             CreatedAtUtc = DateTime.UtcNow,
             Items = items
         };

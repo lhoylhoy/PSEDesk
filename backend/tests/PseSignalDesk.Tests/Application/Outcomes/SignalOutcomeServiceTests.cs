@@ -1,5 +1,6 @@
 using PseSignalDesk.Domain.Entities;
 using PseSignalDesk.Domain.Enums;
+using PseSignalDesk.Domain.Services;
 using PseSignalDesk.Application.Analytics;
 using PseSignalDesk.Application.MarketData;
 using PseSignalDesk.Application.Outcomes;
@@ -375,9 +376,57 @@ public sealed class SignalOutcomeServiceTests
         Assert.Equal(3, actionable.DistinctTickers);
         Assert.Equal(2, actionable.DistinctResolvedTickers);
 
+        // A second session is a second decision even when it is the same company, so the ticker
+        // session — not the ticker — is the independent-bet count the readiness gate reads.
+        Assert.Equal(4, actionable.DistinctTickerSessions);
+        Assert.Equal(3, actionable.DistinctResolvedTickerSessions);
+
         // The row count still decides the win rate; the distinct count is what says how much of it
         // is the same tape sold twice.
         Assert.Equal(0.6667m, actionable.WinRate);
+    }
+
+    [Fact]
+    public async Task BuildScorecardAsync_keeps_rows_priced_under_an_older_rule_set_out_of_the_current_record()
+    {
+        var repository = new FakeSignalRepository();
+
+        var currentWinner = BuildGradedItem("NOW", 0.60m, SignalOutcomeStatus.WIN_TARGET, 1.94m, EdgeVerdict.TRADE, RunDate.AddDays(2));
+
+        // Two rows priced before the stamp existed: one endorsed loser and one skip. Neither says
+        // anything about the rules that price today's book, so both leave the endorsed record and
+        // both are counted as legacy history instead.
+        var legacyLoser = BuildGradedItem("OLD", 0.55m, SignalOutcomeStatus.LOSS_STOP, -1m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(5));
+        legacyLoser.PricingRuleVersion = PricingRules.Unversioned;
+        var legacySkip = BuildGradedItem("SKIP", 0.40m, SignalOutcomeStatus.LOSS_STOP, -1m, EdgeVerdict.WATCH_ONLY, RunDate.AddDays(5));
+        legacySkip.PricingRuleVersion = "  ";
+
+        repository.Runs.Add(new SignalRun
+        {
+            Id = 1,
+            RunDate = RunDate,
+            Horizon = SignalHorizon.WEEK,
+            CreatedAtUtc = DateTime.UtcNow,
+            Items = new List<SignalItem> { currentWinner, legacyLoser, legacySkip }
+        });
+
+        var scorecard = await new SignalOutcomeService(repository).BuildScorecardAsync(SignalHorizon.WEEK);
+
+        Assert.Equal(PricingRules.CurrentVersion, scorecard.PricingRuleVersion);
+        Assert.Equal(2, scorecard.LegacyPricingPickCount);
+
+        // The all-picks headline still grades the whole stored ledger...
+        Assert.Equal(3, scorecard.ResolvedCount);
+        Assert.Equal(0.3333m, scorecard.WinRate);
+
+        // ...but the record of what the desk endorsed today is one pick, one bet, one winner.
+        var actionable = Assert.IsType<ActionableRecordDto>(scorecard.ActionableRecord);
+        Assert.Equal(1, actionable.Picks);
+        Assert.Equal(1, actionable.ResolvedCount);
+        Assert.Equal(1m, actionable.WinRate);
+        Assert.Equal(1.94m, actionable.TotalRealizedNetR);
+        Assert.Equal(1, actionable.DistinctTickers);
+        Assert.Equal(1, actionable.DistinctTickerSessions);
     }
 
     [Fact]

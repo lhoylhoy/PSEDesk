@@ -38,6 +38,11 @@ public sealed record MarketDataBatch(
     decimal? IndexVsSma50Pct = null,
     decimal? IndexVsSma200Pct = null,
     decimal? IndexSma50VsSma200Pct = null,
+    // The benchmark's own close-to-close return for the session, in percent (PSEi when the feed
+    // publishes a daily series, otherwise the equal-weight heavyweight proxy). Null = unreported,
+    // which is what the accuracy report needs to say "unmeasurable" instead of grading a call
+    // against a fabricated flat tape.
+    decimal? IndexReturn1dPct = null,
     // Expanded Tier 5 global liquidity and Tier 3 PH sector commodity proxies (best-effort).
     decimal? DxyClose = null,
     decimal? DxyChange20dPct = null,

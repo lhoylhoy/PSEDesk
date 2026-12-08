@@ -280,7 +280,31 @@ export function ScorecardDialog({ open, onOpenChange, horizon, viewMode = 'simpl
                     ? 'These are the picks the desk told you to take. The big numbers below count every pick, including the ones it told you to skip.'
                     : 'Computed over EdgeVerdict ≠ WATCH_ONLY only. The headline KPIs below include WATCH_ONLY rows, which are negative-expectancy by construction and therefore cannot measure the desk’s actionable record.'}
                 </p>
+                {scorecard.actionableRecord.distinctResolvedTickerSessions ? (
+                  <p className="mt-1 type-caption text-fg-faint">
+                    {simple
+                      ? `${formatInteger(scorecard.actionableRecord.distinctResolvedTickerSessions)} separate trade idea(s): the same share printed twice, or printed in several lists, is one idea.`
+                      : `${formatInteger(scorecard.actionableRecord.distinctResolvedTickerSessions)} independent bet(s) — distinct ticker-session(s) — from ${formatInteger(scorecard.actionableRecord.resolvedCount)} graded row(s), so repeated names and repeated sessions are not read as a wider sample.`}
+                  </p>
+                ) : null}
+                {scorecard.pricingRuleVersion || scorecard.legacyPricingPickCount ? (
+                  <p className="mt-1 type-caption text-fg-faint">
+                    {scorecard.legacyPricingPickCount
+                      ? simple
+                        ? `${formatInteger(scorecard.legacyPricingPickCount)} older pick(s) were priced by earlier rules. They still show in the record above but are history, not evidence for today’s rules.`
+                        : `Pricing rule ${scorecard.pricingRuleVersion ?? 'unknown'}. ${formatInteger(scorecard.legacyPricingPickCount)} stored pick(s) predate that rule set and are excluded from this record — they remain in the all-picks headline and in the database.`
+                      : `Priced by rule ${scorecard.pricingRuleVersion ?? 'unknown'}; every stored pick was stamped by it.`}
+                  </p>
+                ) : null}
               </div>
+            ) : null}
+
+            {!scorecard.actionableRecord && (scorecard.legacyPricingPickCount ?? 0) > 0 ? (
+              <p className="mt-4 rounded-xl border border-line/70 bg-ink-850/60 px-4 py-3 type-body measure text-fg-muted">
+                {simple
+                  ? `The ${formatInteger(scorecard.legacyPricingPickCount ?? 0)} pick(s) on this page were priced by earlier rules. They still count as results, but the desk only treats picks from its current rules as proof — so there is nothing graded for how it prices today yet.`
+                  : `All ${formatInteger(scorecard.legacyPricingPickCount ?? 0)} stored pick(s) in this book predate pricing rule ${scorecard.pricingRuleVersion ?? 'unknown'}, so none of them enter the endorsed record: an old pick's result cannot be attributed to today's stop/target geometry, EV noise floor or bear-tape gate. The rows stay in the ledger and in the headline KPIs; the first run stamped ${scorecard.pricingRuleVersion ?? 'unknown'} starts the current record.`}
+              </p>
             ) : null}
 
             <dl

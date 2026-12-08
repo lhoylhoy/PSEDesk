@@ -71,6 +71,10 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.Property<decimal?>("GoldUsd")
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal?>("IndexReturn1dPct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
                     b.Property<decimal?>("IndexSma50VsSma200Pct")
                         .HasColumnType("TEXT");
 
@@ -907,6 +911,13 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.Property<int?>("PreviousRank")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("PricingRuleVersion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("");
+
                     b.Property<int>("QuantPreScore")
                         .HasColumnType("INTEGER");
 
@@ -1021,6 +1032,13 @@ namespace PseSignalDesk.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT")
                         .HasDefaultValue(0m);
+
+                    b.Property<string>("PricingRuleVersion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("");
 
                     b.Property<string>("PromptBatchId")
                         .HasMaxLength(64)

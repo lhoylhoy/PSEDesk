@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using PseSignalDesk.Domain.Entities;
+using PseSignalDesk.Domain.Services;
 
 namespace PseSignalDesk.Infrastructure.Persistence;
 
@@ -57,6 +58,11 @@ public class PseSignalDbContext : DbContext
             entity.Property(e => e.MarketRegime).HasConversion<string>().HasMaxLength(16).IsRequired();
             entity.Property(e => e.RegimeNote).HasMaxLength(900).IsRequired();
             entity.Property(e => e.SectorRotationJson).HasMaxLength(4000);
+            // The benchmark's own move for the session. Stored as a return, not a level, because the
+            // PSEi history feed is dark and the index proxy re-bases on every fetch — proxy levels
+            // are not comparable across sessions, proxy returns are. Nullable: a session fetched
+            // before this column existed reports nothing rather than a fabricated flat tape.
+            entity.Property(e => e.IndexReturn1dPct).HasPrecision(9, 4);
         });
 
         modelBuilder.Entity<StockDailyMetric>(entity =>
@@ -131,6 +137,14 @@ public class PseSignalDbContext : DbContext
             entity.Property(e => e.FastExtractionApplied).HasDefaultValue(false);
             entity.Property(e => e.PromptBatchId).HasMaxLength(64);
             entity.Property(e => e.PromptBatchSize).HasDefaultValue(1);
+            // Which pricing rules issued this book. Existing rows default to the empty string — the
+            // "unversioned" stamp — instead of today's version: a backfilled stamp would claim the
+            // old rows were priced by rules they predate, which is exactly the confusion the column
+            // exists to prevent.
+            entity.Property(e => e.PricingRuleVersion)
+                .HasMaxLength(32)
+                .HasDefaultValue(PricingRules.Unversioned)
+                .IsRequired();
             entity.HasIndex(e => new { e.RunDate, e.Horizon, e.CreatedAtUtc });
 
             entity.HasMany(e => e.Items)
@@ -164,6 +178,13 @@ public class PseSignalDbContext : DbContext
             // The longest diagnosis name (TRAP_FILED_AFTER_ENTRY) is 22 characters, so 32 leaves
             // room for a future cause without another migration's width argument.
             entity.Property(e => e.OutcomeCause).HasConversion<string>().HasMaxLength(32).IsRequired();
+            // The pick's own stamp, copied from its run at write time. It is duplicated on purpose:
+            // a pick is graded as an individual claim, and the scorecard must be able to exclude one
+            // legacy row without discarding the rest of its book.
+            entity.Property(e => e.PricingRuleVersion)
+                .HasMaxLength(32)
+                .HasDefaultValue(PricingRules.Unversioned)
+                .IsRequired();
             entity.HasIndex(e => new { e.SignalRunId, e.Rank }).IsUnique();
             entity.HasIndex(e => e.Ticker);
             entity.HasIndex(e => e.OutcomeStatus);

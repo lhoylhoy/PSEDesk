@@ -426,7 +426,12 @@ public sealed record ActionableRecordDto(
     // Appended with defaults so responses shaped before the distinct-name split still map.
     int DistinctTickers = 0,
     int DistinctResolvedTickers = 0,
-    decimal ExpectedCalibrationErrorPct = 0m);
+    decimal ExpectedCalibrationErrorPct = 0m,
+    // Independent bets, not rows. A ticker printed in a book on two consecutive sessions, or the
+    // same ticker in four books on one session, is one idea repeated: the sample that can settle a
+    // win rate is the number of distinct ticker-sessions, and this pair publishes it.
+    int DistinctTickerSessions = 0,
+    int DistinctResolvedTickerSessions = 0);
 
 /// <summary>
 /// One graded pick from the forward-outcome ledger.
@@ -496,5 +501,11 @@ public sealed record SignalScorecardDto(
     ForecastReliabilityDto? Reliability = null,
     // What actually ended each graded pick, so the book can be read as a set of lessons rather
     // than a single win rate. Empty on rows persisted before the diagnosis existed.
-    IReadOnlyList<OutcomeCauseBreakdownDto>? OutcomeCauses = null);
+    IReadOnlyList<OutcomeCauseBreakdownDto>? OutcomeCauses = null,
+    // The rule set the published record is measured under, and how many stored picks could not be
+    // graded under it because they were priced before the stamp existed. The two travel together:
+    // a record that silently dropped half the ledger would be as misleading as one that averaged
+    // two rule sets into one number.
+    string PricingRuleVersion = PseSignalDesk.Domain.Services.PricingRules.CurrentVersion,
+    int LegacyPricingPickCount = 0);
 

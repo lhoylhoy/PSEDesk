@@ -667,9 +667,18 @@ public sealed class SignalOutcomeService
         // The endorsed subset: what the desk actually told the reader to take. Everything above is
         // measured over all picks, and a WATCH_ONLY pick is negative-expectancy by construction, so
         // its outcome says nothing about whether following the desk pays.
+        //
+        // It is also restricted to the pricing rule set that issues today's book. The rules moved
+        // underneath the ledger (the bear-tape gate, the expected-value noise floor, the ATR stop
+        // floor), so a pick taken before them is evidence about a different desk: averaging the two
+        // populations into one number is how a scorecard stops being a measurement. The excluded
+        // rows are counted and published instead of being quietly dropped.
         var endorsed = entries
-            .Where(entry => entry.Item.EdgeVerdict != EdgeVerdict.WATCH_ONLY)
+            .Where(entry => entry.Item.EdgeVerdict != EdgeVerdict.WATCH_ONLY &&
+                            PricingRules.IsCurrent(entry.Item.PricingRuleVersion))
             .ToList();
+        var legacyPricingPickCount = entries.Count(entry =>
+            !PricingRules.IsCurrent(entry.Item.PricingRuleVersion));
         var endorsedResolved = endorsed
             .Where(entry => entry.Item.OutcomeStatus != SignalOutcomeStatus.OPEN &&
                             entry.Item.RealizedNetR is decimal)
@@ -694,7 +703,9 @@ public sealed class SignalOutcomeService
                 BrierScoreOf(endorsedForecasted),
                 DistinctTickerCount(endorsed),
                 DistinctTickerCount(endorsedResolved),
-                ExpectedCalibrationErrorPct(endorsedForecasted));
+                ExpectedCalibrationErrorPct(endorsedForecasted),
+                DistinctTickerSessionCount(endorsed),
+                DistinctTickerSessionCount(endorsedResolved));
 
         var recentResolved = resolved
             .OrderByDescending(entry => entry.Item.OutcomeDate ?? entry.Run.RunDate)
@@ -735,7 +746,9 @@ public sealed class SignalOutcomeService
             BuildRankingQuality(runs, resolved),
             actionableRecord,
             BuildReliability(forecasted),
-            BuildCauseBreakdown(resolved));
+            BuildCauseBreakdown(resolved),
+            PricingRules.CurrentVersion,
+            legacyPricingPickCount);
     }
 
     /// <summary>
@@ -1065,6 +1078,51 @@ public sealed class SignalOutcomeService
             .Where(ticker => !string.IsNullOrWhiteSpace(ticker))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Count();
+
+    /// <summary>
+    /// How many independent bets a slice of the ledger represents. A name printed twice in one book
+    /// on one session (a duplicate row) and the same name printed on two consecutive sessions are
+    /// both one idea: the count keys on <c>ticker + run date</c>, which is the ticker-session the
+    /// desk actually acted on. It is still an upper bound on independence — two sessions a week
+    /// apart share most of their forward bars — so the gate reports it as the sample and never as a
+    /// confidence interval.
+    /// </summary>
+    private static int DistinctTickerSessionCount(IReadOnlyList<(SignalRun Run, SignalItem Item)> picks) =>
+        picks
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.Item.Ticker))
+            .Select(entry => (
+                Ticker: entry.Item.Ticker.ToUpperInvariant(),
+                Date: entry.Run.RunDate))
+            .Distinct()
+            .Count();
+
+    /// <summary>
+    /// The independent-bet count across every book at once, for the cross-horizon sample gate. The
+    /// same ticker on the same session published in DAY, WEEK, MONTH and YEAR is four rows and one
+    /// bet, so the union — not the sum of the four books — is the honest sample size.
+    /// </summary>
+    public async Task<IndependentBetCount> CountIndependentBetsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var runs = await _repository.GetAllRunsAsync(horizon: null, cancellationToken);
+        var endorsed = runs
+            .SelectMany(run => run.Items.Select(item => (Run: run, Item: item)))
+            .Where(entry => entry.Item.EdgeVerdict != EdgeVerdict.WATCH_ONLY &&
+                            PricingRules.IsCurrent(entry.Item.PricingRuleVersion))
+            .ToList();
+
+        var resolved = endorsed
+            .Where(entry => entry.Item.OutcomeStatus != SignalOutcomeStatus.OPEN &&
+                            entry.Item.RealizedNetR is decimal)
+            .ToList();
+
+        return new IndependentBetCount(
+            DistinctTickerSessionCount(endorsed),
+            DistinctTickerSessionCount(resolved),
+            endorsed.Count,
+            resolved.Count,
+            DistinctTickerCount(endorsed));
+    }
 
     private static decimal WinRateOf(IReadOnlyList<(SignalRun Run, SignalItem Item)> picks)
     {

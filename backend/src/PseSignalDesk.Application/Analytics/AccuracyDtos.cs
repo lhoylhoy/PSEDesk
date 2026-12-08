@@ -97,20 +97,32 @@ public sealed record ReadinessGateDto(
 
 /// <summary>
 /// Did the market-direction call actually call the market? Every stored session's call is
-/// re-evaluated deterministically and graded against the PSEi return a fixed number of stored
-/// sessions later. A session whose close is missing or zero stays unresolved rather than being
+/// re-evaluated deterministically and graded against the benchmark return a fixed number of stored
+/// sessions later. A session whose benchmark return is unreported stays unresolved rather than being
 /// graded against a fabricated level.
 /// </summary>
 /// <param name="ForwardWindowSessions">How many stored sessions ahead the forward return is measured.</param>
 /// <param name="ResolvedCalls">Calls that had a forward return to be graded against.</param>
 /// <param name="CorrectCalls">Correct calls among the directional (non-neutral) calls.</param>
+/// <param name="MeasurementStatus">
+/// MEASURED when at least one directional call has been graded, UNMEASURABLE when none can be — the
+/// tape is too short or the benchmark feed is dark. <c>AccuracyPct</c> is 0 in both cases, so the
+/// status is what stops an unmeasured desk from reading as a score of zero.
+/// </param>
+/// <param name="MeasurementNote">
+/// The plain reason behind <see cref="MeasurementStatus"/>, e.g. how many stored sessions carry a
+/// benchmark return and how many are still inside the forward window.
+/// </param>
 public sealed record MarketDirectionAccuracyDto(
     int ForwardWindowSessions,
     int TotalSnapshots,
     int ResolvedCalls,
     int CorrectCalls,
     decimal AccuracyPct,
-    IReadOnlyList<MarketDirectionCallBucketDto> Calls);
+    IReadOnlyList<MarketDirectionCallBucketDto> Calls,
+    string MeasurementStatus = MarketDirectionMeasurementStatus.Unmeasurable,
+    string MeasurementNote = "",
+    int SessionsWithBenchmarkReturn = 0);
 
 /// <summary>
 /// One market-call bucket. <c>BE_SELECTIVE</c> is deliberately neutral: it is a "do less" call, not
@@ -175,5 +187,15 @@ public static class AccuracyVerdicts
     public const string Proven = "PROVEN";
     public const string Unproven = "UNPROVEN";
     public const string Failing = "FAILING";
+}
+
+/// <summary>
+/// Whether the market-direction call can be graded at all. Distinct from a score of zero: an
+/// unmeasurable tape is missing its benchmark, not wrong about it.
+/// </summary>
+public static class MarketDirectionMeasurementStatus
+{
+    public const string Measured = "MEASURED";
+    public const string Unmeasurable = "UNMEASURABLE";
 }
 

@@ -321,6 +321,7 @@ public sealed class SignalRepository : ISignalRepository
             snapshot.IndexVsSma50Pct = batch.IndexVsSma50Pct ?? snapshot.IndexVsSma50Pct;
             snapshot.IndexVsSma200Pct = batch.IndexVsSma200Pct ?? snapshot.IndexVsSma200Pct;
             snapshot.IndexSma50VsSma200Pct = batch.IndexSma50VsSma200Pct ?? snapshot.IndexSma50VsSma200Pct;
+            snapshot.IndexReturn1dPct = batch.IndexReturn1dPct ?? snapshot.IndexReturn1dPct;
             snapshot.DxyClose = batch.DxyClose ?? snapshot.DxyClose;
             snapshot.DxyChange20dPct = batch.DxyChange20dPct ?? snapshot.DxyChange20dPct;
             snapshot.VixClose = batch.VixClose ?? snapshot.VixClose;

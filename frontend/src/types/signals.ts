@@ -733,6 +733,16 @@ export interface SignalScorecard {
    * with the diagnosis attached, so a pre-existing book shows nothing rather than a guess.
    */
   outcomeCauses?: OutcomeCauseBreakdown[] | null;
+  /**
+   * The pricing-rule version this book was priced under. A scorecard only grades picks stamped with
+   * the version that prices today's book, so this is the label the record belongs to.
+   */
+  pricingRuleVersion?: string;
+  /**
+   * Stored picks priced under an older rule set. They stay in the ledger and in the all-picks
+   * headline, but they are history, not evidence for the current rules.
+   */
+  legacyPricingPickCount?: number;
 }
 
 /**
@@ -860,6 +870,14 @@ export interface ActionableRecord {
   distinctTickers?: number;
   /** Different companies across the graded endorsed rows, so repetition is not read as sample size. */
   distinctResolvedTickers?: number;
+  /**
+   * Distinct ticker-session pairs across every endorsed pick: a name reprinted on two sessions is
+   * two decisions, the same name twice on one session is one. This is the independent-bet count the
+   * sample-size gate reads, because a ticker is not a trial.
+   */
+  distinctTickerSessions?: number;
+  /** The same count over the graded endorsed rows. */
+  distinctResolvedTickerSessions?: number;
   /** Calibration error over the endorsed forecasts only, in probability points. */
   expectedCalibrationErrorPct?: number;
 }
@@ -1387,7 +1405,11 @@ export interface MarketDirectionCallBucket {
 
 /**
  * Did the market-direction call actually call the market? Each stored session is re-graded against
- * the PSEi return `forwardWindowSessions` stored sessions later.
+ * the benchmark's own session return `forwardWindowSessions` stored sessions later, because the
+ * published index level is not available on every stored session.
+ *
+ * `measurementStatus` separates "we do not know" from "we were wrong": an unmeasured tape and a
+ * losing tape both print 0%, and only the status tells them apart.
  */
 export interface MarketDirectionAccuracy {
   forwardWindowSessions: number;
@@ -1396,7 +1418,16 @@ export interface MarketDirectionAccuracy {
   correctCalls: number;
   accuracyPct: number;
   calls: MarketDirectionCallBucket[];
+  /** MEASURED once at least one directional call could be graded. */
+  measurementStatus: MarketDirectionMeasurementStatus | string;
+  /** The plain reason behind the status, e.g. how many sessions carry a benchmark return. */
+  measurementNote: string;
+  /** Stored sessions that carry the benchmark's own return and so can be compounded. */
+  sessionsWithBenchmarkReturn: number;
 }
+
+/** A graded tape versus an unmeasurable one. Neither is a score. */
+export type MarketDirectionMeasurementStatus = 'MEASURED' | 'UNMEASURABLE';
 
 /** Cross-horizon accuracy and readiness: `GET /api/signals/accuracy`. */
 export interface AccuracyReport {

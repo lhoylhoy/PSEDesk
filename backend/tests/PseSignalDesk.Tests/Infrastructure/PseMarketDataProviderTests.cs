@@ -428,6 +428,25 @@ public sealed class PseMarketDataProviderTests
         Assert.Equal(0m, batch.PseiSma200);
         Assert.Equal(0m, batch.PseiClose);
         Assert.Contains("proxy", batch.RegimeNote, StringComparison.OrdinalIgnoreCase);
+
+        // The session return does survive the proxy, and it is the one benchmark figure a stored
+        // session can still be graded on: the level is 0, so a return is the only comparable read.
+        Assert.NotNull(batch.IndexReturn1dPct);
+        Assert.Contains("moved", batch.RegimeNote, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task FetchAsync_publishes_the_index_session_return_so_a_stored_session_can_be_graded()
+    {
+        var provider = CreateProvider(new LiveFeedHandler(TradeDate));
+
+        var batch = await provider.FetchAsync(TradeDate);
+
+        // A return, not a level: proxy levels re-base on every fetch's own lookback, so two stored
+        // sessions' levels are not comparable while their returns are.
+        var sessionReturn = Assert.IsType<decimal>(batch.IndexReturn1dPct);
+        Assert.InRange(sessionReturn, -25m, 25m);
+        Assert.NotEqual(0m, batch.PseiClose);
     }
 
     [Fact]

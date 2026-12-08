@@ -2031,10 +2031,21 @@ public sealed class SignalPipelineService
 
         var drops = BuildDrops(previousRun, items, metricByTicker, output);
 
+        // The stamp is written once, here, and copied onto every row of the book. A pick's pricing
+        // rule version has to be the version that issued it, not the version reading it later: the
+        // scorecard refuses to grade an old pick with new edge numbers, and a re-run of this method
+        // after a rules change stamps the new version rather than rewriting history.
+        var pricingRuleVersion = PricingRules.CurrentVersion;
+        foreach (var item in items)
+        {
+            item.PricingRuleVersion = pricingRuleVersion;
+        }
+
         return new SignalRun
         {
             RunDate = runDate,
             Horizon = horizon,
+            PricingRuleVersion = pricingRuleVersion,
             CreatedAtUtc = DateTime.UtcNow,
             RawModelResponseJson = JsonSerializer.Serialize(output, AuditJsonOptions),
             Items = items,

@@ -9,8 +9,10 @@ import {
   describeGate,
   describeGateStatus,
   describeMarketCall,
+  describeMarketMeasurement,
   describeVerdict,
   explainGate,
+  explainMarketMeasurement,
   explainVerdict,
   gateStatusTone,
 } from '../accuracyLabels.ts';
@@ -114,6 +116,22 @@ test('a market call reads the way the dashboard printed it', () => {
   assert.equal(describeMarketCall('BE_SELECTIVE'), 'Be selective');
   assert.equal(describeMarketCall('STAY_IN_CASH'), 'Stay in cash');
   assert.equal(describeMarketCall('SOMETHING_ELSE'), 'SOMETHING_ELSE');
+});
+
+test('an ungraded market call never reads as a score of zero', () => {
+  assert.equal(describeMarketMeasurement('MEASURED'), 'graded');
+  assert.equal(describeMarketMeasurement('UNMEASURABLE'), 'not measurable yet');
+  assert.notEqual(describeMarketMeasurement('UNMEASURABLE'), describeMarketMeasurement('MEASURED'));
+  assert.match(describeMarketMeasurement('UNMEASURABLE'), /not measurable/i);
+
+  // The reason names the missing measurement (the benchmark return), not a wrong call.
+  const unmeasured = explainMarketMeasurement('UNMEASURABLE', 0, 14);
+  assert.match(unmeasured, /unmeasured rather than wrong/i);
+  assert.match(unmeasured, /0 of 14/);
+
+  const measured = explainMarketMeasurement('MEASURED', 14, 14);
+  assert.match(measured, /session returns/i);
+  assert.doesNotMatch(measured, /unmeasured/i);
 });
 
 test('the benchmark sentence agrees with the gate conditions', () => {

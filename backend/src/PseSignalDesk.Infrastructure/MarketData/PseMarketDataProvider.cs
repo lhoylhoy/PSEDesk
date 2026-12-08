@@ -283,7 +283,7 @@ public sealed partial class PseMarketDataProvider : IMarketDataProvider
         var indexBars = index.Bars;
         var sessionDate = indexBars[^1].Date;
 
-        var (pseiClose, pseiSma50, pseiSma200, regime, indexVsSma50Pct, indexVsSma200Pct, indexSma50VsSma200Pct) =
+        var (pseiClose, pseiSma50, pseiSma200, regime, indexVsSma50Pct, indexVsSma200Pct, indexSma50VsSma200Pct, indexReturn1dPct) =
             ComputeIndexRegime(index);
         var pseiRealizedVol20dPct = QuantitativeFilterService.ComputeRealizedVolatilityPct(
             indexBars.Select(bar => bar.Close).ToList());
@@ -350,7 +350,8 @@ public sealed partial class PseMarketDataProvider : IMarketDataProvider
                 netForeignFlowPhp,
                 foreignFlowSource,
                 index,
-                macro),
+                macro,
+                indexReturn1dPct),
             Stocks: stocks,
             Source: quotation is null ? "yahoo-finance+pse-edge" : "yahoo-finance+pse-edge+pse-dqr",
             IndexBars: indexBars,
@@ -367,6 +368,7 @@ public sealed partial class PseMarketDataProvider : IMarketDataProvider
             IndexVsSma50Pct: indexVsSma50Pct,
             IndexVsSma200Pct: indexVsSma200Pct,
             IndexSma50VsSma200Pct: indexSma50VsSma200Pct,
+            IndexReturn1dPct: indexReturn1dPct,
             DxyClose: macro.DxyClose,
             DxyChange20dPct: macro.DxyChange20dPct,
             VixClose: macro.VixClose,

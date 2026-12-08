@@ -146,6 +146,21 @@ public class DailyMarketSnapshot
     /// </summary>
     public decimal? IndexSma50VsSma200Pct { get; set; }
 
+    /// <summary>
+    /// The benchmark's own close-to-close return for this session, in percent: the PSEi when the
+    /// feed publishes a daily series, otherwise the equal-weight heavyweight proxy the regime was
+    /// read from. Stored because the rebased proxy level is not comparable between two sessions
+    /// (each fetch re-bases on its own lookback window) while this return is: it is exactly what a
+    /// forward market call has to be graded against.
+    /// </summary>
+    /// <remarks>
+    /// Null means the benchmark return is unreported for this session — Yahoo stopped publishing
+    /// <c>PSEI.PS</c> history, so the PSEi level columns are <c>0</c> and no return can be derived
+    /// from them. The accuracy report treats a session without it as unmeasurable rather than
+    /// grading a market call against a fabricated flat tape.
+    /// </remarks>
+    public decimal? IndexReturn1dPct { get; set; }
+
     // Expanded Tier 5 global liquidity and Tier 3 PH sector commodity proxies (best-effort; null = unreported).
     public decimal? DxyClose { get; set; }
 
