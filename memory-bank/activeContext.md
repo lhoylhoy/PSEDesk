@@ -1,10 +1,46 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-12-12 (the mobile **Scan** button shipped — see the top note; earlier the same day, a
+**Last updated:** 2026-12-12 (latest: a read-only **signal-accuracy audit** of the stored ledger — no code, prompt
+or row changed; see the top note. Before it, the mobile **Scan** button shipped; earlier the same day, a
 provenance Q&A with no code change. The 2026-12-11 twenty-seventh pass was the owner's "mirror of the web app":
 the terminal's dashboards — scorecard, funnel, accuracy, model report cards, backtest, desk memory, feed health,
 macro calendar, screener, ticker history and the paper book — exist as Flutter screens behind one
 `ReportIndexPage`, reached from the home app bar).
+
+**Session note (2026-12-12) — the signals were audited against the live ledger; verdict FAILING, zero code changed.**
+The question was "are the returned signals actually accurate?" and it was answered read-only from
+`pse_signals.db` (copied **with** `-wal`/`-shm`, `PRAGMA integrity_check` → `ok`) into
+**`docs/audits/2026-12-12-signal-accuracy-audit.md`**:
+
+- **16 runs, 138 picks, 1,587 funnel rows.** 30 graded (21.7%), **4 wins = 13.3%** (Wilson 95% CI 5.3–29.7%),
+  −17.285 R total, mean **−0.576 R**, PF **0.27**. 98 picks (71%) still `OPEN`; 10 `UNFILLED` — 25% of the 40
+  resolved attempts never filled.
+- **The probability is optimistic and, on this sample, ordered backwards.** Mean printed p 0.281 against a mean
+  fee break-even of 0.341 and a mean printed EV of −0.150 R; ECE over three buckets is **14.7 pp** (ceiling 10 pp),
+  and realized win rate *falls* as printed p rises (0.20–0.29 → 18.8%; 0.30–0.39 → 9.1%).
+- **The endorsed subset is the worst record in the ledger.** `SMALL_SIZE`: 22 picks, 6 graded, **0 wins**,
+  −5.19 R (−0.864 R each) — and those six rows are **two names on one session** (AC and AEV, 2026-11-25) against
+  **+2.16 R** of expectancy the desk claimed. Split at the desk's own break-even line the record inverts:
+  `p ≥ breakEven` 0-for-6, `p < breakEven` **4-for-24** — every win came from a plan printed as negative-EV.
+  `TRADE` is 0 of 138 because every one of the 8 sessions is `BEARISH` / 100% cash.
+- **Two names drive the sign.** IMI is the whole positive side (+5.42 R, three grades of the same ~PHP 5.47 setup
+  republished 11-27/12-01/12-02); AC (−7.19 R, and 7 of its 8 grades carry `OutcomeCause = TRAP_FILED_AFTER_ENTRY`,
+  the 2026-10-29/30 tender offer the 12-10 memory now blocks) and LTG (−4.28 R) are 66% of all losses.
+- **Coverage bounds every claim.** All 30 graded rows are **unversioned** — nothing graded under `2026-12-r1`/`r2`;
+  the stored tape is **8 sessions**, so MONTH (42 bars) and YEAR (126) can only be graded by an early barrier hit
+  and the five `EXPIRED_*` rows are all DAY (the only horizon whose window fits).
+- **The screen is still the one relative positive — with one exception.** Picks −0.54 R vs `CANDIDATE_NOT_PICKED`
+  −1.00 R vs `EXCLUDED_LIQUIDITY` −0.90 R, and the net-R:R gate avoided five full losses — but `EXCLUDED_RANK_CAP`
+  (names ranked outside the ten) came in at −0.46 R over 14 grades, i.e. **better than the picks**, so the model's
+  ordering adds nothing this tape can detect. `EXCLUDED_HARD_TRAP` (12 rows) and
+  `EXCLUDED_STOP_OUT_COOLDOWN` (5) still have 0 graded.
+- **Recommendations, in order:** don't size the endorsed tier (0.1–0.25% risk / ≤2 names if you must); fix the
+  **tape** (persist the forward bars so long windows can complete and a truncated expiry is distinguishable) before
+  any geometry work; shrink the *published* p and print its effective-sample CI; stop leading with a buy band on a
+  plan the desk grades negative-EV (24 of 30 graded rows); add no new `EvaluateSetup` tilts; re-audit at ≥30
+  current-rule endorsed grades.
+- **Next:** the binding constraint is tape length and rule-version coverage, not selection. Event-window
+  suppression and structure-first plans stay queued behind the tape fix.
 
 **Session note (2026-12-12) — Scan: the owner presses a button, the desk prices a book.** The owner's expectation
 was "I press a button to trigger a market scan and it presents the latest trade signals", and the Flutter client

@@ -1,6 +1,6 @@
 # Progress — PSE Signal Desk
 
-**Status snapshot:** 2026-12-11 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, a **graded screening-funnel audit** (every name the screen evaluates is stored with the disposition that refused it and graded in R), benchmarked causal replay, on-demand research, a Simple/Pro terminal that reflows from 320px to 2560px, and a **Flutter companion client** in `mobile/` that reads every screen and can start one confirmed scan.
+**Status snapshot:** 2026-12-12 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, a **graded screening-funnel audit** (every name the screen evaluates is stored with the disposition that refused it and graded in R), benchmarked causal replay, on-demand research, a Simple/Pro terminal that reflows from 320px to 2560px, and a **Flutter companion client** in `mobile/` that reads every screen and can start one confirmed scan. The 2026-12-12 signal-accuracy audit (read-only, no code change) re-confirmed the ledger's **FAILING** verdict — 4 wins / 30 graded, endorsed 0-for-6 — and named the tape's 8-session depth, not the selection, as the binding constraint.
 
 **Latest verification:** **877 backend tests green + 1 skipped (878 total) / 120 frontend tests green /
 83 Flutter tests green** (2026-12-11; second pass of the day — a **live run on macOS**). The API was started on
@@ -84,6 +84,49 @@ and the model's own ranking stop being unfalsifiable (backend was 773+1 before i
 2026-12-01 calibration-semantics + outcome-cause pass: `WinProbability` is graded only against the event
 it actually names, “profitable after fees”, through one `SignalOutcomeSemantics` seam, and every
 resolution records a deterministic `SignalOutcomeCause`. **No golden snapshot moved.**)
+
+## Signal-accuracy audit of the stored ledger (2026-12-12 — read-only, no code change)
+
+Question: *are the returned signals actually accurate?* Answered from `pse_signals.db` alone (copied **with**
+`-wal`/`-shm`, `PRAGMA integrity_check` → `ok`) and published as
+**`docs/audits/2026-12-12-signal-accuracy-audit.md`**. Nothing was written to the book and no code, prompt or
+threshold moved.
+
+| Claim | Evidence | Verdict |
+| --- | --- | --- |
+| Signals are accurate | 4 wins / 30 graded = **13.3%** (Wilson 5.3–29.7%), −17.285 R, mean **−0.576 R**, PF **0.27** | **FAIL** |
+| `WinProbability` is calibrated | **ECE 14.7 pp**; every bucket over-forecasts; realized *falls* as printed p rises | **FAIL** |
+| The endorsed subset is the best subset | `SMALL_SIZE` 22 picks / 6 graded / **0 wins** / −0.864 R each; `WATCH_ONLY` 4-for-24 | **FAIL** |
+| The screen adds value | picks −0.54 R vs `CANDIDATE_NOT_PICKED` −1.00 R vs `EXCLUDED_LIQUIDITY` −0.90 R — but `EXCLUDED_RANK_CAP` −0.46 R beat the picks | **WEAK PASS** (relative) |
+| There is a track record | 19 graded ticker-sessions / 9 names / all 30 unversioned / 71% of picks `OPEN` | **not yet** |
+
+- **Sample:** 16 runs (2026-11-25 → 2026-12-10), 138 picks over 22 tickers, 1,587 funnel rows, 8 stored sessions;
+  98 `OPEN`, 10 `UNFILLED` (25% of resolved attempts never filled), 30 graded. Mean printed p **0.281** against a
+  mean fee break-even of **0.341** and a mean printed EV of **−0.150 R** — the average plan was one the desk itself
+  graded as negative expectancy.
+- **Calibration:** 0.10–0.19 → 0/3 realized, 0.20–0.29 → 3/16 (18.8% vs 26.4% printed), 0.30–0.39 → 1/11 (9.1% vs
+  32.8%). No graded pick ever printed above 0.384, so the top of the range is untested.
+- **Endorsed record:** the six graded `SMALL_SIZE` rows are **two names on one session** (AC and AEV, 2026-11-25)
+  against **+2.16 R** of claimed expectancy; they returned −5.19 R. Split at the desk's own break-even line the
+  record inverts — `p ≥ breakEven` 0-for-6, `p < breakEven` **4-for-24**, so all four wins came from plans printed
+  as bad bets. `TRADE` is 0 of 138: every session is `BEARISH` with `RecommendedCashPct = 100`.
+- **Concentration:** IMI carries the entire positive side (+5.42 R, the same ~PHP 5.47 setup regraded three times);
+  AC (−7.19 R; 7 of its 8 graded rows are `TRAP_FILED_AFTER_ENTRY`, the 2026-10-29/30 tender offer) and LTG
+  (−4.28 R) are 66% of all losses. Without IMI the book is −22.7 R over 27 grades; without AC and LTG it is +5.13 R
+  over 17 — the sign of the result rests on two names.
+- **Coverage is the real limit:** all 30 graded rows predate `2026-12-r1`/`r2`, the tape is 8 sessions so MONTH
+  (42 bars) and YEAR (126) can only be graded by an early barrier hit, and the five `EXPIRED_*` rows are all DAY
+  (the only horizon whose window fits). `PseiClose`/`Sma50`/`Sma200` are `0.0` on all eight snapshots, so the
+  market call stays `UNMEASURABLE`.
+- **The 2026-12-10 gates are in place and ungraded:** `EXCLUDED_HARD_TRAP` 12 rows / 0 graded,
+  `EXCLUDED_STOP_OUT_COOLDOWN` 5 rows / 0 graded — the AC case they were built for is worth −7.19 R here.
+- **Recommendations, ranked:** (1) don't size the endorsed tier (0.1–0.25% risk, ≤2 names, journal if you must);
+  (2) fix the **tape** — persist the forward bars so long windows complete and a truncated expiry is
+  distinguishable — before any geometry work; (3) shrink the *published* p toward the horizon prior and print its
+  effective-sample CI; (4) stop leading with a buy band on a plan the desk grades negative-EV; (5) add no new
+  `EvaluateSetup` tilts or prompt tweaks; (6) re-audit at ≥30 current-rule endorsed grades.
+- **Verification:** `sqlite3` read-only against a WAL-aware copy, `PRAGMA integrity_check` `ok`; no test suite was
+  relevant and none was run (no code changed).
 
 ## Live run on macOS, and the disclosure crash it exposed (2026-12-11)
 

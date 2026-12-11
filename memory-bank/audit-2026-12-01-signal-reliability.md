@@ -212,3 +212,14 @@ old endorsed cohort cannot be separated from the new one (only 3 of the 20 grade
 all 3 still `OPEN`); and `PseiClose` / `PseiSma50` / `PseiSma200` are `0.0` on every snapshot, so the
 market-direction block should read `unmeasurable` rather than 0.0%.
 
+## Follow-up (2026-12-12) — re-audited, verdict unchanged
+
+This file is the 2026-12-01 note, kept as the record of that pass. The ledger has since been re-read from
+`pse_signals.db` twice more; the current, self-contained reading is
+**`docs/audits/2026-12-12-signal-accuracy-audit.md`** — 16 runs, 138 picks, 30 graded, 4 wins (13.3%, Wilson CI
+5.3–29.7%), mean −0.576 R, PF 0.27, printed mean p 0.281 against a 0.341 break-even, endorsed (`SMALL_SIZE`)
+**0-for-6 across two ideas on one session**, ECE 14.7 pp with the probability buckets ordered backwards, and all 30
+graded rows unversioned (nothing graded under `2026-12-r1`/`r2`). Neither a pass nor a fail of the mechanism: the
+sample is 19 graded ticker-sessions across 9 names and one ticker (IMI) carries every win.
+
+

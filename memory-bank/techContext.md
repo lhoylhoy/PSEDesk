@@ -319,6 +319,7 @@ Environment variables (`OllamaCloud__ApiKey`, `OLLAMA_API_KEY`) still win, so CI
 | `DISCLAIMER.md` / `PRIVACY.md` / `THIRD_PARTY_NOTICES.md` | Legal posture, data handling and licences (linked from the README and mirrored by the first-run gate) |
 | `docs/audits/security_audit_report.md` | The 2026-11-26 read-only audit (OWASP ASVS / API Top 10 / LLM Top 10) with the still-open remediation list |
 | `docs/audits/audit_report.md` | The 2026-11-30 functional/code audit (findings A-01…A-14, each closed or documented) |
+| `docs/audits/2026-12-12-signal-accuracy-audit.md` | The 2026-12-12 read-only accuracy/calibration audit of the stored ledger (16 runs, 138 picks, 30 graded, 4 wins = 13.3%, mean −0.576 R, ECE 14.7 pp, endorsed 0-for-6) with the ranked, still-open recommendations |
 | `docs/plans/recommendations_plan.md` | The live product roadmap (phases P0…P4) and the master verification gate |
 | `memory-bank/*.md` | Durable engineering context: brief, product, patterns, toolchain, active state, progress |
 | `.clinerules/memory-bank.md` | The protocol that keeps the memory bank current |
