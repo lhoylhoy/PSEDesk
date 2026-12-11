@@ -26,10 +26,13 @@ public static class PricingRules
 {
     /// <summary>
     /// The rule set the desk prices with today: the f05ee27 bear-tape gate and EV noise floor, the
-    /// per-horizon ATR stop floor, the per-horizon net reward-to-risk gates and the ATR box geometry
-    /// (<c>1.2/2.6</c>, <c>1.5/3.0</c>, <c>2.0/4.0</c>, <c>2.5/5.0</c>) that this version still uses.
+    /// per-horizon ATR stop floor, the per-horizon net reward-to-risk gates, the ATR box geometry
+    /// (<c>1.2/2.6</c>, <c>1.5/3.0</c>, <c>2.0/4.0</c>, <c>2.5/5.0</c>), and the two stateful screen
+    /// gates — a hard trap (tender offer, rights offering, halt) stays disqualifying for the whole
+    /// 120-day rolling history instead of only the horizon's news window, and a name this book stopped
+    /// out on is refused until the horizon's own entry window has elapsed.
     /// </summary>
-    public const string CurrentVersion = "2026-12-r1";
+    public const string CurrentVersion = "2026-12-r2";
 
     /// <summary>
     /// Rows persisted before the stamp existed. Never treated as current: the desk cannot prove

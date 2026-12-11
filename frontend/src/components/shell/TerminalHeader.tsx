@@ -1,8 +1,14 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { DateOption, Horizon } from '../../types/signals';
 import { cn } from '../../lib/cn';
 import { formatWeekday } from '../../lib/formatters';
 import { horizonMeta } from '../../lib/horizons';
+import {
+  describeInstallOffer,
+  isIosDevice,
+  isStandaloneDisplay,
+  type InstallOffer,
+} from '../../lib/installApp';
 import { describeRunLabel } from '../../lib/plainAdvice';
 import {
   prefetchHorizon,
@@ -144,11 +150,107 @@ function ViewModeSwitch({ value, onChange }: { value: ViewMode; onChange: (mode:
   );
 }
 
+/**
+ * Chrome's install event. Chromium-only and still not in `lib.dom.d.ts`, so it is described here
+ * rather than reached for through `any`.
+ */
+interface BeforeInstallPromptEvent extends Event {
+  readonly platforms: readonly string[];
+  readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+  prompt: () => Promise<void>;
+}
+
+interface InstallControl {
+  offer: InstallOffer;
+  /** Opens the browser's own install dialog; only meaningful while `offer === 'prompt'`. */
+  onInstall: () => void;
+}
+
+/**
+ * The install affordance, owned once by the header.
+ *
+ * Two details matter. The event is captured with `preventDefault()` the moment it fires — Chrome
+ * spends it on its own mini-infobar otherwise, and it can only be replayed once. And the offer is
+ * only ever `'prompt'` when the browser has actually parked an event, so the header never shows a
+ * button that cannot do anything; `'ios-instructions'` is the one case with a manual route
+ * (`beforeinstallprompt` does not exist in Safari, installed apps are added from the Share sheet).
+ */
+function useInstallOffer(): InstallControl {
+  const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
+  const [standalone, setStandalone] = useState(false);
+  const [ios, setIos] = useState(false);
+
+  useEffect(() => {
+    const displayMode =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(display-mode: standalone)')
+        : null;
+
+    const readStandalone = () => {
+      const navigatorStandalone = (navigator as Navigator & { standalone?: boolean }).standalone;
+
+      setStandalone(
+        isStandaloneDisplay({
+          displayModeStandalone: displayMode?.matches ?? false,
+          navigatorStandalone: navigatorStandalone === true,
+        }),
+      );
+    };
+
+    readStandalone();
+    setIos(
+      isIosDevice({
+        platform: navigator.platform ?? '',
+        userAgent: navigator.userAgent ?? '',
+        maxTouchPoints: navigator.maxTouchPoints ?? 0,
+      }),
+    );
+
+    const onBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setPromptEvent(event as BeforeInstallPromptEvent);
+    };
+
+    const onInstalled = () => {
+      setPromptEvent(null);
+      setStandalone(true);
+    };
+
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    displayMode?.addEventListener('change', readStandalone);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+      displayMode?.removeEventListener('change', readStandalone);
+    };
+  }, []);
+
+  const onInstall = useCallback(() => {
+    const event = promptEvent;
+
+    if (!event) {
+      return;
+    }
+
+    // The event is single-use: drop it, and a fresh one arrives if the reader dismisses the dialog.
+    setPromptEvent(null);
+    void event.prompt();
+  }, [promptEvent]);
+
+  return {
+    offer: describeInstallOffer({ standalone, canPrompt: promptEvent !== null, ios }),
+    onInstall,
+  };
+}
+
 /** Secondary desk sheets live behind one calm menu so the command bar stays two rows. */
 function MoreMenu({
   simple,
   busy,
   horizon,
+  install,
   onOpenGuide,
   onOpenShortcuts,
   onOpenScorecard,
@@ -160,6 +262,8 @@ function MoreMenu({
   simple: boolean;
   busy: boolean;
   horizon: Horizon;
+  /** `Installing the desk` — the browser's own install dialog, or iOS's Share-sheet steps. */
+  install: InstallControl;
   onOpenGuide: () => void;
   onOpenShortcuts: () => void;
   onOpenScorecard: () => void;
@@ -306,6 +410,26 @@ function MoreMenu({
         >
           {simple ? 'Run All 4 Horizons' : 'Run all horizons'}
         </button>
+
+        {/* Installing the desk is a browser action, not a desk sheet, so it gets its own small
+            group and disappears the moment there is nothing to offer (installed, or a browser
+            with no install route at all). */}
+        {install.offer === 'prompt' ? (
+          <>
+            <p className={cn(groupClass, 'mt-1 border-t border-line/60')}>App</p>
+            <button type="button" className={itemClass} onClick={closeThen(install.onInstall)}>
+              <span>{simple ? 'Install app' : 'Install desk app'}</span>
+            </button>
+          </>
+        ) : null}
+        {install.offer === 'ios-instructions' ? (
+          <>
+            <p className={cn(groupClass, 'mt-1 border-t border-line/60')}>App</p>
+            <p className="px-3 pb-2 type-caption text-fg-subtle">
+              Safari: tap Share, then <span className="text-fg-muted">Add to Home Screen</span>.
+            </p>
+          </>
+        ) : null}
       </div>
     </details>
   );
@@ -337,6 +461,7 @@ export function TerminalHeader({
 }: TerminalHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const simple = viewMode === 'simple';
+  const install = useInstallOffer();
 
   // The primary action never says "latest" while a stored session is on screen: it re-runs the
   // day being read, which is a different thing and must be labelled as such.
@@ -508,6 +633,7 @@ export function TerminalHeader({
             simple={simple}
             busy={busy !== null}
             horizon={horizon}
+            install={install}
             onOpenGuide={onOpenGuide}
             onOpenShortcuts={onOpenShortcuts}
             onOpenScorecard={onOpenScorecard}
@@ -583,6 +709,18 @@ export function TerminalHeader({
             </div>
 
             <ViewModeSwitch value={viewMode} onChange={onViewModeChange} />
+
+            {install.offer === 'prompt' ? (
+              <Button variant="secondary" onClick={sheetAction(install.onInstall)} className="w-full">
+                {simple ? 'Install app' : 'Install desk app'}
+              </Button>
+            ) : null}
+            {install.offer === 'ios-instructions' ? (
+              <p className="type-caption text-fg-subtle">
+                Install the desk on this phone: Safari <span className="text-fg-muted">Share</span>,
+                then <span className="text-fg-muted">Add to Home Screen</span>.
+              </p>
+            ) : null}
 
             <div className="grid grid-cols-2 gap-2">
               <Button variant="secondary" onClick={sheetAction(onOpenResearch)} disabled={busy !== null}>

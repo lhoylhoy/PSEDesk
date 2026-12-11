@@ -50,6 +50,11 @@ appsettings.*.local.json
 # Local SDK/tool installs (`dotnet-install.sh --install-dir .dotnet`, `dotnet tool install --local`).
 .dotnet/
 
+# --- Packaged app (`npm run package`) ---------------------------------------
+# One folder holding the published API plus the terminal it serves. It is a
+# build artefact: reproducible from source, and it carries a SQLite book.
+artifacts/
+
 # --- Local data (SQLite; created at API startup) ----------------------------
 *.db
 *.db-shm

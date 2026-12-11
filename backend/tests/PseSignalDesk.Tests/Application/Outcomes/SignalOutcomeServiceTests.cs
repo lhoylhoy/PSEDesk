@@ -759,6 +759,114 @@ public sealed class SignalOutcomeServiceTests
     }
 
     [Fact]
+    public async Task BuildStopOutCooldownAsync_holds_a_stopped_out_name_for_the_books_entry_window()
+    {
+        // ICT stopped out on Tuesday 24 Nov. The WEEK book waits its own entry window — three
+        // sessions — so the name is refused on 25 and 27 Nov and free again on 30 Nov.
+        var repository = new FakeSignalRepository();
+        repository.Runs.Add(new SignalRun
+        {
+            Id = 1,
+            RunDate = RunDate,
+            Horizon = SignalHorizon.WEEK,
+            CreatedAtUtc = DateTime.UtcNow,
+            Items = new List<SignalItem>
+            {
+                BuildGradedItem(
+                    "ICT",
+                    0.5m,
+                    SignalOutcomeStatus.LOSS_STOP,
+                    -1m,
+                    EdgeVerdict.TRADE,
+                    new DateOnly(2026, 11, 24))
+            }
+        });
+
+        var service = new SignalOutcomeService(repository);
+
+        var nextSession = await service.BuildStopOutCooldownAsync(
+            SignalHorizon.WEEK,
+            new DateOnly(2026, 11, 25),
+            sessions: 3);
+        Assert.True(nextSession.TryGetValue("ICT", out var stoppedOn));
+        Assert.Equal(new DateOnly(2026, 11, 24), stoppedOn);
+
+        var twoSessionsLater = await service.BuildStopOutCooldownAsync(
+            SignalHorizon.WEEK,
+            new DateOnly(2026, 11, 27),
+            sessions: 3);
+        Assert.True(twoSessionsLater.ContainsKey("ICT"));
+
+        // Three sessions have elapsed: the plan's own patience has run out and the name is tradeable.
+        var afterWindow = await service.BuildStopOutCooldownAsync(
+            SignalHorizon.WEEK,
+            new DateOnly(2026, 11, 30),
+            sessions: 3);
+        Assert.Empty(afterWindow);
+    }
+
+    [Fact]
+    public async Task BuildStopOutCooldownAsync_ignores_other_books_and_everything_that_is_not_a_graded_stop_out()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Runs.Add(new SignalRun
+        {
+            Id = 1,
+            RunDate = RunDate,
+            Horizon = SignalHorizon.WEEK,
+            CreatedAtUtc = DateTime.UtcNow,
+            Items = new List<SignalItem>
+            {
+                BuildGradedItem("ICT", 0.5m, SignalOutcomeStatus.LOSS_STOP, -1m, EdgeVerdict.TRADE, RunDate.AddDays(1)),
+                BuildGradedItem("AC", 0.5m, SignalOutcomeStatus.WIN_TARGET, 1.9m, EdgeVerdict.TRADE, RunDate.AddDays(1)),
+                BuildGradedItem("SM", 0.5m, SignalOutcomeStatus.EXPIRED_LOSS, -0.2m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(1)),
+                BuildUnfilledItem("CBC", 0.5m, EdgeVerdict.SMALL_SIZE, RunDate.AddDays(1)),
+                BuildItem()
+            }
+        });
+
+        var service = new SignalOutcomeService(repository);
+        var runDate = RunDate.AddDays(2);
+
+        var week = await service.BuildStopOutCooldownAsync(SignalHorizon.WEEK, runDate, sessions: 3);
+        Assert.Equal(new[] { "ICT" }, week.Keys.ToArray());
+
+        // A stop-out in the WEEK book says nothing about the DAY mandate: the books are separate bets.
+        var day = await service.BuildStopOutCooldownAsync(SignalHorizon.DAY, runDate, sessions: 1);
+        Assert.Empty(day);
+
+        // A horizon that asks for no patience gets no cooldown, so the rule can never become an
+        // accidental permanent ban.
+        var disabled = await service.BuildStopOutCooldownAsync(SignalHorizon.WEEK, runDate, sessions: 0);
+        Assert.Empty(disabled);
+    }
+
+    [Fact]
+    public async Task BuildStopOutCooldownAsync_dates_the_wait_from_the_most_recent_stop_out()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Runs.Add(new SignalRun
+        {
+            Id = 1,
+            RunDate = RunDate,
+            Horizon = SignalHorizon.WEEK,
+            CreatedAtUtc = DateTime.UtcNow,
+            Items = new List<SignalItem>
+            {
+                BuildGradedItem("ICT", 0.5m, SignalOutcomeStatus.LOSS_STOP, -1m, EdgeVerdict.TRADE, new DateOnly(2026, 11, 24)),
+                BuildGradedItem("ICT", 0.5m, SignalOutcomeStatus.LOSS_STOP, -1m, EdgeVerdict.TRADE, new DateOnly(2026, 11, 25))
+            }
+        });
+
+        var cooldown = await new SignalOutcomeService(repository)
+            .BuildStopOutCooldownAsync(SignalHorizon.WEEK, new DateOnly(2026, 11, 26), sessions: 3);
+
+        // Re-entering a name that keeps stopping out restarts the wait; it does not inherit the
+        // earlier, almost-expired one.
+        Assert.Equal(new DateOnly(2026, 11, 25), cooldown["ICT"]);
+    }
+
+    [Fact]
     public async Task EvaluateLiveDriftAsync_halts_a_promoted_book_whose_rolling_expectancy_turned_negative()
     {
         var repository = new FakeSignalRepository();

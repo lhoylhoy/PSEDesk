@@ -19,6 +19,89 @@
 No mocking, mapping, validation or HTTP client libraries beyond the framework (`HttpClient`, `System.Text.Json`, ASP.NET ProblemDetails). PdfPig is the only third-party runtime package added for the RAG layer.
 
 
+## Mobile companion client (`mobile/`, Flutter)
+
+| Tool | Version | Notes |
+| --- | --- | --- |
+| Flutter | `3.50.1` (stable) | Dart SDK `^3.14.0`; `psedesk_app` runs on **web and macOS desktop** (both verified live against the API on 2026-12-11), with iOS/Android folders present but unverified |
+| `material_ui` | `^1.13.0` | SDK-adjacent package. On this toolchain `package:flutter/material.dart` is deprecated, so every `lib/` and `test/` file imports `package:material_ui/material_ui.dart` instead |
+| `http` | `^1.7.0` | The only network dependency; `package:http/testing.dart`'s `MockClient` is the whole test seam — no mockito, no build_runner |
+| `flutter_lints` | `^6.0.0` | Via `analysis_options.yaml` |
+
+No plugins (no `shared_preferences`, no path provider), so there is no CocoaPods or Gradle step in the build.
+
+```bash
+cd mobile
+flutter pub get
+flutter analyze                 # clean
+flutter test                    # 134 tests
+flutter build web --release     # -> build/web
+flutter run -d chrome --dart-define=PSEDESK_API_BASE_URL=http://127.0.0.1:5236
+
+# macOS desktop. DEVELOPER_DIR is required on this machine: xcode-select points at
+# the Command Line Tools, so plain `flutter build macos` aborts with "Xcode is not
+# installed" even though Xcode 27.2 sits in /Applications.
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+flutter build macos --debug     # -> build/macos/Build/Products/Debug/psedesk_app.app
+flutter run -d macos            # or open the .app bundle
+
+# Tests are offline by construction: DeskApi takes an injected http.Client, so no
+# network call is ever made (MockClient returns stored payloads).
+```
+
+**Live smoke test (2026-12-11, macOS desktop):** the API on `127.0.0.1:5236` served `WEEK`/`DAY`/`MONTH`/`YEAR`
+books (10 names each, cash 100 %, regime `BEARISH`, `runDate` 2026-12-07) and a 283-name catalog; the app
+rendered them, and `lsof` showed the sandboxed app `127.0.0.1:54650->127.0.0.1:5236 (ESTABLISHED)`.
+
+**Stage-one report contracts checked against the running API (2026-12-11):** every new endpoint's top-level keys
+were read straight off `127.0.0.1:5236` before the Dart models were written —
+`signals/scorecard` (18 keys incl. `reliability`, `outcomeCauses`, `pricingRuleVersion`), `signals/funnel`,
+`signals/accuracy` (`horizons[]`, `overallGates[]`, `marketDirection`), `signals/model` (4 summaries),
+`health/feeds`, `portfolio`, `signals/macro-calendar` (9 events), `research/screener`, `signals/desk-memory`,
+`signals/ticker/SM/history`. `desk-memory` also returns a `funnelFeedback` block the client does not yet read
+— recorded alongside the other knowingly-ignored fields.
+
+**Fixture-driven render tests (2026-12-11):** `mobile/test/fixtures/*.json` hold those captured responses, and
+`test/reports_fixtures_test.dart` renders every report screen from them at 390 × 844 (`tester.view.physicalSize
+= 1170 × 2532`, DPR 3). Because a `RenderFlex` overflow is an exception in a widget test, the suite fails on
+the layout defect a phone would show first — it caught two. Re-capture with:
+
+```bash
+B=http://127.0.0.1:5236/api
+curl -s "$B/signals/scorecard?horizon=WEEK" -o mobile/test/fixtures/scorecard_week.json
+# … funnel, accuracy, model, health/feeds, portfolio, macro-calendar, desk-memory, ticker/{sym}/history
+curl -s "$B/research/screener?horizon=MONTH" \
+  | python3 -c "import json,sys;d=json.load(sys.stdin);d['rows']=d['rows'][:6];print(json.dumps(d))" \
+  > mobile/test/fixtures/screener_month.json
+```
+
+The screener fixture is trimmed to six rows on purpose (the live payload carries the whole universe); the
+others are verbatim. None of them contains a credential — only token *counts*.
+
+**Gotchas**
+- The `mobile/` project imports `material_ui`, not `material.dart`; a file that still imports
+  `package:flutter/material.dart` fails analysis with a deprecation error on this SDK.
+- `DeskApi.research` upper-cases the ticker before encoding, because the catalog is keyed by upper-case symbols.
+- `formatPercent(-3.25, digits: 1)` prints `-3.3%` (Dart rounds halves away from zero); the tests pin the
+  observed behaviour, not an assumed one.
+- A `ListTile` inside `SectionCard` (a `DecoratedBox`) must be wrapped in
+  `Material(type: MaterialType.transparency)`, otherwise Flutter asserts that its ink splash is invisible.
+- **The macOS Runner is sandboxed.** `macos/Runner/{DebugProfile,Release}.entitlements` need
+  `com.apple.security.network.client`; the Flutter template ships only `network.server`, so without it every
+  request to `127.0.0.1:5236` is denied by the App Sandbox and the app can only ever show *offline*. Verify
+  with `codesign -d --entitlements - build/macos/Build/Products/Debug/psedesk_app.app`.
+- `xcode-select -p` returns `/Library/Developer/CommandLineTools` on this machine, so Flutter reports
+  "Xcode installation is incomplete" and refuses `flutter build macos` until `DEVELOPER_DIR` (or
+  `sudo xcode-select -s`) points at `/Applications/Xcode.app/Contents/Developer`.
+- A macOS/desktop app is not reachable by AppleScript UI automation: Flutter exposes no AX tree beyond the
+  window's own buttons, so clicks are coordinate-only (and therefore unreliable).
+- An **unknown ticker is `503`, not `404`** (`/api/research/ZZZZ` → *"ZZZZ has no live chart with 200
+  sessions and no stored session to research"*), so the app's 404 branch is for "not stored", while a typo
+  arrives as `503` with the server detail shown under *The price feed is unavailable*.
+- **The dev database is in WAL mode.** `backend/src/PseSignalDesk.WebApi/pse_signals.db` alone shows the state
+  *before* the last commit; copy `pse_signals.db-wal` and `pse_signals.db-shm` next to it (or read the live
+  file) before querying with `sqlite3`, otherwise a completed run looks like it never happened.
+
 ## Commands
 
 ```bash
@@ -29,7 +112,7 @@ dotnet run --project src/PseSignalDesk.WebApi        # http://localhost:5236
 
 # Backend tests
 cd backend
-dotnet test PseSignalDesk.slnx                        # 838 passing, 1 skipped (the manual benchmark)
+dotnet test PseSignalDesk.slnx                        # 862 passing, 1 skipped (the manual benchmark)
 
 # Package restore is pinned by the committed packages.lock.json files (Directory.Build.props sets
 # RestorePackagesWithLockFile; Directory.Packages.props holds every PackageVersion under CPM);
@@ -49,12 +132,15 @@ cd frontend
 npm install
 npm run dev                                          # http://localhost:5173 (strict port)
 npm run build                                        # tsc --noEmit && vite build
-npm test                                             # node --test "src/lib/__tests__/*.test.ts" (116 passing)
-npm run icons                                        # regenerate public/favicon.{svg,ico} + apple-touch-icon.png
+npm test                                             # node --test "src/lib/__tests__/*.test.ts" (120 passing)
+npm run icons                                        # regenerate favicon.{svg,ico}, apple-touch-icon.png, icons/*
 npm run fonts                                        # re-download the bundled Outfit woff2 + OFL.txt
 node scripts/fetch-fonts.mjs --check                 # print the upstream subset URLs without writing (offline → error)
 ./node_modules/.bin/tsc --noEmit                     # type gate alone (npx tsc only prints npm notices here)
 npm run preview
+npm run package                                      # build + `dotnet publish` + stage the terminal into wwwroot
+npm run package -- --self-contained                  # also bundle the .NET runtime (needs no SDK to run)
+npm run package -- --output ../out/desk              # choose the output folder (default ../artifacts/psedesk)
 
 # EF migrations (design-time factory avoids booting WebApi)
 cd backend
@@ -176,7 +262,7 @@ curl -X DELETE http://localhost:5236/api/knowledge/7        # upload → 204, bu
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VITE_API_BASE_URL` | `http://localhost:5236` | API base URL (trailing slashes stripped) |
+| `VITE_API_BASE_URL` | unset → `http://localhost:5236` under `import.meta.env.DEV`, `''` (same origin) in a build | API base URL (trailing slashes stripped). A packaged app is served by the API it talks to, so its build is relative and works on any port; set this only to point a build at an API somewhere else |
 | `VITE_OPERATOR_API_KEY` | empty | Shared `X-PseDesk-Key` for a `LicensedCommercial` API, sent on `POST`/`PUT`/`PATCH`/`DELETE` always and on reads too when set (`lib/operatorKey.ts`, `operatorKeyHeaders(method, key, includeOnSafeMethods)`), so the same build works whether or not the deployment keys reads. Blank in personal mode, where nothing needs a key. Not per-user identity — a bundle-shipped key is readable by anyone who loads the page |
 
 See `frontend/.env.example`.
@@ -195,7 +281,10 @@ Storage access is wrapped: a blocked/quota-full `localStorage` falls back to in-
 ## Runtime topology
 
 - API: `http://localhost:5236` (HTTP profile; HTTPS profile also exposes 7207). OpenAPI mapped in Development only; `/health` always available.
+- **The API also serves the terminal when it owns one.** `TerminalAssets.Resolve` looks for a folder holding `index.html` (web root → `AppContext.BaseDirectory/wwwroot` → `<ContentRoot>/wwwroot`); a dev desk has none and Vite on `:5173` stays the terminal. With a bundle present, `UseDefaultFiles` + `UseStaticFiles` serve it, and `MapFallback` answers every other GET/HEAD with the shell — `ServeTerminal` is in fact what answers `/`, because endpoint routing selects the fallback before the static-file middleware runs. Cache policy comes from one helper, `TerminalAssets.CacheControlFor`: `/assets/*` is `immutable`, everything else (shell, manifest, worker, icons) `no-cache`. `/api`, `/health`, `/openapi` answer `404` `ProblemDetails`; a dotted last segment matches nothing and gets a bare `404`; a non-GET on the shell is `405`.
+- **Two content policies.** `SecurityHeadersMiddleware` picks the policy at `OnStarting` from the response's content type: JSON keeps `default-src 'none'`, a `text/html` document gets same-origin `script`/`style`/`font`/`img`/`connect`/`manifest`/`worker` (with `style-src 'unsafe-inline'` for Radix's inline positioning). `index.html` therefore carries **no inline script**: the pre-paint palette lives in `public/boot-theme.js`, a classic blocking script.
 - Frontend dev server: `http://localhost:5173`, strict port; CORS pre-configured.
+- Installable app: `public/manifest.webmanifest` + `public/sw.js` (app-shell cache only — `/api`, `/health` and `/openapi` are never cached) + the generated `public/icons/{icon-192,icon-512,icon-512-maskable}.png`. `npm run package` publishes the API and stages `frontend/dist` into `<publish>/wwwroot`; the output folder (`artifacts/psedesk`, gitignored) is the whole app, including the SQLite book and the knowledge library created at first run. **A first boot on a cold book starts the scheduler's bootstrap refit** (`DailySignalSchedulerService.NeedsBootstrap` → `MoneyManagerTrainingService.TrainAllAsync`) and therefore reads the live feeds immediately, logging thousands of lines; smoke-test against the dev book (`ConnectionStrings__DefaultConnection='Data Source=/abs/path/pse_signals.db'`) when that traffic is unwanted. There is no switch for it.
 - SQLite file: `backend/src/PseSignalDesk.WebApi/pse_signals.db` (gitignored; created at startup via `Database.MigrateAsync`). Signal runs, the knowledge base and the paper blotter share this file.
 - Knowledge library: `backend/knowledge-base/` is copied to the API output (`bin/<cfg>/net10.0/knowledge-base/…`) by MSBuild, so the packaged app can seed without the source tree. The seeded library is **8 documents / 46 sections** — `pse_rules.md` (mandatory), six playbooks (`day_week_momentum_vcp`, `day_week_risk_sizing`, `month_year_quality_value`, `month_year_ph_macro_sectors`, `probabilistic_expectancy`, `asymmetric_wealth_compounding`) and `docs/engineering-references.md`.
 - Migrations: `20261124150948_InitialCreate`, `20261124231758_MakeNetForeignNullable`, `20261124233850_AddKnowledgeBaseAndMultiHorizon` (adds `KnowledgeDocuments`/`KnowledgeChunks`, `StockDailyMetrics.Sma150`/`Week52High`/`WeinsteinStage` and `SignalItems.BoardLotShares`/`CitedReferencesJson`) `20261125010058_AddProbabilisticEdgeAndScorecard` (adds the odds/verdict/bear-case/outcome columns, run-level cash posture + breadth, snapshot breadth, metric OHLC/RS/VCP/ATR%/hit-rate columns and the `SignalItems (Horizon, OutcomeStatus)` index; defaults keep legacy rows at `WATCH_ONLY` / `OPEN` / `0`), `20261125025142_AddPortfolioResearchAndDividends` (adds `PortfolioAccounts` / `PortfolioTrades` with their indexes and `StockDailyMetrics.TrailingDividendPerShare` / `TrailingDividendYieldPct` / `LastExDividendDate`), `20261125035931_AddMoneyManagerEngine` (adds the factor columns `UpDownVolumeRatio20d` / `ChaikinMoneyFlow20d` / `TrendEfficiency63d` / `Beta252d` / `MaxDrawdown252dPct` / `EmpiricalWinRateDay` / `EmpiricalWinRateMonth` / `EmpiricalWinRateYear` onto `StockDailyMetrics` (realised volatility is **not** stored per name — `QuantitativeFilterService.ComputeRealizedVolatilityPct` computes it on demand), the governance columns `PeakEquityPhp` / `MaxSectorExposurePct` / `MaxPositionsPerSector` / `SoftDrawdownThresholdPct` / `HardDrawdownThresholdPct` / `TargetAnnualVolPct` onto `PortfolioAccounts`, and `UsdPhpSma50` / `UsdPhpChange20dPct` / `PseiRealizedVol20dPct` / `SectorRotationJson` onto `DailyMarketSnapshots`; existing rows read `null` = unreported), and `20261125045357_AddCrossAssetMacroAndForeignFlowDqr` (adds `Us10YClosePct` / `Us10YChange20dBps` / `BrentUsd` / `BrentChange20dPct` / `EpheCloseUsd` / `EpheChange20dPct` / `ForeignFlowSource` onto `DailyMarketSnapshots`; nullable = unreported, `NetForeignTodayPhp` already existed on `StockDailyMetrics`), and `20261125060730_AddTrainedMoneyManagerModels` (adds `TrainedHorizonModels` with a unique `Horizon` index; the JSON weight/stat blobs are `TEXT` and the scores are `TEXT` decimals, exactly like the rest of the SQLite schema), and `20261125092954_AddPyramidCountToPortfolioTrades` (adds `PortfolioTrades.PyramidCount` as `INTEGER` default 0, so a book written before the pyramid layer reads "no adds taken"), and `20261125212733_AddRobustLiquidityColumns` (adds `StockDailyMetrics.MedianTurnover20dPhp` `TEXT` precision 18,2 default `0` and `ActiveTradingDays20d` `INTEGER` default `0`; a legacy row reads `0`/`0`, which `MeetsLiquidityFloor` interprets as "median not measured" and falls back to the mean), and `20261125214041_AddLiveDriftState` (adds `TrainedHorizonModels.LiveDrift` `TEXT` max 16 default `'STABLE'` and `LiveDriftGradedPicks` `INTEGER` default `0`; the `'STABLE'` default is deliberate — an empty-string default would make EF's string-to-enum conversion throw on every pre-existing row), and `20261126124346_AddSignalRankingProvenance` (adds the 12 run-provenance columns `EngineName`/`ModelName` `TEXT` 128, `PromptHash` `TEXT` 64, `ModelTemperature` `TEXT` decimal, `ModelSeed`/`PromptTokens`/`CompletionTokens` nullable `INTEGER`, `ModelRetryCount`/`ModelLatencyMs`/`PromptCharacters` `INTEGER` default 0, `SchemaConstrained`/`FastExtractionApplied` `INTEGER` default false, and `SignalItems.QuantPreScore` `INTEGER` default 0 + `QuantRank` nullable `INTEGER`; every default means "unmeasured", so a legacy row never claims provenance or a quant rank it never had), `20261129024609_AddInstitutionalResearchTier1AndTier5` (adds `StockFundamentalSnapshots`, `InsiderTransactions`, `MacroCalendarEvents`, and the 12 nullable Tier 5 global-liquidity/commodity macro columns on `DailyMarketSnapshots`; `StockDailyMetrics` stays untouched), and `20261129033402_AddTickerResearchVaultAndScopedKnowledge` (adds `TickerResearchNotes` + `TickersCsv` with empty default on `KnowledgeDocuments` and `KnowledgeChunks`), and `20261130113524_AddSignalPromptBatchProvenance` (adds `SignalRuns.PromptBatchId` `TEXT` 64 nullable and `PromptBatchSize` `INTEGER` default 1 — the id of the one model call that produced the book, `null` when the book was priced on its own), and `20261201235755_AddSignalFunnelAudit` (creates `SignalFunnelEntries` — one row per name the screen evaluated per run: `Ticker` `TEXT` 16, `Disposition` `TEXT` 32, `Reason` `TEXT` 1000, `QuantPreScore` `INTEGER`, `QuantRank` nullable `INTEGER`, `HorizonScore` `TEXT` decimal, `TrapFlagsCsv` `TEXT` 256, `GateDetail` `TEXT` 128, the four reference-plan decimals, the three liquidity figures (`AvgTurnover20dPhp` / `MedianTurnover20dPhp` / `ActiveTradingDays20d`) and the six outcome columns (`OutcomeStatus` 16, `OutcomeDate`, `OutcomeExitPrice`, `RealizedNetR`, `OutcomeCause` 32, `BarsHeld`), with indexes on `Disposition`, `OutcomeStatus`, `Ticker` and a unique `(SignalRunId, Ticker)` that cascades from `SignalRuns`; a non-nullable `Reason`/`Disposition`/`OutcomeStatus` default reads as \"not measured\", and the table is an audit trail — it never feeds `SignalItems`, the scorecard or any prompt), and `20261202062717_AddPromptEvalRuns` (creates `PromptEvalRuns` — the append-only LLM-versus-Quant benchmark ledger: `EvaluatedAtUtc`, `Horizon` `TEXT` 16, `Engine`/`Model` `TEXT` 128, `LookbackDays`, `SessionsRequested`, `SessionsEvaluated`, the two flat cohort summaries (10 columns each: totals, filled, unfilled, fill rate, win rate, mean realized net R, profit factor, Brier, top-three resolved/win rate/mean R), `MeanSpearmanRho` nullable `TEXT` decimal, the three deltas, `TotalPromptTokens`/`TotalCompletionTokens`/`TotalLatencyMs` and `ResultPayloadJson`; every rate/R/Brier column is `TEXT` precision 9 scale 4 and an index on `(Horizon, EvaluatedAtUtc)` serves the history read — the flat columns are authoritative, the JSON is the per-session audit trail, and the newest row is what `LLM_BEATS_QUANT` cites), and `20261208105532_AddPricingRuleVersionAndIndexReturn` (adds `SignalRuns.PricingRuleVersion` and `SignalItems.PricingRuleVersion` — `TEXT` 32, **not null, default `''`** — and `DailyMarketSnapshots.IndexReturn1dPct` — `TEXT` decimal precision 9 scale 4, nullable; the empty-string default is deliberate: a legacy row must read as *unversioned history*, not as a pick priced by today's rules, and a null return means "not reported" rather than a flat tape. The stamp is a rule-set identifier from `Domain/Services/PricingRules`, never a date).

@@ -244,7 +244,11 @@ public sealed partial class PseMarketDataProvider
     /// ("SM Prime Holdings…") beats a bare ticker token ("SM"), and two names that only share a
     /// generic word never both claim the same disclosure.
     /// </summary>
-    private static Dictionary<string, List<RawFiling>> AttributeFilings(
+    /// <remarks>
+    /// <c>internal</c> rather than <c>private</c> so the attribution rules — the part a live run
+    /// cannot survive getting wrong — are pinned by <c>DisclosureAttributionTests</c>.
+    /// </remarks>
+    internal static Dictionary<string, List<RawFiling>> AttributeFilings(
         IReadOnlyList<RawFiling> filings,
         IReadOnlyList<PseTickerInfo> universe)
     {
@@ -269,9 +273,19 @@ public sealed partial class PseMarketDataProvider
                 continue;
             }
 
-            var best = scored.Max(entry => entry.Match);
+            // <see cref="CompanyMatch"/> is a value record, not an <see cref="IComparable"/>, so the
+            // winner is taken one axis at a time: the strongest tier first, then the longest phrase
+            // inside that tier. Comparing the record itself threw
+            // "At least one object must implement IComparable" the moment a headline matched two
+            // names — which, against the whole 283-name directory, is the ordinary case rather than
+            // the exception, so every live run that reached a shared headline died here.
+            var bestTier = scored.Max(entry => entry.Match.Tier);
+            var bestLength = scored
+                .Where(entry => entry.Match.Tier == bestTier)
+                .Max(entry => entry.Match.Length);
 
-            foreach (var (info, _) in scored.Where(entry => entry.Match == best))
+            foreach (var (info, _) in scored.Where(
+                         entry => entry.Match.Tier == bestTier && entry.Match.Length == bestLength))
             {
                 if (!byTicker.TryGetValue(info.Ticker, out var tickerFilings))
                 {
@@ -764,5 +778,5 @@ public sealed partial class PseMarketDataProvider
     private readonly record struct CompanyMatch(int Tier, int Length);
 
     /// <summary>One scraped Edge filing with the date the exchange published it.</summary>
-    private sealed record RawFiling(DateOnly Date, string Headline);
+    internal sealed record RawFiling(DateOnly Date, string Headline);
 }

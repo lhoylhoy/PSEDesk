@@ -1,0 +1,36 @@
+{
+  "id": "/",
+  "name": "PSE Signal Desk",
+  "short_name": "PSE Desk",
+  "description": "A personal Philippine equity research notebook: model-screened PSE candidates, day-over-day drift and drop explanations, and paper-portfolio tracking. Research tooling only, not investment advice.",
+  "lang": "en-PH",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#05080d",
+  "theme_color": "#05080d",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

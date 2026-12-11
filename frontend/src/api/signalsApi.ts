@@ -37,9 +37,22 @@ import type {
 } from '../types/portfolio';
 import { operatorKeyHeaders } from '../lib/operatorKey';
 
-const DEFAULT_API_BASE_URL = 'http://localhost:5236';
+/**
+ * Where the API lives.
+ *
+ * `npm run dev` talks to the .NET process on its own port (5236). A **built** bundle leaves this
+ * empty and therefore talks to its own origin, which is what makes the installed app portable:
+ * the API serves the terminal it belongs to (`scripts/package-app.mjs` publishes both together),
+ * so whatever port or host the operator runs the desk on, the app follows it. Set
+ * `VITE_API_BASE_URL` only to point a build at an API somewhere else.
+ */
+const DEFAULT_DEV_API_BASE_URL = 'http://localhost:5236';
 
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? DEFAULT_API_BASE_URL).replace(/\/+$/, '');
+const configuredApiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').trim();
+
+export const API_BASE_URL = (
+  configuredApiBaseUrl || (import.meta.env.DEV ? DEFAULT_DEV_API_BASE_URL : '')
+).replace(/\/+$/, '');
 
 /**
  * Shared operator key for a `LicensedCommercial` deployment, read once at build time. Blank (the
@@ -99,7 +112,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     }
 
     throw new ApiError(
-      `Cannot reach the signal desk API at ${API_BASE_URL}. Start the .NET API with "dotnet run --project backend/src/PseSignalDesk.WebApi".`,
+      // A relative build has no base to print, so name the origin the page is running on.
+      `Cannot reach the signal desk API at ${
+        API_BASE_URL || window.location.origin
+      }. Start the .NET API with "dotnet run --project backend/src/PseSignalDesk.WebApi".`,
       0,
       'API offline',
     );

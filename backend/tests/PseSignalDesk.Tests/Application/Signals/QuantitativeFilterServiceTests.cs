@@ -1153,6 +1153,117 @@ public sealed class QuantitativeFilterServiceTests
     }
 
     [Fact]
+    public void Screen_keeps_a_hard_trap_the_books_own_news_window_has_already_rolled_past()
+    {
+        // A tender offer filed on 20 Oct still pins the price on 24 Nov, but the WEEK book only reads
+        // its last 21 days of filings — so the row the prompt sees carries no trap at all and the name
+        // would be ranked and bought. The memory reads the same stored history at the rolling window.
+        var tradeDate = new DateOnly(2026, 11, 24);
+        var full = BuildMetric("TEL", 99);
+        full.RecentDisclosuresJson = MarketDataMapper.SerializeDisclosures(new[]
+        {
+            new StockDisclosure(
+                new DateOnly(2026, 10, 20),
+                "Tender offer to acquire 100% of the outstanding common shares",
+                "TenderOffer")
+        });
+
+        var scoped = full.WithDisclosures(MarketDataMapper.SerializeDisclosures(
+            QuantitativeFilterService.ScopeDisclosures(
+                MarketDataMapper.DeserializeDisclosures(full.RecentDisclosuresJson),
+                tradeDate,
+                HorizonProfile.For(SignalHorizon.WEEK).DisclosureLookbackDays)));
+
+        // Without the memory the trap has aged out of the screen entirely — the defect the memory fixes.
+        Assert.Empty(MarketDataMapper.DeserializeDisclosures(scoped.RecentDisclosuresJson));
+        Assert.Single(_service.Screen(new[] { scoped }, SignalHorizon.WEEK, 25).Candidates);
+
+        var memory = QuantitativeFilterService.BuildHardTrapMemory(new[] { full });
+
+        var remembered = _service.Screen(new[] { scoped }, SignalHorizon.WEEK, 25, hardTrapMemory: memory);
+
+        Assert.Empty(remembered.Candidates);
+
+        var decision = Assert.Single(remembered.Decisions);
+        Assert.Equal(ScreenDisposition.EXCLUDED_HARD_TRAP, decision.Disposition);
+        Assert.Contains(PseTrapFlag.TENDER_OFFER_PIN, decision.TrapFlags);
+        Assert.Contains("TENDER_OFFER_PIN", decision.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildHardTrapMemory_forgets_a_trap_older_than_the_rolling_history()
+    {
+        // The memory is bounded by the history the store keeps: a January rights offer cannot block a
+        // December book forever, or the gate would become a permanent ban nobody could review.
+        var stale = BuildMetric("OLD", 80);
+        stale.RecentDisclosuresJson = MarketDataMapper.SerializeDisclosures(new[]
+        {
+            new StockDisclosure(
+                new DateOnly(2026, 1, 5),
+                "Stock rights offering priced at PHP 5.00 per share",
+                "Rights")
+        });
+
+        Assert.Equal(
+            QuantitativeFilterService.MaxRollingDisclosureLookbackDays,
+            QuantitativeFilterService.HardTrapMemoryDays);
+        Assert.Empty(QuantitativeFilterService.BuildHardTrapMemory(new[] { stale }));
+    }
+
+    [Fact]
+    public void BuildHardTrapMemory_keeps_only_the_hard_flags()
+    {
+        // A three-week-old dividend markdown is history for a DAY book. Only the structural traps —
+        // rights, tender, halt — earn a memory longer than the book's own news window.
+        var name = BuildMetric("DIV", 80);
+        name.RecentDisclosuresJson = MarketDataMapper.SerializeDisclosures(new[]
+        {
+            new StockDisclosure(new DateOnly(2026, 11, 18), "Cash dividend declared, ex-date 18 Nov", "Dividend")
+        });
+
+        Assert.Empty(QuantitativeFilterService.BuildHardTrapMemory(new[] { name }));
+    }
+
+    [Fact]
+    public void Screen_refuses_a_name_the_book_just_stopped_out_on()
+    {
+        var stopped = BuildMetric("IMI", 95);
+        var cooldown = new Dictionary<string, DateOnly>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["IMI"] = new DateOnly(2026, 11, 21)
+        };
+
+        var screen = _service.Screen(new[] { stopped }, SignalHorizon.WEEK, 25, stopOutCooldown: cooldown);
+
+        Assert.Empty(screen.Candidates);
+
+        var decision = Assert.Single(screen.Decisions);
+        Assert.Equal(ScreenDisposition.EXCLUDED_STOP_OUT_COOLDOWN, decision.Disposition);
+
+        // The reason names the stop-out and the wait, so the refusal can be argued with.
+        Assert.Contains("2026-11-21", decision.Reason, StringComparison.Ordinal);
+        Assert.Contains("3 session(s)", decision.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Screen_leaves_a_name_outside_the_cooldown_eligible()
+    {
+        var fresh = BuildMetric("AAA", 95);
+        var other = BuildMetric("BBB", 90);
+        var cooldown = new Dictionary<string, DateOnly>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["BBB"] = new DateOnly(2026, 11, 21)
+        };
+
+        var screen = _service.Screen(new[] { fresh, other }, SignalHorizon.WEEK, 25, stopOutCooldown: cooldown);
+
+        Assert.Equal(new[] { "AAA" }, screen.Candidates.Select(metric => metric.Ticker));
+        Assert.Equal(
+            ScreenDisposition.EXCLUDED_STOP_OUT_COOLDOWN,
+            screen.Decisions.Single(decision => decision.Ticker == "BBB").Disposition);
+    }
+
+    [Fact]
     public void Screen_marks_the_names_outside_the_cap_as_rank_cap_and_leaves_them_unranked()
     {
         var metrics = Enumerable.Range(0, 4)

@@ -113,7 +113,9 @@ export type ScreenDisposition =
   /** Carries a hard trap: rights offering, tender offer, halt risk. */
   | 'EXCLUDED_HARD_TRAP'
   /** Liquid and trap-clean, but scored outside the candidate cap the model saw. */
-  | 'EXCLUDED_RANK_CAP';
+  | 'EXCLUDED_RANK_CAP'
+  /** This book stopped the name out inside its own entry window, so re-entry waits. */
+  | 'EXCLUDED_STOP_OUT_COOLDOWN';
 
 /** Participation breadth computed across the screened universe, not the Top 10. */
 export interface MarketBreadth {

@@ -625,6 +625,8 @@ export function describeScreenDisposition(disposition: ScreenDisposition | strin
       return 'Hard trap on file';
     case 'EXCLUDED_RANK_CAP':
       return 'Outside the top 25';
+    case 'EXCLUDED_STOP_OUT_COOLDOWN':
+      return 'Stopped out here recently';
     default:
       return disposition.replaceAll('_', ' ').toLowerCase();
   }
@@ -651,6 +653,8 @@ export function explainScreenDisposition(disposition: ScreenDisposition | string
       return 'It carried a hard trap on file — a rights offering, tender offer or trading-halt risk — so the desk refused to size it at any price.';
     case 'EXCLUDED_RANK_CAP':
       return 'It was liquid and trap-clean but scored outside the 25-name table the model was shown.';
+    case 'EXCLUDED_STOP_OUT_COOLDOWN':
+      return 'This book bought the name and the plan ended at its stop inside the last few sessions, so the desk waits out the same entry window it asks of a new plan before re-entering instead of repeating the bet that was just proven wrong.';
     default:
       return describeScreenDisposition(disposition);
   }

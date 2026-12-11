@@ -506,13 +506,23 @@ public sealed class SignalPipelineService
         await GradeOpenOutcomesAsync(tape, cancellationToken);
 
         var preScreenContext = await LoadPreScreenInstitutionalContextAsync(runDate, horizonMetrics, cancellationToken);
+
+        // Two stateful refusals sit in front of the ranking. The hard-trap memory is read from the full
+        // stored history rather than this book's news window, so a tender offer or a rights issue keeps
+        // disqualifying the name after the window has rolled past it. The cooldown refuses a name this
+        // book just stopped out on, for as many sessions as the horizon's own entry window.
+        var hardTrapMemory = QuantitativeFilterService.BuildHardTrapMemory(metrics);
+        var stopOutCooldown = await LoadStopOutCooldownAsync(runDate, horizon, profile, cancellationToken);
+
         // One screen call, two outputs: the capped candidate list the model sees and the disposition
         // of every name it did not. The second is what makes the filter itself gradeable.
         var screen = _quantFilter.Screen(
             horizonMetrics,
             horizon,
             QuantitativeFilterService.MaxCandidates,
-            preScreenContext.Count > 0 ? preScreenContext : null);
+            preScreenContext.Count > 0 ? preScreenContext : null,
+            hardTrapMemory,
+            stopOutCooldown);
         var candidates = screen.Candidates;
         if (candidates.Count == 0)
         {
@@ -615,6 +625,44 @@ public sealed class SignalPipelineService
             dataQualityWarnings,
             book,
             request);
+    }
+
+    /// <summary>
+    /// The names this book stopped out on inside the horizon's own entry window, mapped to the session
+    /// that ended the plan. A failed read must not cost a live run: the screen then runs without the
+    /// cooldown, exactly as it did before the rule existed, and the omission is logged rather than
+    /// silently treated as "no stop-outs".
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, DateOnly>?> LoadStopOutCooldownAsync(
+        DateOnly runDate,
+        SignalHorizon horizon,
+        HorizonProfile profile,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var cooldown = await _outcomes.BuildStopOutCooldownAsync(
+                horizon,
+                runDate,
+                profile.MaxEntryWaitBars,
+                cancellationToken);
+
+            return cooldown.Count == 0 ? null : cooldown;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Stop-out cooldown unavailable for the {Date} {Horizon} run; the screen runs without it.",
+                runDate,
+                horizon);
+
+            return null;
+        }
     }
 
     /// Builds the run from one book's answer, stamps its provenance and stores it. The deterministic

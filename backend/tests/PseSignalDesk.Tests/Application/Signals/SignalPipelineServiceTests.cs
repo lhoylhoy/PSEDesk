@@ -970,6 +970,88 @@ public sealed class SignalPipelineServiceTests
     }
 
     [Fact]
+    public async Task RunAsync_refuses_a_name_whose_hard_trap_fell_outside_the_weeks_news_window()
+    {
+        var repository = new FakeSignalRepository();
+        repository.Snapshots[DayTwo] = BuildSnapshot(DayTwo);
+
+        // Filed 30 days before the run: invisible to the WEEK book's 21-day news window, but a tender
+        // offer is still pinning the price. The screen's own trap memory keeps it disqualifying.
+        var tendered = BuildMetric(DayTwo, "TEL", close: 100m, score: 99);
+        tendered.RecentDisclosuresJson = MarketDataMapper.SerializeDisclosures(new[]
+        {
+            new StockDisclosure(
+                DayTwo.AddDays(-30),
+                "Tender offer to acquire 100% of the outstanding common shares",
+                "TenderOffer")
+        });
+
+        repository.Metrics[DayTwo] = new List<StockDailyMetric>
+        {
+            tendered,
+            BuildMetric(DayTwo, "AAA", close: 104m, score: 90)
+        };
+
+        var engine = new FakeSignalEngine(new OllamaSignalOutput
+        {
+            Top10 = { BuildPick("AAA", entry: 100m, stop: 95m, target: 115m) }
+        });
+
+        var dto = await CreatePipeline(repository, engine).RunAsync(DayTwo, SignalHorizon.WEEK);
+
+        Assert.DoesNotContain(dto.Items, item => item.Ticker == "TEL");
+
+        var run = Assert.IsType<SignalRun>(repository.SavedRun);
+        var refused = run.Funnel.Single(entry => entry.Ticker == "TEL");
+        Assert.Equal(ScreenDisposition.EXCLUDED_HARD_TRAP, refused.Disposition);
+        Assert.Null(refused.QuantRank);
+        Assert.Contains("TENDER_OFFER_PIN", refused.TrapFlagsCsv!, StringComparison.Ordinal);
+        Assert.Contains("TENDER_OFFER_PIN", refused.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_waits_out_the_entry_window_after_a_stop_out_in_the_same_book()
+    {
+        var repository = new FakeSignalRepository();
+
+        // AAA was bought on Monday and stopped out the same session. Tuesday is inside the WEEK book's
+        // three-session entry window, so the name is not a candidate again yet.
+        var prior = BuildPreviousRun();
+        var stopped = prior.Items.Single(item => item.Ticker == "AAA");
+        stopped.OutcomeStatus = SignalOutcomeStatus.LOSS_STOP;
+        stopped.OutcomeDate = DayOne;
+        stopped.OutcomeExitPrice = 95m;
+        stopped.RealizedNetR = -1m;
+        stopped.BarsHeld = 1;
+        prior.Items.RemoveAll(item => item.Ticker != "AAA");
+        repository.AddRun(prior);
+
+        repository.Snapshots[DayTwo] = BuildSnapshot(DayTwo);
+        repository.Metrics[DayTwo] = new List<StockDailyMetric>
+        {
+            BuildMetric(DayTwo, "AAA", close: 104m, score: 90),
+            BuildMetric(DayTwo, "BBB", close: 46m, score: 70)
+        };
+
+        var engine = new FakeSignalEngine(new OllamaSignalOutput
+        {
+            Top10 = { BuildPick("BBB", entry: 46m, stop: 43m, target: 55m) }
+        });
+
+        await CreatePipeline(repository, engine).RunAsync(DayTwo, SignalHorizon.WEEK);
+
+        var run = Assert.IsType<SignalRun>(repository.SavedRun);
+
+        var refused = run.Funnel.Single(entry => entry.Ticker == "AAA");
+        Assert.Equal(ScreenDisposition.EXCLUDED_STOP_OUT_COOLDOWN, refused.Disposition);
+        Assert.Contains("2026-11-23", refused.Reason, StringComparison.Ordinal);
+
+        // The rest of the book is unaffected: the cooldown is a refusal of one name, not a closed book.
+        Assert.Equal(ScreenDisposition.PICKED, run.Funnel.Single(entry => entry.Ticker == "BBB").Disposition);
+        Assert.Single(run.Items, item => item.Ticker == "BBB");
+    }
+
+    [Fact]
     public async Task RunAsync_marks_the_published_pick_as_picked_and_the_unranked_candidate_as_not_picked()
     {
         var repository = new FakeSignalRepository();

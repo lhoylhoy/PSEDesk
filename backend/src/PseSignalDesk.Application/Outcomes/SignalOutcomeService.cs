@@ -791,6 +791,7 @@ public sealed class SignalOutcomeService
             .Where(row => row.Entry.Disposition is ScreenDisposition.EXCLUDED_LIQUIDITY
                 or ScreenDisposition.EXCLUDED_HARD_TRAP
                 or ScreenDisposition.EXCLUDED_RANK_CAP
+                or ScreenDisposition.EXCLUDED_STOP_OUT_COOLDOWN
                 or ScreenDisposition.EXCLUDED_ALREADY_RESOLVED)
             .ToList();
 
@@ -1599,6 +1600,65 @@ public sealed class SignalOutcomeService
             stopOuts,
             recentWinners,
             BuildFunnelFeedback(runs));
+    }
+
+    /// <summary>
+    /// The names this book stopped out on inside the horizon's own entry window, mapped to the session
+    /// that ended the plan. The screen refuses those names until the window elapses.
+    /// </summary>
+    /// <remarks>
+    /// A stop-out is a resolved fact about the plan the desk just issued, not a neutral observation
+    /// about the next session: re-issuing the same setup the day after it was proven wrong repeats a
+    /// bet whose edge has just been contradicted. The live ledger shows what that costs — its worst
+    /// name was re-picked on five consecutive sessions after its first stop, all eight plans losing.
+    /// <para>
+    /// Cooldowns are per book, like hysteresis: the DAY mandate and the YEAR mandate are not the same
+    /// bet, so a DAY stop-out has no say over a YEAR entry. Only graded stop-outs count — an open plan
+    /// and a target that was never reached say nothing about the name's next entry.
+    /// </para>
+    /// </remarks>
+    /// <param name="horizon">The book being priced.</param>
+    /// <param name="runDate">The session being priced.</param>
+    /// <param name="sessions">
+    /// The cooldown length in trading sessions, holidays excluded. The pipeline passes the horizon's own
+    /// entry window so the wait is the same length as the patience the plan itself asks for.
+    /// </param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public async Task<IReadOnlyDictionary<string, DateOnly>> BuildStopOutCooldownAsync(
+        SignalHorizon horizon,
+        DateOnly runDate,
+        int sessions,
+        CancellationToken cancellationToken = default)
+    {
+        var cooldown = new Dictionary<string, DateOnly>(StringComparer.OrdinalIgnoreCase);
+        if (sessions <= 0)
+        {
+            return cooldown;
+        }
+
+        var runs = await _repository.GetAllRunsAsync(horizon, cancellationToken);
+
+        foreach (var (run, item) in runs.SelectMany(run => run.Items.Select(item => (Run: run, Item: item))))
+        {
+            if (item.OutcomeStatus != SignalOutcomeStatus.LOSS_STOP || item.RealizedNetR is null)
+            {
+                continue;
+            }
+
+            // The stop is dated when the tape touched it, which is the session the desk must wait out.
+            var stoppedOn = item.OutcomeDate ?? run.RunDate;
+            if (PseTradingSessionRules.TradingSessionsBetween(stoppedOn, runDate) >= sessions)
+            {
+                continue;
+            }
+
+            if (!cooldown.TryGetValue(item.Ticker, out var existing) || stoppedOn > existing)
+            {
+                cooldown[item.Ticker] = stoppedOn;
+            }
+        }
+
+        return cooldown;
     }
 
     private static FunnelMemoryFeedbackDto? BuildFunnelFeedback(IReadOnlyList<SignalRun> runs)

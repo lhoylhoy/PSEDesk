@@ -1,6 +1,199 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-12-08 (twenty-first pass — **Step 1 of the desk redesign: pricing-rule versions, independent-bet sample gates and a grading feed that works while the PSEi history is dark; one migration, zero golden moves**).
+**Last updated:** 2026-12-12 (the mobile **Scan** button shipped — see the top note; earlier the same day, a
+provenance Q&A with no code change. The 2026-12-11 twenty-seventh pass was the owner's "mirror of the web app":
+the terminal's dashboards — scorecard, funnel, accuracy, model report cards, backtest, desk memory, feed health,
+macro calendar, screener, ticker history and the paper book — exist as Flutter screens behind one
+`ReportIndexPage`, reached from the home app bar).
+
+**Session note (2026-12-12) — Scan: the owner presses a button, the desk prices a book.** The owner's expectation
+was "I press a button to trigger a market scan and it presents the latest trade signals", and the Flutter client
+was read-only by construction. Shipped: `DeskApi.runNow`
+(`POST /api/signals/run-now?horizon=…&force=true`, its own 12-minute `scanTimeout`), `DeskController.scan()`
+(scan state, then a re-read of the stored envelope so no number is re-derived), and a home-page **Scan**
+`FloatingActionButton` behind an `AlertDialog` that names the horizon, says it is a paid model call and warns that
+the stored book for today is replaced. While it runs the banner shows elapsed wall clock (no invented stages); a
+failure keeps the last good book and shows the desk's own reason with Try again / Dismiss; a finished scan clears
+the other horizons' caches, returns to the newest session, and shows a one-line outcome built from server counts.
+`force=true` is what makes the press an actual scan — without it the server would answer `reused: true`. Verified:
+`flutter analyze` clean, `flutter test` **134 passed** (+7: +4 API incl. a 409 case, +2 controller, +1 widget),
+`flutter build web --release` → `build/web`.
+
+**Session note (2026-12-12) — provenance check, no code change.** The owner asked whether the desk's trade
+signals are live or hardcoded. Verified by reading the code, not from memory: the universe is read from PSE
+Edge's company directory every session (`PseMarketDataProvider.ResolveUniverseAsync`), candles come from PSE
+Edge `common/DisclosureCht.ax` (`PseEdgeHistorySource.DownloadChartAsync`) plus Yahoo v8 for FX/macro dials,
+disclosures from PSE Edge pages, the ranking from Ollama Cloud, and a dead feed throws
+`MarketDataUnavailableException` (`503`) instead of substituting data (`FetchStocksAsync` requires a minimum
+live bar count). The only compiled inputs are **exchange rules and metadata**: the 64-row
+`PseTickerCatalog` (metadata only — and the logged rollback universe behind
+`MarketData:EnablePseEdgeUniverse=false`), the board-lot/tick/static-band tables, the fee schedule and the
+hand-maintained holiday table. The terminal reuses a stored book per `(date, horizon)` unless `force`, so a
+second Run press shows the same live-priced book — caching, not hardcoded data. Also worth stating plainly:
+the signals are end-of-day (15:35 PHT scheduler over daily OHLCV), not intraday streaming, and the blotter is
+paper-only with no broker routing.
+
+**Follow-up (same session) — opening the app does not scan.** Verified: `App.tsx` fetches
+`signalsApi.latest` / `byDate` on mount (a `GET`, `SignalsController.GetLatest` only reads stored runs) and the
+Flutter `DeskController.load()` does the same; neither scans on open. A scan happens only on an explicit press
+(web Run / Run All, mobile **Scan**) or from the 15:35 PHT `DailySignalSchedulerService`, which runs whether or not
+any client is open. With no stored book the terminal shows the "Market data loaded, no signal run yet" panel
+with a Run button instead of scanning automatically.
+
+**Flutter client specifically (same session).** At the time of the Q&A `mobile/` could not scan at all: `DeskApi`
+only issued `_client.get`. That is no longer true — `runNow` is the one `POST`, reachable only through the
+confirmation dialog. `DeskApp` still builds either `LegalGatePage` or `DeskHomePage` (`app.dart:32`), so the home
+page (and its `initState → DeskController.load()`) does not exist until the terms are accepted — the phone issues
+**zero** network calls before acceptance, unlike the web terminal whose gate is an overlay. After acceptance it
+reads `GET /api/signals/latest?horizon=WEEK` (default horizon is WEEK), fetches report screens on open, and scans
+only when the reader confirms. Pull-to-refresh and retries remain `GET`s.
+
+**What "mirror" meant, and what was actually done.** The client shipped as five `GET`s and three screens; the
+terminal has **30 endpoints and ~35 components**. Rather than guess, the gap was measured, stated, and the
+owner chose stage one: *native parity of the read surfaces, paid actions and uploads excluded for now*. Eleven
+endpoints and 5,882 lines of Dart later, `mobile/` is **16 reads across 14 screens plus one confirmed `POST`**
+(`run-now`) — still no `PUT` or `DELETE`.
+
+**The seam that keeps it maintainable.** `ui/reports/report_widgets.dart` owns `ReportPage<T>`: load on open,
+`FailurePanel` + retry on a failed first load, `RefreshIndicator` for a re-read, a "this screen only reads"
+footer, an `embedded` mode for the ticker-history screen that already owns a scaffold, and the shared
+`ReportSection` / `MetricWrap` / `BarRow` / `KeyValueRow` / `HorizonStrip` / `statusTone` vocabulary. Each
+report is then a list of widgets over one typed payload, so loading, offline copy and retry exist **once**.
+
+**Verified, not assumed.** Every new contract was read off the running desk before the Dart was written
+(`scorecard` 18 keys incl. `reliability` / `outcomeCauses` / `pricingRuleVersion`; `accuracy.horizons[]` with
+five gates, `FAILING` overall and `UNMEASURABLE` market call; four `PRIOR_FALLBACK` model cards; an untouched
+`portfolio`; nine macro events) and then **captured into `test/fixtures/` and rendered at 390 × 844** by
+`reports_fixtures_test.dart`, so the real shapes are exercised offline. That fixture pass immediately found and
+fixed a real defect: the ticker-history header `Row` overflowed by 43 px on a phone (a `Spacer` plus an
+untamed date `Text`), and the screener's rank/tag pills could not shrink. `flutter analyze` → *No issues found*;
+`flutter test` → **127 passed** at the time (now **134**: the scan added +4 API, +2 controller, +1 widget; the
+earlier jump was +15 API, +17 model, +5 page, +10 fixture, +1 formatter).
+
+**Deliberately still missing, and why (a decision, not an oversight).** `run-all` / `train` / `train-all` /
+`eval-llm` spend model calls, so each needs the cost-bearing confirmation that **Scan** now uses for `run-now`;
+trade writes and note CRUD are operator actions; DQR import and knowledge upload need a file picker, which would
+be the app's **first plugin** and reinstate CocoaPods. And the loopback gate is the real blocker for a phone: with
+`Compliance:DeploymentMode = PersonalLocal` the desk answers `403` to any non-loopback caller, so a literal
+mirror on a handset is the **PWA the API already serves**, not new code.
+
+**Still outstanding from the previous pass:** the `StockFundamentalSnapshots` UNIQUE collision is unproven; the
+desktop research screen has never been clicked live; no iOS/Android pass; and the desk stays current only if
+the API is running at 15:35 PHT, else `POST /api/signals/run-all` by hand.
+
+**The previous pass, for context:** the desk was aged forward live, and doing it found a crash that only a live
+run could reach. `AttributeFilings` took its winning disclosure match with
+`Max(entry => entry.Match)` over a value record that is not `IComparable`, so any headline naming two of the
+283 listed names threw and the run stored nothing).
+
+The first `POST /api/signals/run-all` of the day answered **500** with
+`System.ArgumentException: At least one object must implement IComparable` deep in
+`PseMarketDataProvider.AttributeFilings`. `CompanyMatch(int Tier, int Length)` is a record struct; `Max` over it
+throws on the first comparison, i.e. the moment a headline matches two names — the ordinary case over a
+283-name directory, which makes this a regression from widening attribution off the curated catalog. **Fixed**
+by taking the winner one axis at a time (highest tier, then the longest phrase inside that tier), which is what
+the method's remarks already claimed. `AttributeFilings`/`RawFiling` are now `internal` so
+`DisclosureAttributionTests` (5 facts) pins it offline: longest phrase beats the parent, phrase beats bare
+ticker token, an exact tie is kept by both, an unmatched headline goes to nobody, one bad filing does not stop
+the next. `dotnet test` → **877 passed, 1 skipped (878)**.
+
+**The second run succeeded**: four books at **2026-12-10** — `DAY` 2 names, `WEEK` 10, `MONTH` 9 (one
+`SMALL_SIZE`), `YEAR` 10 (one `SMALL_SIZE`), all 100 % cash and `BEARISH`, `reused: false`. The desk had been
+sitting on `2026-12-07` (and 27 Nov for MONTH/YEAR) because the 15:35 PHT scheduler never back-fills a missed
+fire and the API had not been up at fire time. The pipeline re-dated the request from the 11th to the 10th
+because the 11th session's tape is not yet published.
+
+**Open, and deliberately not guessed at:** the first run also logged a non-fatal
+`UNIQUE constraint failed: StockFundamentalSnapshots.Ticker, AsOfDate` (caught by the pipeline's fundamentals
+`try`, so the book is unaffected but that session's fundamentals are not refreshed). It did not recur on the
+second run, so the cause is unproven — recorded in `progress.md` under known issues.
+
+**Still outstanding:** the client's research screen has never been clicked live (Flutter desktop exposes no AX
+tree, so automation is coordinate-only and the legal gate is left for a human to accept), and no iOS/Android
+pass has happened.
+
+**Earlier this day (twenty-fifth):** the client first ran on macOS and read the live desk.
+
+The desktop target is the fastest way to see the desk's own words: `DEVELOPER_DIR=/Applications/Xcode.app/
+Contents/Developer flutter build macos --debug`, then open
+`build/macos/Build/Products/Debug/psedesk_app.app`. Two environment facts were required and are recorded in
+`techContext.md`: `xcode-select` points at the Command Line Tools on this machine (so plain
+`flutter build macos` claims Xcode is not installed), and the macOS Runner is **sandboxed** — the template
+grants `network.server` only, so `com.apple.security.network.client` had to be added to both entitlements
+files or the app can only ever render *offline*.
+
+That first live read showed the stored WEEK book as stored — RED LIGHT, ~100 % cash, 10 names, 0 full / 0 half /
+10 watch-only, Mon 07 Dec 2026, PNB 37 % / ABG 38 % / IMI 29 % chance, each with the reason the desk sized it at
+zero — and one click on *Long-Term (1+ Yr)* fetched the 2026-11-27 book, which is the lazy horizon load working
+against a live desk rather than a fixture. `lsof` confirmed `127.0.0.1:54650->127.0.0.1:5236 (ESTABLISHED)`;
+`curl` confirmed the catalog holds 283 names and `positionAdvice` appears only when `averageCost`/`shares` are
+sent.
+
+**Earlier pass (twenty-fourth):** 2026-12-11 — the desk gets a phone.
+
+`mobile/` is a new project, `psedesk_app`, that renders the same stored book the terminal reads — market call,
+ranked names, yesterday's exits, the desk's own record, per-name detail, and on-demand research — without
+re-deriving a single number. It is a **second read surface**, not a second implementation of the desk.
+
+- **Read-only by construction.** `DeskApi` exposes five `GET`s (`latest`, `by-date`, `catalog`, `research`,
+  `ping`); pull-to-refresh is a `GET`; there is no code path to a paid `run-now`. The legal gate and the
+  research footer both state that the app never places, routes or cancels an order.
+- **Every figure is server-owned.** `core/formatters.dart` prints what arrives, with `—` for unreported and
+  never `0`; there is no pricing, sizing, probability or trail logic in the app.
+- **Loopback-first, on purpose.** The default origin is `http://127.0.0.1:5236` because the API ships
+  `Compliance:DeploymentMode = PersonalLocal` and `403`s a non-loopback caller; the settings sheet explains
+  that posture rather than hiding it, and `--dart-define=PSEDESK_API_BASE_URL` overrides it.
+- **A refresh failure never blanks the screen.** `DeskController` keeps the last good `LoadedBook` and shows
+  the failure above it; only a first-load failure becomes `FailedBook`.
+- **Copy follows the terminal's Simple view** — traffic lights, "Qualifies (Full) / (Half) / Watch Only", an
+  action sentence, and one "Why this call" drawer instead of a table; deltas carry ▲ / ▼ so colour is never
+  the only channel.
+
+**Three product bugs were found by the tests and fixed, not papered over:** a `malformed` payload used to fall
+through to the generic "the desk answered with an error" title (and now reads *Unexpected answer* with an
+"update the app" remedy); a `429` dropped its `Retry-After` hint whenever the server also sent a detail line;
+and the research page spun forever when the exchange directory legitimately returned an empty list. A fourth,
+`ListTile` inside `SectionCard` asserting about an invisible ink splash, is fixed with a transparent `Material`.
+
+**Verification:** `flutter analyze` clean; `flutter test` **83 passed** (`formatters` 15, `plain_advice` 15,
+`models` 17, `desk_api` 17, `desk_controller` 8, `widget_test` 7, `research_page` 4) with no network access —
+`DeskApi` takes an injected `http.Client`, so `MockClient` returns stored payloads; `flutter build web
+--release` succeeded (`build/web`). The API was **not** running during this pass (`/health` → connection
+refused), so nothing was smoke-tested live; that is the one gap.
+
+**Next:** a phone pass on iOS/Android to confirm the loopback caveat reads clearly at real widths (Android
+also needs cleartext-HTTP allowed for `http://127.0.0.1`), one manual click through the research screen on the
+desktop build, and — if acceptance persistence is ever wanted — a deliberate decision to add one platform store
+(today acceptance is session-only, which is why the dependency list has no plugins).
+
+**Earlier pass (twenty-third):** 2026-12-10 — **the screen grows a memory: a hard trap no longer ages out of a book's news window, and a name this book just stopped out on waits out its own entry window**.
+
+The signal-accuracy audit of the live ledger (`audit-2026-12-01-signal-reliability.md`, re-read against `pse_signals.db` on 2026-12-10: 12 runs, 107 picks, 30 graded, 4 wins = 13.3%, mean −0.58 R) named one defect that no prompt or scoring tilt could fix, and this pass closes it. Two deterministic, server-owned gates now run in front of the ranking:
+
+1. **A hard trap is stateful; the news around it is not.** `PrepareBookAsync` re-scopes each name's disclosures to the book's own window (DAY 7 / WEEK 21 / MONTH 60 / YEAR 120 days) — right for the narrative, wrong for a `Tender Offer Report`, a rights offering or a halt, which stay live for months. `QuantitativeFilterService.BuildHardTrapMemory(metrics)` now reads the **unscoped** session metrics over `HardTrapMemoryDays = MaxRollingDisclosureLookbackDays` (120) and keeps only `PseDisclosureClassifier.IsHardDisqualifier` flags; `Screen(..., hardTrapMemory:)` merges them into each name's flags before the hard-trap check, so a trap the book can no longer see still disqualifies the name. Soft flags (`EX_DIVIDEND_DROP` and friends) stay on the book's own window. **The live defect this fixes:** AC was bought eight times (WEEK ×5, MONTH, YEAR, DAY) and every one of those plans graded a loss (−0.90 R average), while a `Tender Offer Report` from 2026-10-29 and its `[Amend-1]` from 2026-10-30 sat in its stored `RecentDisclosuresJson` on *every* one of those sessions — the WEEK book's 21-day window had rolled past them on 2026-11-13, and the only trap flag the funnel ever recorded was `EX_DIVIDEND_DROP`. With the memory, all eight picks are refused at the screen as `EXCLUDED_HARD_TRAP`.
+2. **A stop-out is a fact about the setup, not a neutral observation about tomorrow.** `SignalOutcomeService.BuildStopOutCooldownAsync(horizon, runDate, sessions)` returns `ticker → stop-out session` for graded `LOSS_STOP` picks of **this** book inside the window; `Screen(..., stopOutCooldown:)` refuses them as the new `EXCLUDED_STOP_OUT_COOLDOWN`, with the date and the wait in `Reason` so the refusal is auditable. `PrepareBookAsync` passes `profile.MaxEntryWaitBars` (DAY 1 / WEEK 3 / MONTH 5 / YEAR 10) — the wait is exactly the patience the plan itself asks for — and a failed ledger read is logged and swallowed, so grading can never cost a live run. Cooldowns are per book, like hysteresis: a WEEK stop-out has no say over a YEAR entry.
+
+Both inputs are **optional parameters** on `Screen`, so `SelectCandidates`/`Screen` parity is untouched and no golden snapshot moved. `EXCLUDED_STOP_OUT_COOLDOWN` (27 chars, `Disposition` column is 32) joins the `Excluded` cohort in `BuildFunnelAuditAsync`, gets its own plain-words label/explanation in `frontend/src/lib/plainAdvice.ts`, and `PricingRules.CurrentVersion` moved to **`2026-12-r2`** because a pick taken before these two gates says nothing about the desk that prices today's book. No migration, no dependency added.
+
+**Verification:** `dotnet build` 0 warnings / 0 errors; backend **872 passed + 1 skipped (873)** (+10: 4 filter/gate cases including the aged-out tender offer, 3 cooldown-ledger cases, 2 end-to-end pipeline cases, and `PricingRulesTests` now derives "current" from the constant instead of a literal); frontend **120/120** with `npm run build` (tsc + vite) clean. Evidence read **read-only** from `pse_signals.db` (no writes): `SignalItems`/`SignalFunnelEntries` for AC across 2026-11-25 → 2026-12-07 plus `StockDailyMetrics.RecentDisclosuresJson` on each run date; `PRAGMA integrity_check` not needed (no migration).
+
+**Next:** P0's third piece — event-window suppression (3 sessions before an AGM or ex-dividend date, both already stored) — then P1: structure-first plans from the unused support/resistance/52-week-high columns, a fee-relative minimum stop instead of the ATR-only floor, and an exit-ladder A/B. Do **not** add more `EvaluateSetup` tilts or prompt tweaks before those; the audit already showed selection is not the constraint (PICKED −0.54 R vs CANDIDATE_NOT_PICKED −1.00 R).
+
+**Earlier pass (twenty-second):** 2026-12-09 — **the desk installs as an app: the API now serves the terminal, and the terminal is a PWA**.
+
+Asking for "an installable app" had one honest answer in this codebase: not a desktop wrapper (no Electron/Tauri, no new dependency, no second build target), but the browser's own install path — a manifest, an app-shell service worker and a single origin. Three pieces landed:
+
+1. **One origin, one process.** `Startup/TerminalAssets.cs` resolves a built terminal (`index.html`) from the web root, `AppContext.BaseDirectory/wwwroot`, then `<ContentRoot>/wwwroot`; `WebApplicationExtensions` serves it with `UseDefaultFiles` + `UseStaticFiles` (`.webmanifest` mapped to `application/manifest+json`, `/assets/*` immutable, everything else `no-cache`) and a `MapFallback` that answers every other GET/HEAD with the shell — while `/api`, `/health`, `/openapi` and any dotted last segment stay `404` `ProblemDetails` and a non-GET is `405`. `npm run package` (`frontend/scripts/package-app.mjs`) builds the bundle, runs `dotnet publish -c Release` and stages `frontend/dist` into `<publish>/wwwroot`; the folder at `artifacts/psedesk` is the whole app.
+2. **A manifest and an app-shell worker.** `public/manifest.webmanifest` (192/512 + maskable icons generated by `npm run icons` from the same `deskMarkGeometry`), `public/sw.js` (network-first navigations with the cached shell as the offline answer, stale-while-revalidate assets, versioned cache) — and the one invariant that matters: it **never** caches `/api`, `/health` or `/openapi`, because a cached quote would be a fabricated price. Registration is production-only (`lib/installApp.ts` → `shouldRegisterServiceWorker`: built bundle + secure context + support), so a dev server is never cached.
+3. **An install affordance that cannot lie.** `TerminalHeader.useInstallOffer` parks `beforeinstallprompt` (with `preventDefault`) and offers *Install app* from the *More* menu and the phone's *Desk controls* sheet; `appinstalled` and `display-mode: standalone` retire it; iOS gets Safari's Share → Add to Home Screen sentence instead of a button that cannot work (`isIosDevice` covers the touch-capable `MacIntel` iPadOS agent).
+
+Two supporting changes: the pre-paint theme script moved from `index.html` into `public/boot-theme.js` (still a classic blocking script in `<head>`, so the palette lands before the first frame) because the served shell now runs under `script-src 'self'` — `SecurityHeadersMiddleware` picks `DocumentContentSecurityPolicy` for a `text/html` response and keeps `default-src 'none'` for JSON; and `signalsApi.ts` now defaults a **build** to its own origin (dev keeps `http://localhost:5236`), so the packaged app follows whatever port it is served on and `connect-src 'self'` is the whole grant.
+
+**Verification:** `dotnet build` 0 warnings / 0 errors; backend **862 passed + 1 skipped (863)**, frontend **120/120** (+4 `installApp` cases) with `tsc --noEmit` clean; `npm run package` produced `artifacts/psedesk`; the packaged binary was booted against a throwaway SQLite file on `127.0.0.1:5399` and answered `/` (200 `text/html`, `no-cache`, document CSP), `/manifest.webmanifest` (200 `application/manifest+json`, `no-cache`), `/sw.js` and `/boot-theme.js` (200 `text/javascript`, `no-cache`), `/icons/icon-512.png`, `/assets/index-*.js` (200, `immutable`), `/health` (200 JSON with `default-src 'none'`), `/api/nope` (404 `application/problem+json`), `/api/signals/latest` (200 JSON from the fresh book), a deep link (200 shell, `no-cache`), a missing asset (404) and `POST` to a deep link (405 `ProblemDetails`). No golden moved, no migration, no dependency added.
+
+**Next:** a real browser/device pass on the packaged app (Simple and Pro, then install and relaunch offline) is still the only way to verify the service worker and the install prompt — there is no DOM harness. `SHELL_CACHE` must be bumped by hand whenever `APP_SHELL` changes. When a packaged smoke run looks silent, check `lsof -nP -iTCP:5399 -sTCP:LISTEN` first: the earlier "nothing readable" on that port was a leftover packaged process still holding it, so the fresh launch never bound.
+
+**Earlier pass (twenty-first):** 2026-12-08 — **Step 1 of the desk redesign: pricing-rule versions, independent-bet sample gates and a grading feed that works while the PSEi history is dark; one migration, zero golden moves**.
 
 The ledger could not be graded as one population and two of its measurements were quietly false. Three changes landed:
 

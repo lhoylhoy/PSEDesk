@@ -2,13 +2,13 @@
 /**
  * Builds the desk icon set from the one geometry the header badge renders.
  *
- *   node scripts/generate-icons.mjs                     # rewrite public/favicon.* + the touch icon
+ *   node scripts/generate-icons.mjs                     # rewrite favicon.*, the touch icon, icons/*
  *   node scripts/generate-icons.mjs --preview out.png   # also dump a 512px PNG for eyeballing
  *
- * Why a generator instead of three hand-made binaries: the tab icon, the iOS touch icon and the
- * in-app badge must never drift apart. They are the *same* drawing (`src/lib/deskMarkGeometry.ts`,
- * imported below), so moving a candle once updates all three — and every committed bitmap can be
- * reproduced from this file.
+ * Why a generator instead of a pile of hand-made binaries: the tab icon, the iOS touch icon, the
+ * web app manifest's icons and the in-app badge must never drift apart. They are the *same*
+ * drawing (`src/lib/deskMarkGeometry.ts`, imported below), so moving a candle once updates all of
+ * them — and every committed bitmap can be reproduced from this file.
  *
  * No dependency is added: `node:zlib` deflates the PNG scanlines and the ICO container is written
  * by hand. ICO entries are PNG-compressed (supported since Windows Vista), which is why there is no
@@ -30,6 +30,22 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = resolve(here, '../public');
+const iconsDir = join(publicDir, 'icons');
+
+/**
+ * The manifest's icon sizes. `markScale` 0.72 is the maskable variant: the launcher crops to its
+ * own shape and only guarantees the middle 80% of the tile survives, so the candles must be inset.
+ */
+const MANIFEST_ICONS = [
+  { size: 192, markScale: 1 },
+  { size: 512, markScale: 1 },
+  { size: 512, markScale: 0.72 },
+];
+
+/** `icon-512.png` / `icon-512-maskable.png` — the names `public/manifest.webmanifest` lists. */
+function iconFileName(size, markScale) {
+  return markScale === 1 ? `icon-${size}.png` : `icon-${size}-maskable.png`;
+}
 
 /* ---------------------------------------------------------------------------------------------
  * Vector: the same geometry as an SVG document.
@@ -101,16 +117,21 @@ const [mintR, mintG, mintB] = hexToRgb(DESK_MARK_COLORS.mint);
 /**
  * Renders the mark at `size`×`size` into straight-alpha RGBA.
  *
- * `rounded` is false for the iOS touch icon: iOS applies its own squircle mask and paints any
- * transparent corner black, so that icon must be a full-bleed opaque square.
+ * `rounded` is false for the iOS touch icon and for a maskable icon: iOS applies its own squircle
+ * mask and paints any transparent corner black, so those icons must be full-bleed opaque squares.
+ *
+ * `markScale` shrinks the candles about the tile's centre while the tile itself stays full-bleed.
+ * A maskable icon is cropped by the launcher to its own shape (a circle of at most 80% of the
+ * tile), so the drawing has to sit inside that safe zone — hence `0.72` for the maskable size.
  */
-function renderRgba(size, { rounded }) {
+function renderRgba(size, { rounded, markScale = 1 }) {
   const scale = DESK_MARK_VIEWBOX / size;
   // Small icons benefit most from extra samples and cost almost nothing; large ones do not need it.
   const samples = size <= 48 ? 8 : 4;
   const total = samples * samples;
   const rgba = Buffer.alloc(size * size * 4);
   const tileRadius = rounded ? DESK_MARK_TILE_RADIUS : 0;
+  const centre = DESK_MARK_VIEWBOX / 2;
 
   for (let py = 0; py < size; py += 1) {
     for (let px = 0; px < size; px += 1) {
@@ -121,12 +142,16 @@ function renderRgba(size, { rounded }) {
 
       for (let sy = 0; sy < samples; sy += 1) {
         for (let sx = 0; sx < samples; sx += 1) {
-          const x = (px + (sx + 0.5) / samples) * scale;
-          const y = (py + (sy + 0.5) / samples) * scale;
+          const tileX = (px + (sx + 0.5) / samples) * scale;
+          const tileY = (py + (sy + 0.5) / samples) * scale;
 
-          if (!insideRoundedRect(x, y, 0, 0, DESK_MARK_VIEWBOX, DESK_MARK_VIEWBOX, tileRadius)) {
+          if (!insideRoundedRect(tileX, tileY, 0, 0, DESK_MARK_VIEWBOX, DESK_MARK_VIEWBOX, tileRadius)) {
             continue;
           }
+
+          // Undo the shrink to test the candle shapes at their authored size.
+          const x = centre + (tileX - centre) / markScale;
+          const y = centre + (tileY - centre) / markScale;
 
           // The tile is opaque, so a covered sample always resolves to one solid colour.
           let r = tileR;
@@ -272,6 +297,7 @@ function main() {
   const previewPath = previewIndex >= 0 ? process.argv[previewIndex + 1] : null;
 
   mkdirSync(publicDir, { recursive: true });
+  mkdirSync(iconsDir, { recursive: true });
 
   const svg = buildFaviconSvg();
   writeFileSync(join(publicDir, 'favicon.svg'), svg, 'utf8');
@@ -292,6 +318,22 @@ function main() {
     `favicon.ico            ${ico.length} bytes (${icoPngs.map((image) => image.size).join('/')} px)`,
   );
   console.log(`apple-touch-icon.png   ${touch.length} bytes (180 px)`);
+
+  /*
+   * The web app manifest's own sizes. 192 and 512 are what Chrome requires before it offers
+   * "Install"; the maskable copy keeps the candles inside the launcher's 80% safe circle. Both
+   * "any" icons are full-bleed squares too, so Android can apply its own shape without a
+   * transparent corner showing through.
+   */
+  for (const { size, markScale } of MANIFEST_ICONS) {
+    const png = encodePng(size, renderRgba(size, { rounded: false, markScale }));
+    writeFileSync(join(iconsDir, iconFileName(size, markScale)), png);
+    console.log(
+      `icons/${iconFileName(size, markScale).padEnd(22)} ${png.length} bytes (${size} px${
+        markScale === 1 ? '' : ', maskable'
+      })`,
+    );
+  }
 
   if (previewPath) {
     const preview = encodePng(512, renderRgba(512, { rounded: true }));

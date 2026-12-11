@@ -416,12 +416,21 @@ public sealed class QuantitativeFilterService
     /// never change what the model is shown. The decisions are the denominator that makes the screen
     /// gradeable: a refused name is recorded with the reason and the liquidity figures it failed on,
     /// so the floor can be re-tested later against what those names actually did.
+    /// <para>
+    /// <paramref name="hardTrapMemory"/> carries the hard traps the book's own news window can no longer
+    /// see (see <see cref="BuildHardTrapMemory"/>), and <paramref name="stopOutCooldown"/> carries the
+    /// names this book stopped out on inside the horizon's entry window, mapped to the session that
+    /// ended the plan. Both are optional so a caller that only wants the liquidity-and-trap screen keeps
+    /// the previous behaviour, and both refuse a name rather than re-rank it.
+    /// </para>
     /// </remarks>
     public ScreenResult Screen(
         IEnumerable<StockDailyMetric> metrics,
         SignalHorizon horizon,
         int maxCandidates,
-        IReadOnlyDictionary<string, FundamentalEdgeContext>? institutionalContext = null)
+        IReadOnlyDictionary<string, FundamentalEdgeContext>? institutionalContext = null,
+        IReadOnlyDictionary<string, IReadOnlyList<PseTrapFlag>>? hardTrapMemory = null,
+        IReadOnlyDictionary<string, DateOnly>? stopOutCooldown = null)
     {
         ArgumentNullException.ThrowIfNull(metrics);
 
@@ -445,6 +454,18 @@ public sealed class QuantitativeFilterService
 
             var disclosures = MarketDataMapper.DeserializeDisclosures(metric.RecentDisclosuresJson);
             var trapFlags = PseDisclosureClassifier.DetectTrapFlags(disclosures);
+
+            // A hard trap is stateful, the news around it is not. The pipeline scopes each book's
+            // disclosure list to its own news window (7 days for DAY, 21 for WEEK, …), which is right
+            // for the narrative but wrong for a rights offering, a tender offer or a halt: those stay
+            // live for months. The memory is the same history read at the rolling window, so a trap the
+            // book can no longer see in its news feed still disqualifies the name.
+            if (hardTrapMemory is not null &&
+                hardTrapMemory.TryGetValue(metric.Ticker, out var rememberedTraps))
+            {
+                trapFlags = MergeTrapFlags(trapFlags, rememberedTraps);
+            }
+
             if (PseDisclosureClassifier.HasHardDisqualifier(trapFlags))
             {
                 var hard = trapFlags.Where(PseDisclosureClassifier.IsHardDisqualifier).ToList();
@@ -452,6 +473,22 @@ public sealed class QuantitativeFilterService
                     metric,
                     ScreenDisposition.EXCLUDED_HARD_TRAP,
                     $"hard structural trap on file: {string.Join(", ", hard)}",
+                    quantRank: null,
+                    horizonScore: null,
+                    traps: trapFlags));
+                continue;
+            }
+
+            // A name this book just stopped out on is not a fresh setup. Waiting the horizon's own
+            // entry window keeps the desk from re-issuing the exact bet that was just proven wrong.
+            if (stopOutCooldown is not null &&
+                stopOutCooldown.TryGetValue(metric.Ticker, out var stopOutDate))
+            {
+                decisions.Add(Decision(
+                    metric,
+                    ScreenDisposition.EXCLUDED_STOP_OUT_COOLDOWN,
+                    $"stopped out on {stopOutDate:yyyy-MM-dd} in this book; the desk waits " +
+                    $"{profile.MaxEntryWaitBars} session(s) before re-entering the same name",
                     quantRank: null,
                     horizonScore: null,
                     traps: trapFlags));
@@ -493,6 +530,73 @@ public sealed class QuantitativeFilterService
         }
 
         return new ScreenResult(candidates, decisions);
+    }
+
+    /// <summary>
+    /// The hard traps on file for every name, read over <see cref="HardTrapMemoryDays"/> instead of one
+    /// book's news window. This is what keeps a stateful event — a tender offer that pins the price for
+    /// months, a rights offering that dilutes until the rights list, a halt that lasts until the
+    /// exchange resumes the name — disqualifying after the horizon's own disclosure lookback has moved
+    /// past it. Only hard flags are returned: a three-week-old dividend is history for a DAY book, but a
+    /// live tender offer is not.
+    /// </summary>
+    /// <remarks>
+    /// Built from the <b>unscoped</b> stored history, so the caller must hand it the session's own
+    /// metrics rather than a per-horizon projection. The window is bounded by the rolling history the
+    /// store already trims, so a trap cannot block a name forever.
+    /// </remarks>
+    public static IReadOnlyDictionary<string, IReadOnlyList<PseTrapFlag>> BuildHardTrapMemory(
+        IEnumerable<StockDailyMetric> metrics)
+    {
+        ArgumentNullException.ThrowIfNull(metrics);
+
+        var memory = new Dictionary<string, IReadOnlyList<PseTrapFlag>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var metric in metrics)
+        {
+            if (string.IsNullOrWhiteSpace(metric.Ticker))
+            {
+                continue;
+            }
+
+            var disclosures = ScopeDisclosures(
+                MarketDataMapper.DeserializeDisclosures(metric.RecentDisclosuresJson),
+                metric.TradeDate,
+                HardTrapMemoryDays);
+
+            var hard = PseDisclosureClassifier
+                .DetectTrapFlags(disclosures)
+                .Where(PseDisclosureClassifier.IsHardDisqualifier)
+                .ToList();
+
+            if (hard.Count > 0)
+            {
+                memory[metric.Ticker] = hard;
+            }
+        }
+
+        return memory;
+    }
+
+    /// <summary>
+    /// Union of a book's own news-window flags and the remembered hard traps, de-duplicated and in enum
+    /// order so the persisted funnel CSV is stable across runs.
+    /// </summary>
+    private static IReadOnlyList<PseTrapFlag> MergeTrapFlags(
+        IReadOnlyList<PseTrapFlag> scoped,
+        IReadOnlyList<PseTrapFlag> remembered)
+    {
+        if (remembered.Count == 0)
+        {
+            return scoped;
+        }
+
+        return scoped
+            .Concat(remembered)
+            .Where(flag => flag != PseTrapFlag.NONE)
+            .Distinct()
+            .OrderBy(flag => flag)
+            .ToList();
     }
 
     /// <summary>The plain-words reason a name failed the liquidity gate, naming the figure that failed it.</summary>
@@ -1067,6 +1171,15 @@ public sealed class QuantitativeFilterService
 
     /// <summary>Cap on the merged disclosure history kept per ticker.</summary>
     public const int MaxRollingDisclosures = 6;
+
+    /// <summary>
+    /// How long a hard trap stays disqualifying. A tender offer pins the price until its offer period
+    /// ends, a rights offering dilutes until the rights are listed, and a halt persists until the
+    /// exchange resumes the name — all far longer than the 7-21 day news window the DAY and WEEK books
+    /// read in their prompt. The disqualifier therefore gets its own memory, sized to the same rolling
+    /// history the store already keeps, so a trap cannot age out of the screen while it is still live.
+    /// </summary>
+    public const int HardTrapMemoryDays = MaxRollingDisclosureLookbackDays;
 
     /// <summary>
     /// Merges the current session's filings with the names' recent history and keeps the most

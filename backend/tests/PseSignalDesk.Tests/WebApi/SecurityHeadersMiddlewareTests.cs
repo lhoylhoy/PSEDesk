@@ -73,6 +73,56 @@ public sealed class SecurityHeadersMiddlewareTests
         Assert.Equal("nosniff", context.Response.Headers["X-Content-Type-Options"].ToString());
     }
 
+    [Fact]
+    public async Task InvokeAsync_gives_the_terminal_document_a_policy_its_bundle_can_load_under()
+    {
+        // The packaged app is served by this API, so the shell's document must be allowed to load
+        // its own script, style, font and manifest — and still nothing cross-origin.
+        var feature = new StartingResponseFeature();
+        var context = CreateContext(feature);
+        var middleware = new SecurityHeadersMiddleware(ctx =>
+        {
+            ctx.Response.ContentType = "text/html; charset=utf-8";
+
+            return Task.CompletedTask;
+        });
+
+        await middleware.InvokeAsync(context);
+        await feature.StartAsync();
+
+        var policy = context.Response.Headers["Content-Security-Policy"].ToString();
+
+        Assert.Contains("script-src 'self'", policy, StringComparison.Ordinal);
+        Assert.Contains("connect-src 'self'", policy, StringComparison.Ordinal);
+        Assert.Contains("manifest-src 'self'", policy, StringComparison.Ordinal);
+        Assert.Contains("worker-src 'self'", policy, StringComparison.Ordinal);
+        Assert.Contains("frame-ancestors 'none'", policy, StringComparison.Ordinal);
+        Assert.DoesNotContain("default-src 'none'", policy, StringComparison.Ordinal);
+        // No cross-origin fetch is granted: the installed app talks to the API that served it.
+        Assert.DoesNotContain("connect-src *", policy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_keeps_the_json_policy_for_a_json_answer()
+    {
+        var feature = new StartingResponseFeature();
+        var context = CreateContext(feature);
+        var middleware = new SecurityHeadersMiddleware(ctx =>
+        {
+            ctx.Response.ContentType = "application/problem+json";
+
+            return Task.CompletedTask;
+        });
+
+        await middleware.InvokeAsync(context);
+        await feature.StartAsync();
+
+        Assert.Equal(
+            SecurityHeadersMiddleware.ApiContentSecurityPolicy,
+            context.Response.Headers["Content-Security-Policy"].ToString());
+        Assert.Contains("default-src 'none'", context.Response.Headers["Content-Security-Policy"].ToString(), StringComparison.Ordinal);
+    }
+
     private static DefaultHttpContext CreateContext(StartingResponseFeature feature)
     {
         var context = new DefaultHttpContext();

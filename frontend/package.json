@@ -9,6 +9,7 @@
     "test": "node --test \"src/lib/__tests__/*.test.ts\"",
     "icons": "node scripts/generate-icons.mjs",
     "fonts": "node scripts/fetch-fonts.mjs",
+    "package": "npm run build && node scripts/package-app.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

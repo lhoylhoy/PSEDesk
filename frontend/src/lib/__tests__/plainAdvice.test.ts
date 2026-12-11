@@ -378,12 +378,14 @@ test('every screen disposition reads as a decision, not as a missing value', () 
   assert.equal(describeScreenDisposition('EXCLUDED_LIQUIDITY'), 'Turnover too thin');
   assert.equal(describeScreenDisposition('EXCLUDED_HARD_TRAP'), 'Hard trap on file');
   assert.equal(describeScreenDisposition('EXCLUDED_RANK_CAP'), 'Outside the top 25');
+  assert.equal(describeScreenDisposition('EXCLUDED_STOP_OUT_COOLDOWN'), 'Stopped out here recently');
   assert.equal(describeScreenDisposition('CANDIDATE_NOT_PICKED'), 'Model passed on it');
 
   // The explanations name the rule that refused the name, so a reader can argue with the rule.
   assert.match(explainScreenDisposition('EXCLUDED_LIQUIDITY'), /5,000,000/);
   assert.match(explainScreenDisposition('EXCLUDED_HARD_TRAP'), /rights offering/);
   assert.match(explainScreenDisposition('MODEL_DISCARDED_NET_RR'), /reward-to-risk/i);
+  assert.match(explainScreenDisposition('EXCLUDED_STOP_OUT_COOLDOWN'), /stop/);
 
   // An unknown disposition degrades to readable words instead of leaking the enum casing.
   assert.equal(describeScreenDisposition('SOMETHING_NEW'), 'something new');

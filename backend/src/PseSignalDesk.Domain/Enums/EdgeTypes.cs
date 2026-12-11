@@ -150,5 +150,14 @@ public enum ScreenDisposition
     EXCLUDED_HARD_TRAP,
 
     /// <summary>Liquid and trap-clean, but scored outside the candidate cap the model saw.</summary>
-    EXCLUDED_RANK_CAP
+    EXCLUDED_RANK_CAP,
+
+    /// <summary>
+    /// The desk bought this name in the same book within the last <c>MaxEntryWaitBars</c> sessions and
+    /// the plan ended at its stop. A stop-out is evidence about the setup the desk just issued, not a
+    /// neutral fact about the next session: re-entering the same name before the horizon's own entry
+    /// window has elapsed repeats the bet that was just proven wrong. The row keeps the stop-out date
+    /// in <c>Reason</c>, so the cooldown is auditable rather than a silent veto.
+    /// </summary>
+    EXCLUDED_STOP_OUT_COOLDOWN
 }

@@ -17,4 +17,10 @@
     <ProjectReference Include="..\PseSignalDesk.Application\PseSignalDesk.Application.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The boot-time helpers (`TerminalAssets`, `DatabaseConnection`) are internal by design; the
+         test project still has to prove the terminal resolver and the content policy. -->
+    <InternalsVisibleTo Include="PseSignalDesk.Tests" />
+  </ItemGroup>
+
 </Project>

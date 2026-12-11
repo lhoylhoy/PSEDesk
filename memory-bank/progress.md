@@ -1,9 +1,51 @@
 # Progress — PSE Signal Desk
 
-**Status snapshot:** 2026-12-02 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, a **graded screening-funnel audit** (every name the screen evaluates is stored with the disposition that refused it and graded in R), benchmarked causal replay, on-demand research, and a Simple/Pro terminal that reflows from 320px to 2560px.
+**Status snapshot:** 2026-12-11 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, a **graded screening-funnel audit** (every name the screen evaluates is stored with the disposition that refused it and graded in R), benchmarked causal replay, on-demand research, a Simple/Pro terminal that reflows from 320px to 2560px, and a **Flutter companion client** in `mobile/` that reads every screen and can start one confirmed scan.
 
-**Latest verification:** **838 backend tests green + 1 skipped (839 total) / 116 frontend tests green**
-(2026-12-08; twenty-first pass — **Step 1 of the desk redesign: measurement & feeds**. (1) `PricingRules`
+**Latest verification:** **877 backend tests green + 1 skipped (878 total) / 120 frontend tests green /
+83 Flutter tests green** (2026-12-11; second pass of the day — a **live run on macOS**). The API was started on
+`127.0.0.1:5236`, the macOS client read four stored books over loopback and switched horizons live, then
+`POST /api/signals/run-all` was fired to age the desk forward. The first attempt returned **200 → then 500**
+because `PseMarketDataProvider.AttributeFilings` took the winning disclosure match with
+`scored.Max(entry => entry.Match)` over `CompanyMatch`, a value record that is **not `IComparable`** — so any
+headline matching two of the 283 listed names threw *"At least one object must implement IComparable"*. Fixed
+by comparing the two axes separately (highest tier, then longest phrase inside it); `AttributeFilings` and
+`RawFiling` are now `internal` so `DisclosureAttributionTests` (5 facts) pins the ranking and the crash. The
+second run completed and stored all four horizons at **2026-12-10** (the newest session whose tape is
+published: DAY 2 names, WEEK 10, MONTH 9, YEAR 10; every book 100 % cash, `BEARISH`, 0 ticketed).
+Before it, the 2026-12-10 twenty-third pass — **the screen grows a memory**. The two stateful refusals the live
+audit implied are now deterministic gates in front of the ranking: (1)
+`QuantitativeFilterService.BuildHardTrapMemory` reads the **unscoped** 120-day disclosure history and
+`Screen(..., hardTrapMemory:)` merges its hard flags into each name before the trap check, so a tender
+offer no longer vanishes when a WEEK book's 21-day news window rolls past it — the live AC case was 8
+picks, 8 graded losses, −0.90 R, with the 2026-10-29/30 `Tender Offer Report` stored on every one of
+those sessions and only `EX_DIVIDEND_DROP` ever recorded in the funnel; (2)
+`SignalOutcomeService.BuildStopOutCooldownAsync` refuses a name this book stopped out on until
+`profile.MaxEntryWaitBars` sessions have elapsed, as the new `EXCLUDED_STOP_OUT_COOLDOWN` disposition
+(funnel `Excluded` cohort, plain-words copy in `plainAdvice.ts`, frontend union). Both are optional
+`Screen` parameters, so no golden moved; `PricingRules.CurrentVersion` is now `2026-12-r2`. No
+migration, no dependency added.
+Before it, the 2026-12-09 twenty-second pass — **the desk is now an installable app, served by the API it talks
+to**. (1) `Startup/TerminalAssets` + `WebApplicationExtensions` serve a built terminal from
+`wwwroot` (`UseDefaultFiles`, `UseStaticFiles`, and a `MapFallback` that answers the shell for every
+other GET/HEAD but never for `/api`, `/health`, `/openapi` or a missing asset), `.webmanifest` mapped
+to `application/manifest+json`, `/assets/*` immutable and everything else `no-cache`. (2)
+`SecurityHeadersMiddleware` now ships **two** policies, chosen from the response content type at
+`OnStarting`: `default-src 'none'` for JSON, a same-origin
+script/style/font/img/connect/manifest/worker policy for the document — which is why the pre-paint
+palette moved out of `index.html` into `public/boot-theme.js`. (3) `public/manifest.webmanifest`,
+`public/sw.js` and the generated `public/icons/{192,512,512-maskable}.png` make the terminal
+installable; the worker caches the **shell only** and hands `/api`, `/health` and `/openapi`
+straight to the network, so an offline launch fails visibly instead of quoting a stale price.
+`lib/installApp.ts` (tested) gates registration to a built bundle on a secure context, and
+`TerminalHeader` offers *Install app* from the More menu and the phone sheet — parked
+`beforeinstallprompt`, retired by `appinstalled`, with iOS given the Share-sheet sentence. (4)
+`npm run package` (`frontend/scripts/package-app.mjs`) builds, publishes and stages the bundle into
+`<publish>/wwwroot`; a built bundle also defaults its API base to its own origin. No migration, no
+golden moved, no dependency added; the packaged binary was smoke-tested on `127.0.0.1:5399`
+(`/`, manifest, worker, icons, hashed assets, `/health`, `404` on `/api/nope`, deep link, missing
+asset).)
+Before it, the 2026-12-08 twenty-first pass — **Step 1 of the desk redesign: measurement & feeds**. (1) `PricingRules`
 stamps every run and pick with the rule set that priced it (`2026-12-r1`; pre-stamp rows read `''`), and the
 endorsed record counts only current-rule rows while `LegacyPricingPickCount` reports the rest. (2) Both
 `SAMPLE_SIZE` gates read distinct **ticker-session** bets — the cross-horizon one reads the *union* of the four
@@ -43,7 +85,144 @@ and the model's own ranking stop being unfalsifiable (backend was 773+1 before i
 it actually names, “profitable after fees”, through one `SignalOutcomeSemantics` seam, and every
 resolution records a deterministic `SignalOutcomeCause`. **No golden snapshot moved.**)
 
-## Measurement & feeds — pricing-rule versions, independent bets, a dark-feed-proof benchmark return (2026-12-08)
+## Live run on macOS, and the disclosure crash it exposed (2026-12-11)
+
+The client had never been pointed at a running desk. It was, twice, and the second time the desk was asked to
+age itself forward — which is how a live-only crash surfaced that no offline test had touched.
+
+| Step | Command | Result |
+| --- | --- | --- |
+| macOS build | `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer flutter build macos --debug` | `psedesk_app.app`; the Runner needed `com.apple.security.network.client` in **both** entitlements or the App Sandbox denies every request |
+| Desk boot | `dotnet run --project src/PseSignalDesk.WebApi --launch-profile http` | `/health` **200**; next scheduled run `2026-12-14 15:35 PHT` |
+| Client read | launch the `.app` | stored books WEEK 2026-12-07 / YEAR 2026-11-27; `lsof` `127.0.0.1:54650->127.0.0.1:5236 (ESTABLISHED)` |
+| Stored state | copy the DB **with** `-wal`/`-shm`, then `sqlite3` | `SignalRuns` newest `2026-12-07`; `StockDailyMetrics` newest `2026-12-07` (175 names) — the scheduler never back-fills a missed 15:35 fire |
+| Refresh attempt 1 | `POST /api/signals/run-all` | **500** — `System.ArgumentException: At least one object must implement IComparable` at `PseMarketDataProvider.AttributeFilings` |
+| Refresh attempt 2 | same call, on the fixed build | **200** — four books at `2026-12-10`, `reused: false` |
+
+- **The defect.** `AttributeFilings` kept the strongest match with `scored.Max(entry => entry.Match)`, and
+  `CompanyMatch(int Tier, int Length)` is a **record struct**, not `IComparable` — so `Max` threw as soon as a
+  headline matched two names. Against the discovered 283-name universe that is the ordinary case, so *every*
+  run that reached a shared headline died before storing a book. It is a live-universe regression: attribution
+  was widened from the curated catalog to the whole directory without the winner-take-all step being revisited.
+  Fixed by comparing the axes separately (`bestTier`, then the longest phrase inside that tier), which is what
+  the method's own remarks already promised.
+- **Pinned, not just patched.** `AttributeFilings` and `RawFiling` moved from `private` to `internal`
+  (`InternalsVisibleTo("PseSignalDesk.Tests")` already existed) so `DisclosureAttributionTests` asserts the
+  rules with no HTTP fixture: the longest phrase wins over the parent ("San Miguel Food and Beverage" over
+  "San Miguel"), a phrase match beats a bare ticker token, an exact tie is kept by **both** names, an
+  unmatched headline goes to nobody, and one unattributable filing does not stop the next.
+- **A second, unrelated defect was seen once and not reproduced.** The same first run logged
+  `SQLite Error 19: 'UNIQUE constraint failed: StockFundamentalSnapshots.Ticker, StockFundamentalSnapshots.AsOfDate'`
+  during fundamentals enrichment. It is non-fatal by construction — `SignalPipelineService` catches it and logs
+  *"Live fundamentals enrichment failed … falling back to stored snapshots"* — and the second run logged zero
+  occurrences, so the cause (a duplicate row inside one save, or a row the existence query in
+  `SignalRepository.SaveFundamentalsAsync` missed) is **unproven**. Recorded as an open defect, not guessed at.
+- **Where the desk now stands.** `GET /api/signals/latest` answers `2026-12-10` for all four horizons
+  (`DAY` 2 names, `WEEK` 10, `MONTH` 9 with one `SMALL_SIZE`, `YEAR` 10 with one `SMALL_SIZE`), all 100 % cash
+  and `BEARISH`, 0 ticketed. Stored, verified off a WAL-aware copy: `SignalRuns` newest `2026-12-10` per
+  horizon. The pipeline re-dated the request from the 11th to the 10th because the 11th session's tape is not
+  published yet — the documented re-dating, not a failure.
+- **Inspecting the dev database needs the WAL.** A plain `cp pse_signals.db` shows the *pre-run* state, because
+  the committed pages live in `pse_signals.db-wal`; copy `-wal` and `-shm` alongside it before querying.
+
+
+## Mobile companion client — `mobile/` (2026-12-11, scan added 2026-12-12)
+
+A second read surface over the same API. The whole point is that it *prints* the desk's numbers and never
+computes one, so every panel is a field the server already published. Since 2026-12-12 it also owns exactly one
+write: a confirmed **Scan** (`POST run-now`, forced) that asks the desk to price the selected horizon and then
+re-reads the stored envelope. Opening the app still only reads.
+
+| Piece | Where | Evidence |
+| --- | --- | --- |
+| Typed client: `latest`, `by-date`, `catalog`, `research`, `ping`, the report reads and the one write (`runNow`, a forced `POST`); `X-Operator-Key` only when configured; `ProblemDetails` decoded into copy | `mobile/lib/data/{api_config,desk_api,desk_api_exception}.dart` | `desk_api_test.dart` (21) — path/query per call, the scan's method/path/`force=true`, 204 as empty, 403/404/409/429/502 copy, refused socket → offline with the `dotnet run` command, non-object body → malformed, a book-less scan as malformed |
+| Total models: missing fields default, a half plan is dropped, a malformed row is skipped | `mobile/lib/models/*.dart` | `models_test.dart` (17) |
+| `DeskController` (`LoadingBook`/`LoadedBook`/`FailedBook`), horizon cache, session date, `refreshFailure`, scan state | `mobile/lib/state/desk_controller.dart` | `desk_controller_test.dart` (10) — lazy horizon load then memory, failed refresh keeps the book, failed first load becomes `FailedBook`, `replaceApi` clears the cache, one in-flight load, a scan posts once then re-reads, a failed scan keeps the last book |
+| Home: market call → ranked book → drops → trust pulse → provenance, plus the confirmed **Scan** button (dialog → POST → re-read → snackbar) | `mobile/lib/ui/desk_home_page.dart` | `widget_test.dart` (8) — gate blocks the desk, stored book renders, scan confirms before it posts, "Why this call" expands, card opens the detail sheet, tabs read only the tapped book, offline recovers on retry, tape-without-book copy |
+| Research: query card, holder question, suggestions, ticket line | `mobile/lib/ui/research_page.dart` | `research_page_test.dart` (4) — lookup prints plan/ticket/advice, holder query sends `averageCost`/`shares`, failed catalog still allows search, 404 renders with its detail |
+| Legal gate (five plain points, session-only acceptance) and settings sheet (base URL, key, *Test connection*) | `mobile/lib/ui/{legal_gate,settings_sheet}.dart` | gate covered by `widget_test.dart`; the sheet's `ping()` covered by `desk_api_test.dart` |
+| Copy + formatting parity with the terminal's Simple view | `mobile/lib/core/{plain_advice,formatters,horizons}.dart` | `plain_advice_test.dart` (15), `formatters_test.dart` (16) — `—` vs `0`, sub-peso ticks, Manila timestamps, ▲/▼ deltas, unitless `formatDecimal` |
+| **Report parity, stage one** — the terminal's read-only dashboards, native: scorecard, funnel, desk memory, accuracy, model report cards, backtest (+ a painted `EquityCurve`), feed health, macro calendar, screener, ticker history, paper book, behind one `ReportIndexPage` | `mobile/lib/ui/reports/{report_widgets,ledger_reports,readiness_reports,market_reports,book_page,report_index_page}.dart` | `reports_pages_test.dart` (5) — the index lists and opens a report, an ungraded book says so, the screener filter narrows the published table, ticker history waits then reads, an unmeasurable market call prints a dash |
+| Eleven more typed reads, plus the one write | `mobile/lib/data/desk_api.dart` | `reports_api_test.dart` (15) — wire path + query per call, array-vs-object discipline, nested blocks parse, `null` block stays absent |
+| Models for every new payload | `mobile/lib/models/{scorecard,funnel,accuracy,model_report,backtest,desk_memory,feed_health,macro_event,screener,ticker_history,portfolio_summary,learned_factor}.dart` | `reports_models_test.dart` (17) — unreported stays `null`, empty book is empty not failed, `capUsed` clamps, `Unknown` feed ≠ `Failed`, drift + trap flags survive |
+
+- **Bugs the tests found (fixed in `lib/`, not in the tests).** `DeskApiException.friendlyTitle` ignored
+  `DeskApiFailure.malformed`, so a shape the app could not read read as "the desk answered with an error"; the
+  `429` branch dropped `Retry-After` whenever the server also wrote a detail; `_Suggestions` spun forever when
+  the catalog was empty rather than failing (`_catalogLoading` now separates "still reading" from "empty"); and
+  `ListTile` inside `SectionCard` tripped Flutter's invisible-ink-splash assertion, now wrapped in
+  `Material(type: MaterialType.transparency)`. `DeskApi.research` also upper-cases the ticker.
+- **Verified (2026-12-12):** `flutter analyze` → *No issues found*; `flutter test` → **134 passed** (was 127; +4
+  API, +2 controller, +1 widget for the scan); `flutter build web --release` → `build/web`. Tests never touch the
+  network (injected `MockClient`).
+- **Parity scope, stated plainly (2026-12-11, revised 2026-12-12).** Stage one mirrors the terminal's *read*
+  surfaces; **Scan** now covers the one write a reader needs day to day — the owner asked to press a button and
+  get the latest signals, so `run-now` landed behind a confirmation dialog. What is still absent, and why:
+  `run-all`/`train`/`train-all`/`eval-llm` spend model calls, so each needs the same cost-bearing confirmation
+  before it exists on a phone; trade writes and notes CRUD are operator actions; DQR import and knowledge upload
+  need a file picker, which would be the app's first plugin (and reinstates CocoaPods). The web terminal is
+  already a responsive, installable PWA served by the desk, so the alternative to native parity is
+  `Compliance:DeploymentMode = LicensedCommercial` + an `OperatorApiKey` rather than new code.
+- **Live render pass, without a live click (2026-12-11).** `test/fixtures/*.json` are responses captured from
+  `127.0.0.1:5236` (scorecard, funnel, accuracy, model, feeds, portfolio, macro, desk memory, ticker history,
+  and a screener trimmed to 6 rows); `reports_fixtures_test.dart` renders each screen from them at 390 × 844.
+  That harness found two layout defects a phone would have shown first: the ticker-history header `Row`
+  overflowed by 43 px (`Spacer` + an untamed date `Text`) and the screener's rank/tag pills could not shrink.
+  Both fixed in `lib/`, pinned by the test. Refresh the fixtures by re-running the same `curl`s when a
+  contract changes.
+- **Known issue — the desktop click-through is still the owner's to do.** Flutter on macOS exposes no
+  accessibility tree, so `System Events` can hit-test only the window's `group`; keyboard traversal *does*
+  reach the legal gate's checkbox (Tab, then Space), but the *button* needs a pointer event the sandboxed
+  synthetic click never delivers, and accepting a legal acknowledgement on the owner's behalf is not something
+  an agent should do anyway. The gate screen is therefore where the app waits.
+- **Live pass — macOS desktop (2026-12-11).** `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+  flutter build macos --debug` → `build/macos/Build/Products/Debug/psedesk_app.app`. It first failed to read
+  the desk at all: the Flutter template sandboxes the Runner with `network.server` only, so
+  `com.apple.security.network.client` had to be added to **both** entitlements files (confirmed with
+  `codesign -d --entitlements -`). Against `dotnet run` on `127.0.0.1:5236` the app then rendered the stored
+  WEEK book exactly as stored — RED LIGHT, "holds about 100 % cash", 10 names, 0 full / 0 half / 10
+  watch-only, run date `Mon, 07 Dec 2026`, PNB 37 % / ABG 38 % / IMI 29 % chance and "does not clear broker
+  fees at this price". One click on *Long-Term (1+ Yr)* fetched a **different** book (2026-11-27, "1 setup
+  cleared the fee-adjusted edge test", dividend-adjustment chips) — the lazy horizon load works against a
+  live desk, and the cash-100 % copy adapts to the book it is printing. `lsof` showed the sandboxed app
+  `127.0.0.1:54650->127.0.0.1:5236 (ESTABLISHED)`. `curl` confirmed all four horizons carry 10 names, the
+  catalog carries 283, and `/api/research/PNB` returns 200 with `positionAdvice` present **only** when
+  `averageCost`/`shares` are sent (which the client does).
+- **Still not verified:** the research *screen* was never exercised by a real click — a Flutter desktop app
+  exposes no AX tree, so automation is coordinate-only and unreliable; its two endpoints were verified with
+  `curl` and its rendering by `research_page_test.dart` (4). No iOS/Android device pass, so the loopback
+  caveat copy is unproven at phone widths.
+- **Known limits, by decision:** acceptance is session-only (no `shared_preferences`, so no plugins at all);
+  the loopback default means a phone cannot read a laptop's desk until the operator changes
+  `Compliance:DeploymentMode`; the client exposes no `run-now`, no scorecard and no funnel tab — it is the
+  book, the name and the lookup. `/api/research/{ticker}` publishes `fundamentals`, `insiders`,
+  `quarterKellyFraction`, `researchNotes` and `foreignFlowStreak`, none of which the client renders (a scope
+  choice, not a parse bug — no key the client reads is missing from the live payload).
+
+## Screen memory — stateful hard traps and a stop-out cooldown (2026-12-10)
+
+The live audit's top defect: a hard structural trap **aged out** of the screen. `PrepareBookAsync`
+re-scopes every name's disclosures to the book's own news window (DAY 7 / WEEK 21 / MONTH 60 / YEAR 120
+days) *before* `Screen` runs, so `DetectTrapFlags` never saw a filing the horizon window had rolled past.
+Two stateful gates now run in front of the ranking, and the pricing stamp moved.
+
+| Change | Where | Evidence |
+| --- | --- | --- |
+| `BuildHardTrapMemory(metrics)` + `HardTrapMemoryDays = 120`; `Screen(..., hardTrapMemory:)` merges remembered hard flags before the trap check (`MergeTrapFlags`, enum order) | `Application/Signals/QuantitativeFilterService.cs`, `Signals/SignalPipelineService.cs` | `Screen_keeps_a_hard_trap_the_books_own_news_window_has_already_rolled_past` (tender offer 30 days old: no memory → candidate, with memory → `EXCLUDED_HARD_TRAP` + `TENDER_OFFER_PIN`), `BuildHardTrapMemory_forgets_a_trap_older_than_the_rolling_history`, `BuildHardTrapMemory_keeps_only_the_hard_flags`, `RunAsync_refuses_a_name_whose_hard_trap_fell_outside_the_weeks_news_window` |
+| `ScreenDisposition.EXCLUDED_STOP_OUT_COOLDOWN` + `Screen(..., stopOutCooldown:)`; `BuildStopOutCooldownAsync(horizon, runDate, sessions)` reads graded `LOSS_STOP` picks of the same book inside `profile.MaxEntryWaitBars` | `Domain/Enums/EdgeTypes.cs`, `Application/Signals/QuantitativeFilterService.cs`, `Outcomes/SignalOutcomeService.cs`, `Signals/SignalPipelineService.cs` | `BuildStopOutCooldownAsync_holds_a_stopped_out_name_for_the_books_entry_window` (blocked on 25 & 27 Nov, free on 30 Nov), `…_ignores_other_books_and_everything_that_is_not_a_graded_stop_out`, `…_dates_the_wait_from_the_most_recent_stop_out`, `Screen_refuses_a_name_the_book_just_stopped_out_on`, `RunAsync_waits_out_the_entry_window_after_a_stop_out_in_the_same_book` |
+| New disposition in the funnel `Excluded` cohort, the frontend union and the plain-words copy | `Outcomes/SignalOutcomeService.cs`, `frontend/src/types/signals.ts`, `lib/plainAdvice.ts` | `plainAdvice.test.ts` — `Stopped out here recently`, and the explanation names the stop |
+| `PricingRules.CurrentVersion = "2026-12-r2"` (a pick taken before these gates is not evidence for the desk that prices today) | `Domain/Services/PricingRules.cs` | `PricingRulesTests.IsCurrent_rejects_the_rule_set_this_one_superseded`, `…trims_a_padded_stamp…` (now derives the current stamp from the constant instead of a literal) |
+
+- **Live proof, read-only.** On every AC run date from 2026-11-25 to 2026-12-07 the stored
+  `RecentDisclosuresJson` still carried `2026-10-29 Tender Offer Report` and `2026-10-30 [Amend-1]Tender
+  Offer Report`, while the WEEK book's 21-day window had rolled past them on 2026-11-13; the funnel rows
+  for AC recorded only `EX_DIVIDEND_DROP`, and its 8 picks graded 8 losses at −0.90 R. With the memory all
+  eight are refused at the screen. The 12-03 and 12-07 runs are also inside the cooldown the WEEK book's
+  own stop-outs create (2026-12-03 and 2026-12-04 stop dates, 3-session wait).
+- **Untouched by design.** Candidate lists, `SelectCandidates`/`Screen` parity and every golden snapshot are
+  unchanged, because both gates are optional parameters and the golden fixture carries no stale hard trap.
+  No migration: `Disposition` is a `string` column capped at 32 characters and the new value is 27.
+
 
 Step 1 of the desk redesign: make the grading trustworthy before changing any geometry. Three defects were
 fixed and one capability was added.
@@ -1914,6 +2093,8 @@ Not run: `dotnet ef database update` (startup applies migrations), any network c
 
 ### API, compliance and operations
 - [x] Full REST surface: signals (`latest`, `by-date`, `dates`, `ticker/{symbol}/history`, `scorecard`, `backtest`, `model`, `train`, `train-all`, `desk-memory`, `run-now`, `quotation-report`), research (`catalog`, `{symbol}` with horizon/`averageCost`/`shares`), portfolio (summary, settings, order-ticket, trades, stop, close, trim), knowledge (list, reindex, upload, delete), `/health` and `GET /api/health/feeds` (per-upstream feed ledger).
+- [x] **The API serves the built terminal on the same origin.** `Startup/TerminalAssets.Resolve` finds a folder holding `index.html` (`WebRootPath` → `AppContext.BaseDirectory/wwwroot` → `<ContentRoot>/wwwroot`; `null` is the normal dev state), and `WebApplicationExtensions` then registers `UseDefaultFiles`, `UseStaticFiles` over that `PhysicalFileProvider` and a `MapFallback` for the shell. `.webmanifest` is mapped to `application/manifest+json` (the framework's map lacks it, and a `text/plain` manifest is ignored) and `TerminalAssets.CacheControlFor` is the one cache decision both the file pipeline and the fallback use — `/assets/*` `immutable`, everything else `no-cache`. The fallback refuses `/api`, `/health` and `/openapi` (`404` `ProblemDetails`, so a mistyped endpoint stays JSON) and refuses a non-GET (`405`); a dotted last segment matches neither the fallback nor a file and gets a bare `404`, so a missing asset is never a document. `TerminalAssetsTests` pins the resolution order, the reserved paths and the cache split. **Found by the packaged smoke test:** `/` is answered by the fallback, not by the file pipeline — endpoint routing selects `MapFallback` before static files run — so the shell served there needed its own `no-cache`; without it the browser heuristically cached the one document an installed app updates by re-fetching.
+- [x] **Two content policies, chosen per response.** `SecurityHeadersMiddleware` picks at `OnStarting` from the response's content type: JSON keeps `default-src 'none'` (`ApiContentSecurityPolicy`), a `text/html` document gets `DocumentContentSecurityPolicy` (same-origin `script`/`style`/`font`/`img`/`connect`/`manifest`/`worker`, `style-src 'unsafe-inline'` only for Radix's inline overlay positioning, `frame-ancestors 'none'`). The install surface therefore costs the API nothing: an installed page is still one same-origin document under one policy.
 - [x] RFC 7807 errors: `400` config/input/attestation/rule violation, `404` unknown session/document, `409` protected document, `409` a run or training job already in progress, `429` too many expensive requests (`Retry-After`), `499` client abort, `502` generation, `503` feed.
 - [x] `ComplianceGuardMiddleware` (loopback-only in `PersonalLocal`, constant-time operator key on writes in `LicensedCommercial`, `/health` bypass) and `AllowedHosts` narrowed to loopback names.
 - [x] **Bounded expensive work** — `DeskWorkGate` makes `run-now`/`run-all`/`train`/`train-all` mutually exclusive (`409`); four fixed one-hour policies answer `429` + `Retry-After`: `Expensive` (`Compliance:ExpensiveRequestsPerHour`, default 30, clamped 1–1000) on `run-now` plus `backtest`/`train`/`train-all`, `Session` (`SessionRequestsPerHour`, default 6, clamped 1–1000) on `run-all` because one call can price four horizons, `Upstream` (`ResearchRequestsPerHour`, default 120, clamped 1–10000) on `research/{symbol}`, and `Model` (`KnowledgeRequestsPerHour`, default 10, clamped 1–1000) on `knowledge/upload|reindex`. `UseRateLimiter()` runs after the compliance guard so a refused caller never burns budget; stored reads are uncapped. Verified live on `:5411` (`503, 503, 429`), `:5412` (concurrent `409`), `:5421` (research `503 → 429`, knowledge `200 → 429`) and `:5422` (`401 ×4 → 429`).
@@ -1937,20 +2118,33 @@ Not run: `dotnet ef database update` (startup applies migrations), any network c
 - [x] **One type system, one colour ramp, one rhythm.** `index.css` defines a five-step scale with an **11px floor** (`--text-2xs`), role classes (`.type-eyebrow`, `.type-badge`, `.type-caption`, `.type-body`, `.type-lead`, `.type-title`, `.type-figure`), `ch`-based measure caps (`.measure` 62ch / `.measure-tight` 46ch / `.measure-wide` 78ch), a re-measured four-step `fg` ramp (17 / 8.4 / 5.9 / 4.8:1, AA in both themes) and one card/stack rhythm (`px-3.5 py-3` inner, `p-4 sm:p-5` panel, `gap-4`–`gap-5` sections). Wide tracking survives only on rubric labels; buttons, tabs and menu rows are sentence case.
 - [x] **Header organization.** Two desktop rows at one 40px control height (identity + trading day + `My Trades` + the filled `Run` + `More ▾`; then the four horizon tabs + `Simple | Pro`), grouped overflow under *Learn*/*Tools*, a single-line tagline, and Simple-mode type on the segmented switches. The phone keeps its two thumb rows and the "Desk controls" sheet.
 - [x] **A real brand mark.** `DeskLogo` draws three ascending PSE candlesticks in `currentColor` on the same tinted badge (36px phone / 44px desktop) in place of the placeholder `PS` monogram, and the identical geometry — `lib/deskMarkGeometry.ts`, five pinned invariants — is rasterised by `npm run icons` into `favicon.svg`, `favicon.ico` (16/32/48) and a full-bleed 180px `apple-touch-icon.png`, all three declared in `index.html`.
-- [x] **Dependency-free icon generation.** `frontend/scripts/generate-icons.mjs` imports that geometry straight from the `.ts` module, supersamples the rounded rects, deflates the PNG scanlines with `node:zlib` and writes the ICO container by hand — three committed binaries that are reproducible byte-for-byte from one command, with no image library added.
+- [x] **Dependency-free icon generation.** `frontend/scripts/generate-icons.mjs` imports that geometry straight from the `.ts` module, supersamples the rounded rects, deflates the PNG scanlines with `node:zlib` and writes the ICO container by hand — three committed binaries that are reproducible byte-for-byte from one command, with no image library added. It now also emits the manifest set (`public/icons/icon-192.png`, `icon-512.png`, `icon-512-maskable.png`, the last drawn at `markScale: 0.72` so the trio stays inside the 80% safe circle).
+- [x] **The terminal is installable.** `public/manifest.webmanifest` (name, short name, `standalone`, the automatic-palette colours, `theme-color`, the three icons with the maskable one flagged `purpose: "maskable"`) plus `public/sw.js`: the `psedesk-shell-v1` cache precaches `index.html`, `boot-theme.js`, the manifest, the icons and the font; network-first navigations that fall back to the cached shell; stale-while-revalidate for the rest, storing only `ok` `basic` non-JSON responses. `/api`, `/health` and `/openapi` are **never** cached — an offline launch opens the shell and every fetch fails visibly, because a cached quote would be a fabricated price. `SHELL_CACHE` is versioned, `activate` evicts the others, and `skipWaiting` + `clients.claim` hand a new build over on the next launch.
+- [x] **An install affordance that cannot lie.** `lib/installApp.ts` keeps the decisions React-free and tested (`isStandaloneDisplay` reads either `display-mode` signal, `isIosDevice` includes the touch-capable `MacIntel` iPadOS agent, `describeInstallOffer` resolves `installed` → `prompt` → `ios-instructions` → `unavailable`, `shouldRegisterServiceWorker` demands a built bundle on a secure context with support). `TerminalHeader.useInstallOffer` parks `beforeinstallprompt` with `preventDefault()`, offers *Install app* from the *More* menu and the phone's *Desk controls* sheet, retires the control on `appinstalled`, and gives iOS Safari's Share → Add to Home Screen sentence instead of a button that cannot work. `main.tsx` registers `/sw.js` only where `shouldRegisterServiceWorker` says so, so a Vite dev server is never cached.
+- [x] **The pre-paint palette is a file, not an inline script.** `public/boot-theme.js` (classic, blocking, in `<head>`) still lands the correct palette before the first frame and before the bundle, and because it is same-origin the served shell runs under a literal `script-src 'self'` with no hash pinned in the server.
 
 ### Tooling and documentation
 - [x] `npm test` harness: `node --test "src/lib/__tests__/*.test.ts"` over the React-free `lib/` layer (no DOM, no dependencies).
 - [x] **Golden snapshot harness (backend).** `SyntheticMarketFixture` (seeded synthetic tape, no network, no clock), `GoldenSnapshot` (approval-style compare against `tests/…/Application/Golden/*.json`, `PSEDESK_UPDATE_GOLDEN=1` records) and a `Skip`ped Release-only benchmark that prints elapsed time and allocations. It is the guard that let the performance pass touch every indicator without moving a desk number.
 - [x] `.vscode/launch.json` + `tasks.json` (API launch/attach, Chrome, `Frontend: Vite dev server` with port recovery, full-stack compound, build/test tasks, `backend: free port 5236` and `frontend: free port 5173` — each SIGTERM, poll 6 s, SIGKILL escalation, then a real probe) and `frontend/.env.example`.
-- [x] `.gitignore` audited (build/test output, NuGet caches, local secrets, SQLite + sidecars + `.bak`, Node/Vite, `.env` overrides, editor/OS noise) with `git ls-files -i -c --exclude-standard` empty.
+- [x] `.gitignore` audited (build/test output, NuGet caches, local secrets, SQLite + sidecars + `.bak`, Node/Vite, `.env` overrides, editor/OS noise, and the packaged output under `artifacts/`) with `git ls-files -i -c --exclude-standard` empty.
+- [x] **`npm run package` — one command builds the app.** `frontend/scripts/package-app.mjs` runs the Vite build, `dotnet publish -c Release` and then stages `frontend/dist` into `<publish>/wwwroot`; `--self-contained` bundles the runtime and `--output` picks the folder (default `artifacts/psedesk`, gitignored). The result is a single folder holding the binary, the terminal, the knowledge library copy and (on first run) the SQLite book, so the app is started by executing the binary and removed by deleting the folder.
 - [x] `README.md`, the three legal notices, `docs/audits/security_audit_report.md`, the six memory-bank files and `.clinerules/memory-bank.md`, with the sync rules recorded in `techContext.md`.
 
-## Test inventory — 579 backend (578 executed + 1 skipped benchmark) + 93 frontend
+## Test inventory — 863 backend (862 executed + 1 skipped benchmark) + 120 frontend
 
-Counts are the executed `dotnet test --list-tests` rows per class (parameterised rows included) and the `ℹ tests` figure per frontend file.
+Totals are the live `dotnet test` / `npm test` figures from the 2026-12-09 pass, over **62 backend test
+files** and **14 frontend `.test.ts` files**. The per-suite rows below were written at the 2026-11-28
+inventory (39 files); the suites added since then — `PricingRulesTests`,
+`PseTradingSessionRulesTests`, `PseCorporateGroupCatalogTests`, `AccuracyReportServiceTests`,
+`PromptEvalServiceTests`, `ScreenerServiceTests`, `PortfolioCorrelationServiceTests`,
+`FundamentalValuationCalculatorTests`, `SignalOutcomeDiagnosisTests`, the Edge
+fundamentals/insider/disclosure-body suites, `DailySignalSchedulerRetrainTests`,
+`PseEdgeCompanyDirectoryTests`, `TerminalAssetsTests` and the frontend `installApp.test.ts` — are
+counted in the totals and described in the pass sections above rather than re-tabulated here. Where a
+row's count moved (parameterised rows added), the live figure is authoritative.
 
-### Backend — `backend/tests/PseSignalDesk.Tests` (39 files)
+### Backend — `backend/tests/PseSignalDesk.Tests` (62 files)
 
 | Layer | Suite | Cases |
 | --- | --- | --- |
@@ -1993,18 +2187,23 @@ Counts are the executed `dotnet test --list-tests` rows per class (parameterised
 | WebApi | `KnowledgeControllerTests` — upload attestation, protected-delete mapping | 2 |
 | WebApi | `FeedHealthControllerTests` — overall status ignores the best-effort feeds, `Failed` on dead Edge history, `Unknown` before the first fetch, an empty store, an unreadable store (200 + no path leaked), configuration reported without the API key | 6 |
 
-### Frontend — `frontend/src/lib/__tests__` (9 files, React-free)
+### Frontend — `frontend/src/lib/__tests__` (14 files, React-free)
 
 | File | Covers | Cases |
 | --- | --- | --- |
-| `plainAdvice.test.ts` | `plainAdvice` / `plainStatus` / `describeSignalRow` / formatter copy for every plan, verdict, scorecard and backtest field, plus the "not advice" wording | 45 |
-| `shortcuts.test.ts` | every documented action bound exactly once, horizon/letter casing, modifiers and typing suppressed, dialog rule, Escape documented but unwired, structural typing targets, the retired `L` theme key | 10 |
+| `plainAdvice.test.ts` | `plainAdvice` / `plainStatus` / `describeSignalRow` / formatter copy for every plan, verdict, scorecard and backtest field, plus the "not advice" wording | 48 |
+| `shortcuts.test.ts` | every documented action bound exactly once, horizon/letter casing, modifiers and typing suppressed, dialog rule, Escape documented but unwired, structural typing targets, the retired `L` theme key | 11 |
+| `operatorKey.test.ts` | the `X-PseDesk-Key` fragment: every mutating verb carries it, no safe verb ever does, method case/padding normalised, blank key adds nothing, the value is trimmed, the header name matches `ComplianceOptions.OperatorKeyHeaderName` | 9 |
 | `queryCache.test.ts` | cache read/write, ref-counted abort, in-flight dedupe, prefix invalidation, failed-refresh retention | 8 |
-| `legalConsent.test.ts` | first-run gate, versioned acceptance, stale notice, review clears flag, throwing storage, notice content (incl. the single-reader card) | 6 |
+| `accuracyLabels.test.ts` | the readiness book read plainly: every gate named and explained in both view modes, `PENDING` never a pass, `UNPROVEN` vs failing, an ungraded market call never scoring zero, the benchmark sentence agreeing with the gates | 6 |
 | `formatters.test.ts` | unit is never dropped (₱ / % / `: 1`), unreported renders `—` and never `0`, direction glyph for toned deltas, elapsed-clock formatting | 6 |
-| `operatorKey.test.ts` | the `X-PseDesk-Key` fragment: every mutating verb carries it, no safe verb ever does, method case/padding normalised, blank key adds nothing, the value is trimmed, the header name matches `ComplianceOptions.OperatorKeyHeaderName` | 6 |
+| `legalConsent.test.ts` | first-run gate, versioned acceptance, stale notice, review clears flag, throwing storage, notice content (incl. the single-reader card) | 6 |
 | `deskMark.test.ts` | the brand mark as geometry: three candles, strictly ascending bodies and wicks, every shape inside the 32-unit tile with the trio centred, neighbouring bodies never closer than 2 units, exactly one full-strength candle | 5 |
 | `howToRead.test.ts` | the first-visit strip's dismissal flag: default shown, stored dismissal, re-show, storage failures tolerated | 5 |
+| `installApp.test.ts` | installability without a DOM: `display-mode` (either signal), the four-way offer resolution (`installed` → `prompt` → `ios-instructions` → `unavailable`), iOS from the user agent **and** the touch-capable `MacIntel` iPadOS agent, and registration only from a built bundle on a secure, supporting browser | 4 |
+| `institutionalAdvice.test.ts` | the Pro helpers: valuation summary with its period and USD note, insider buying/selling/empty copy, a multi-day foreign-flow streak and the missing-DQR case, macro-event countdown for today/tomorrow/later | 4 |
+| `screenerFilters.test.ts` | the screener presets (quality value, insider buying, foreign accumulation, high yield, stage-2 leaders), nulls last under either sort direction, search and notes toggles, signed comparison labels | 3 |
+| `signalTableSort.test.ts` | the default filter keeps server rank order without mutating its input, the verdict filter isolates `TRADE` / `SMALL_SIZE` / `WATCH_ONLY`, numeric keys keep null metrics last | 3 |
 | `theme.test.ts` | the automatic palette: light on `[06:00, 18:00)`, dark at both edges and overnight, and the timer landing on the next 06:00/18:00 boundary | 2 |
 
 ## Remaining
@@ -2044,7 +2243,7 @@ The audit behind slice 1 found seven data sources and one LLM, and the failure m
 - [x] ~~Put the remaining Simple surfaces on the same type floor~~ — the 2026-11-26 typography pass made the floor **global**: `--text-2xs` (11px) is the smallest size in the app and no `text-[8px]`/`[9px]`/`[10px]` survives, so `MarketDirectionHero`'s drawer copy, `DropPanel` and `WelcomeSetupBanner` inherit it without per-surface classes.
 - [ ] A **pixel** check of that ramp in a real browser (dark + light, Simple + Pro, 320 → 2560) — the pass was verified through the emitted CSS and the grep inventory, not screenshots; headless Chrome hangs on the seeded app in this environment.
 - [ ] Optional: a `GET /api/signals/run-status` read so a mid-run reload attaches to the in-flight run instead of starting a second one — needs a `systemPatterns.md` decision first because it adds a run-state resource.
-- [ ] **Install surface is still missing** — no `site.webmanifest`, so there is no 192/512 install icon, no maskable icon and no `og:image` for link previews; the SVG + ICO + 180px touch trio covers browser tabs and iOS "Add to Home Screen" only.
+- [x] ~~**Install surface is still missing**~~ — **landed 2026-12-09.** `public/manifest.webmanifest` carries the 192/512 + maskable icons (`npm run icons`), `public/sw.js` caches the shell only, and the *More* menu / phone sheet offer *Install app*; the API serves the bundle so the installed page is same-origin. Still open from that thread: an `og:image` for link previews (the desk is loopback-only, so a share card has no reader) and a **real browser + device install/offline-relaunch pass**, which no harness in this repo can run.
 - [~] **Remaining breakpoint + assistive pass** — the 2026-11-26 responsive pass now *covers* 320px and 2560px in CSS (new `xs`/`3xl`/`4xl` stops, `.shell` clamp gutters, container queries, `.tap`, `.scroll-x`), but only 390 (iframe), 768, 1024, 1280 and 1440-Pro were ever captured in a real browser. Still open: a visual capture at 320 and 2560, and the VoiceOver/NVDA run (never attempted — no DOM harness exists).
 - [ ] **Phase 2 — page-body hierarchy** (decision deferred until the header is seen in a browser): a visual weight ladder so the market-call hero outranks the "Nothing changed" strip, and deleting the duplicated empty-state copy in `DropPanel`. The shared section-header shape is done — `AdviceCardList`, `SignalTable`, `DropPanel` and `RegimeStrip` all use `.type-eyebrow` + `.type-title` at `px-4 py-3` / `p-4 sm:p-5`.
 
@@ -2094,6 +2293,15 @@ The audit behind slice 1 found seven data sources and one LLM, and the failure m
 - [ ] Keep the sync rules in `techContext.md` current; refresh `README.md` counts only from real command output.
 
 ## Known issues and limitations
+
+- **Fundamentals enrichment can fail on a unique-index collision (open, intermittent).** Seen once, on
+  2026-12-11, during a live `run-all`: `SQLite Error 19: 'UNIQUE constraint failed:
+  StockFundamentalSnapshots.Ticker, StockFundamentalSnapshots.AsOfDate'` out of
+  `SignalRepository.SaveFundamentalsAsync`. It never blocks a book — `SignalPipelineService` catches it and
+  falls back to stored snapshots with a warning — but that session's fundamentals are then not refreshed. The
+  second run on the same database logged no occurrence, so the cause is unproven; the two candidates are a
+  duplicate `(Ticker, AsOfDate)` pair inside one incoming list, or an existing row the existence query missed
+  (case/whitespace or date-representation mismatch). Do not "fix" it by swallowing the exception: find which.
 
 - **The drift verdict is invisible in the UI.** Sizing changes and the ticket carries the `Describe` warning, but no DTO exposes `LiveDriftStatus`, so the pages cannot badge it.
 - **Trailing dividend yield is now live, with an upstream ceiling.** `PseEdgeDividendSource` reads the exchange's own per-company dividends table and the yield reaches `StockDailyMetric.TrailingDividendYieldPct` (verified live 2026-11-28: JFC 5.55/share 3.78%, GLO 100.00 7.78%, TEL 92.00 9.78%, MAC 0.11, SCC `null`). Limits that must not be papered over: coverage is uneven (SCC/PXP answer `no data.`, `PHEN` has no Edge company page), the table lists **cash only** (property dividends print as prose, stock dividends are not published at all), no pagination exists (`pageNo` is inert), and — measured 2026-11-28 — **its history is only about one year** (oldest ex-date seen `Dec 5 2025`), so no session before December 2025 can have a trailing dividend. A name with no row reports `null` (UI `—`), never 0%. The 4.5% cash-yield sleeve threshold is still a product default, not a fitted number.

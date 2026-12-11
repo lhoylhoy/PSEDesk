@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
  * `:root[data-theme=…]`, so one attribute repaints the whole app and the server payload never
  * changes.
  *
- * The two boundaries are duplicated in the dependency-free pre-paint script in `index.html`
+ * The two boundaries are duplicated in the dependency-free pre-paint script `public/boot-theme.js`
  * (it has to run before this module loads) — change both together.
  */
 export type ThemeMode = 'light' | 'dark';
