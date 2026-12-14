@@ -699,6 +699,64 @@ namespace PseSignalDesk.Infrastructure.Migrations
                     b.Property<int>("TotalPromptTokens")
                         .HasColumnType("INTEGER");
 
+                    b.Property<decimal?>("VetoBrierScore")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("VetoFillRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("VetoFilledPicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("VetoMeanRealizedNetR")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("VetoPrecisionPct")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("VetoProfitFactor")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("VetoTop3MeanRealizedNetR")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("VetoTop3Resolved")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("VetoTop3WinRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("VetoTotalPicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("VetoUnfilledPicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("VetoWinRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("VetoedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("VetoedMeanRealizedNetR")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("VetoedResolvedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("VetoedWinRate")
+                        .HasPrecision(9, 4)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Horizon", "EvaluatedAtUtc");

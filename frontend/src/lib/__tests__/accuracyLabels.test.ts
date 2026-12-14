@@ -11,6 +11,7 @@ import {
   describeMarketCall,
   describeMarketMeasurement,
   describeVerdict,
+  describeVetoOutcome,
   explainGate,
   explainMarketMeasurement,
   explainVerdict,
@@ -62,6 +63,8 @@ function historyItem(overrides: Partial<PromptEvalHistoryItem> = {}): PromptEval
     totalCompletionTokens: 250,
     totalLatencyMs: 1200,
     sessions: [],
+    vetoSummary: null,
+    vetoDiagnostics: null,
     ...overrides,
   };
 }
@@ -156,5 +159,77 @@ test('the benchmark sentence agrees with the gate conditions', () => {
   assert.match(
     describeBenchmarkOutcome(historyItem({ sessionsEvaluated: 0 })),
     /proves nothing/i,
+  );
+});
+
+test('the veto sentence never turns an unmeasured refusal into a pass or a failure', () => {
+  // A run stored before the veto arm existed has no sentence at all — the panel omits the line.
+  assert.equal(describeVetoOutcome(historyItem()), null);
+
+  // Refusing nothing is the plain screen again, not a silent win.
+  assert.match(
+    describeVetoOutcome(
+      historyItem({
+        vetoSummary: historyItem().quantBaselineSummary,
+        vetoDiagnostics: {
+          vetoedCount: 0,
+          vetoedResolvedCount: 0,
+          vetoedWinRate: null,
+          vetoedMeanRealizedNetR: null,
+          vetoPrecisionPct: null,
+        },
+      }),
+    ) ?? '',
+    /refused nothing/i,
+  );
+
+  // Refusals that have not resolved are unmeasured, never "100% correct".
+  const pending = describeVetoOutcome(
+    historyItem({
+      vetoSummary: historyItem().quantBaselineSummary,
+      vetoDiagnostics: {
+        vetoedCount: 3,
+        vetoedResolvedCount: 0,
+        vetoedWinRate: null,
+        vetoedMeanRealizedNetR: null,
+        vetoPrecisionPct: null,
+      },
+    }),
+  );
+  assert.match(pending ?? '', /not measured/i);
+  assert.doesNotMatch(pending ?? '', /correct|earned/i);
+
+  // A majority of resolved refusals losing money reads as the veto earning its place…
+  assert.match(
+    describeVetoOutcome(
+      historyItem({
+        vetoSummary: historyItem().quantBaselineSummary,
+        vetoDiagnostics: {
+          vetoedCount: 4,
+          vetoedResolvedCount: 4,
+          vetoedWinRate: 0.25,
+          vetoedMeanRealizedNetR: -0.8,
+          vetoPrecisionPct: 75,
+        },
+      }),
+    ) ?? '',
+    /earned its place/i,
+  );
+
+  // …and a minority reads as a cost, so the wording cannot only flatter the model.
+  assert.match(
+    describeVetoOutcome(
+      historyItem({
+        vetoSummary: historyItem().quantBaselineSummary,
+        vetoDiagnostics: {
+          vetoedCount: 4,
+          vetoedResolvedCount: 4,
+          vetoedWinRate: 0.75,
+          vetoedMeanRealizedNetR: 0.6,
+          vetoPrecisionPct: 25,
+        },
+      }),
+    ) ?? '',
+    /cost more than it saved/i,
   );
 });

@@ -101,6 +101,8 @@ public sealed class PromptEvalService
 
         var llmAllItems = new List<SignalItem>();
         var quantAllItems = new List<SignalItem>();
+        var vetoAllItems = new List<SignalItem>();
+        var vetoedAllItems = new List<SignalItem>();
         var sessionSummaries = new List<PromptEvalSessionDto>(sampledDates.Count);
         var rhos = new List<decimal>();
         var totalPromptTokens = 0;
@@ -272,11 +274,44 @@ public sealed class PromptEvalService
                 sectorRotation,
                 barrierStatsByTicker);
 
+            // The third arm isolates the model's exclusion judgement from its ranking judgement:
+            // the screen's own order, minus the names the model refused, and nothing promoted that
+            // the screen would not also have held. A name the screen never selected cannot be
+            // "vetoed" — it simply was not in the book — so the vetoed cohort is exactly the
+            // screen's top ten that the model left out.
+            var endorsedTickers = EndorsedTickers(result.Output, candidates);
+            var vetoItems = BuildQuantBaselineItems(
+                candidates,
+                profile,
+                regime,
+                breadth,
+                sectorRotation,
+                barrierStatsByTicker,
+                endorsedTickers);
+
+            var vetoedTickers = quantItems
+                .Select(item => item.Ticker)
+                .Where(ticker => !endorsedTickers.Contains(ticker))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var vetoedItems = BuildQuantBaselineItems(
+                candidates,
+                profile,
+                regime,
+                breadth,
+                sectorRotation,
+                barrierStatsByTicker,
+                vetoedTickers);
+
             GradeCohort(llmItems, barsByTicker, sessionDate, profile.ForwardWindowBars);
             GradeCohort(quantItems, barsByTicker, sessionDate, profile.ForwardWindowBars);
+            GradeCohort(vetoItems, barsByTicker, sessionDate, profile.ForwardWindowBars);
+            GradeCohort(vetoedItems, barsByTicker, sessionDate, profile.ForwardWindowBars);
 
             llmAllItems.AddRange(llmItems);
             quantAllItems.AddRange(quantItems);
+            vetoAllItems.AddRange(vetoItems);
+            vetoedAllItems.AddRange(vetoedItems);
 
             var rho = ComputeSpearmanRho(llmItems);
             if (rho is decimal measuredRho)
@@ -295,7 +330,9 @@ public sealed class PromptEvalService
                 MeanRealizedROf(quantItems),
                 result.Metadata.LatencyMs,
                 result.Metadata.PromptTokens,
-                result.Metadata.CompletionTokens));
+                result.Metadata.CompletionTokens,
+                VetoPickCount: vetoItems.Count,
+                VetoedCount: vetoedItems.Count));
         }
 
         if (sessionSummaries.Count == 0)
@@ -307,6 +344,8 @@ public sealed class PromptEvalService
 
         var llmSummary = SummarizeCohort(llmAllItems);
         var quantSummary = SummarizeCohort(quantAllItems);
+        var vetoSummary = SummarizeCohort(vetoAllItems);
+        var vetoDiagnostics = SummarizeVetoes(vetoedAllItems);
 
         return new PromptEvalResultDto(
             horizon.ToString(),
@@ -323,7 +362,9 @@ public sealed class PromptEvalService
             totalPromptTokens,
             totalCompletionTokens,
             totalLatencyMs,
-            sessionSummaries);
+            sessionSummaries,
+            vetoSummary,
+            vetoDiagnostics);
     }
 
     private List<SignalItem> BuildLlmItems(
@@ -412,19 +453,63 @@ public sealed class PromptEvalService
         return OrderByVerdictTier(items);
     }
 
+    /// <summary>
+    /// The tickers the model actually endorsed: present in its own answer with a thesis, and drawn
+    /// from the candidate set it was handed. Pricing gates are deliberately not applied here — the
+    /// veto arm asks only whether the model selected the name, not whether its own prices would have
+    /// cleared the desk's gates, so membership and pricing stay separate variables.
+    /// </summary>
+    private static HashSet<string> EndorsedTickers(
+        OllamaSignalOutput output,
+        IReadOnlyList<StockDailyMetric> candidates)
+    {
+        var candidateTickers = candidates
+            .Select(candidate => candidate.Ticker)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var endorsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var pick in output.Top10 ?? new List<OllamaTopPick>())
+        {
+            var ticker = (pick.Ticker ?? string.Empty).Trim().ToUpperInvariant();
+            if (ticker.Length == 0 || string.IsNullOrWhiteSpace(pick.Thesis))
+            {
+                continue;
+            }
+
+            if (candidateTickers.Contains(ticker))
+            {
+                endorsed.Add(ticker);
+            }
+        }
+
+        return endorsed;
+    }
+
+    /// <summary>
+    /// Prices and scores a book straight from the screen's own order. With no filter it is the Quant
+    /// Top-10 baseline; with a filter it is a membership test — the veto arm passes the model's
+    /// endorsed names, the vetoed cohort passes the screen's names the model refused — and every
+    /// price, stop, target and verdict still comes from the deterministic machinery, never the model.
+    /// </summary>
     private List<SignalItem> BuildQuantBaselineItems(
         IReadOnlyList<StockDailyMetric> candidates,
         HorizonProfile profile,
         MarketRegime regime,
         MarketBreadth breadth,
         IReadOnlyList<SectorRotationDto> sectorRotation,
-        IReadOnlyDictionary<string, BarrierStatistics> barrierStatsByTicker)
+        IReadOnlyDictionary<string, BarrierStatistics> barrierStatsByTicker,
+        IReadOnlySet<string>? tickerFilter = null)
     {
         var items = new List<SignalItem>(10);
 
         for (var index = 0; index < candidates.Count && items.Count < 10; index++)
         {
             var metric = candidates[index];
+            if (tickerFilter is not null && !tickerFilter.Contains(metric.Ticker))
+            {
+                continue;
+            }
+
             if (metric.ClosePrice <= 0m || metric.Atr14 <= 0m)
             {
                 continue;
@@ -649,6 +734,39 @@ public sealed class PromptEvalService
             top3.Count,
             top3WinRate,
             top3MeanR);
+    }
+
+    /// <summary>
+    /// Grades the model's refusals. A veto is "correct" when the name the model struck off the
+    /// screen's book lost money after fees — that is the loss the desk avoided — so precision is the
+    /// share of resolved refusals that were right. Nothing resolved reports null rates, never a zero
+    /// that would read like a flawless veto.
+    /// </summary>
+    private static PromptEvalVetoDiagnosticsDto SummarizeVetoes(IReadOnlyList<SignalItem> vetoedItems)
+    {
+        var resolved = vetoedItems
+            .Where(item => SignalOutcomeSemantics.IsGraded(item.OutcomeStatus, item.RealizedNetR))
+            .ToList();
+
+        if (resolved.Count == 0)
+        {
+            return new PromptEvalVetoDiagnosticsDto(
+                vetoedItems.Count,
+                VetoedResolvedCount: 0,
+                VetoedWinRate: null,
+                VetoedMeanRealizedNetR: null,
+                VetoPrecisionPct: null);
+        }
+
+        var wins = resolved.Count(item => SignalOutcomeSemantics.IsProfitable(item.OutcomeStatus));
+        var correctVetoes = resolved.Count - wins;
+
+        return new PromptEvalVetoDiagnosticsDto(
+            vetoedItems.Count,
+            resolved.Count,
+            decimal.Round((decimal)wins / resolved.Count, 4, MidpointRounding.AwayFromZero),
+            decimal.Round(resolved.Average(item => item.RealizedNetR!.Value), 4, MidpointRounding.AwayFromZero),
+            decimal.Round((decimal)correctVetoes / resolved.Count * 100m, 2, MidpointRounding.AwayFromZero));
     }
 
     private static decimal MeanRealizedROf(IReadOnlyList<SignalItem> items)

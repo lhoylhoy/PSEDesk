@@ -17,6 +17,7 @@ import {
   describeMarketCall,
   describeMarketMeasurement,
   describeVerdict,
+  describeVetoOutcome,
   explainGate,
   explainMarketMeasurement,
   explainVerdict,
@@ -229,7 +230,8 @@ export function AccuracyBenchmarkPanel({
         setRunNote(
           `Graded ${formatInteger(result.sessionsEvaluated)} session(s) with ${result.model}: ` +
             `AI top-three ${formatProbability(result.llmSummary.top3WinRate)} vs ` +
-            `screen ${formatProbability(result.quantBaselineSummary.top3WinRate)}.`,
+            `screen ${formatProbability(result.quantBaselineSummary.top3WinRate)}; ` +
+            `the model struck ${formatInteger(result.vetoDiagnostics?.vetoedCount ?? 0)} screen pick(s) off.`,
         );
         // The run is stored server-side, so both the report and this book's history changed.
         invalidateQueries(queryKeys.accuracy);
@@ -413,8 +415,8 @@ export function AccuracyBenchmarkPanel({
         </div>
         <p className="mt-1 type-caption text-fg-faint">
           {simple
-            ? `Replays five past sessions for the ${meta.friendlyTab.toLowerCase()} list and asks both the AI and the plain screen to pick. The result is saved, so it can be compared with earlier runs. This spends one paid model call.`
-            : `Walk-forward replay over five historical ${meta.label.toLowerCase()} sessions: the LLM ranker against the deterministic Quant Top-10, graded on real forward OHLC bars with strictly causal prefixes. The run is persisted; one paid model call.`}
+            ? `Replays five past sessions for the ${meta.friendlyTab.toLowerCase()} list and asks both the AI and the plain screen to pick — and then a third time with the screen in charge and the AI only allowed to strike names off. The result is saved, so it can be compared with earlier runs. This spends one paid model call.`
+            : `Walk-forward replay over five historical ${meta.label.toLowerCase()} sessions: the LLM ranker, the deterministic Quant Top-10 and the veto arm (the screen's own order with the model's refusals removed) graded on real forward OHLC bars with strictly causal prefixes. The run is persisted; one paid model call.`}
         </p>
 
         {runError ? <p className="mt-2 text-xs text-rose-400">{runError}</p> : null}
@@ -447,7 +449,7 @@ export function AccuracyBenchmarkPanel({
                 </span>
               </div>
             )}
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 sm:grid-cols-3">
               <div className="rounded-lg border border-line/60 bg-ink-900/60 px-3 py-2">
                 <p className="type-eyebrow text-fg-subtle">AI ranker</p>
                 <p className="tabular mt-1 text-xs text-fg-muted">
@@ -472,8 +474,31 @@ export function AccuracyBenchmarkPanel({
                   {formatR(latestBenchmark.quantBaselineSummary.meanRealizedNetR)} avg
                 </p>
               </div>
+              <div className="rounded-lg border border-line/60 bg-ink-900/60 px-3 py-2">
+                <p className="type-eyebrow text-fg-subtle">Screen + AI veto</p>
+                {latestBenchmark.vetoSummary === null ? (
+                  <p className="tabular mt-1 text-xs text-fg-subtle">
+                    Not measured on this run.
+                  </p>
+                ) : (
+                  <>
+                    <p className="tabular mt-1 text-xs text-fg-muted">
+                      Top 3: {formatProbability(latestBenchmark.vetoSummary.top3WinRate)} hit ·{' '}
+                      {formatR(latestBenchmark.vetoSummary.top3MeanRealizedNetR)} avg
+                      {simple ? '' : ` · n=${formatInteger(latestBenchmark.vetoSummary.top3Resolved)}`}
+                    </p>
+                    <p className="tabular mt-0.5 text-2xs text-fg-faint">
+                      All picks: {formatProbability(latestBenchmark.vetoSummary.winRate)} hit ·{' '}
+                      {formatR(latestBenchmark.vetoSummary.meanRealizedNetR)} avg
+                    </p>
+                  </>
+                )}
+              </div>
             </div>
             <p className="type-caption text-fg-muted">{describeBenchmarkOutcome(latestBenchmark)}</p>
+            {describeVetoOutcome(latestBenchmark) === null ? null : (
+              <p className="type-caption text-fg-muted">{describeVetoOutcome(latestBenchmark)}</p>
+            )}
           </div>
         )}
       </section>

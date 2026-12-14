@@ -93,11 +93,53 @@ public sealed class SqlitePromptEvalPersistenceTests : IDisposable
         Assert.Equal(100, session.PromptTokens);
     }
 
+    [Fact]
+    public async Task PromptEvalRun_round_trips_the_veto_arm_and_grades_the_model_refusals()
+    {
+        await _repository.SavePromptEvalRunAsync(
+            PromptEvalRunMapper.ToEntity(
+                BuildResult(
+                    "veto-model",
+                    50m,
+                    25m,
+                    vetoSummary: new PromptEvalCohortSummaryDto(6, 5, 1, 83.33m, 60m, 0.42m, 1.8m, 0.19m, 3, 66.67m, 0.71m),
+                    vetoDiagnostics: new PromptEvalVetoDiagnosticsDto(4, 3, 0.3333m, -0.65m, 66.67m)),
+                DateTime.UtcNow,
+                900));
+
+        var history = PromptEvalRunMapper.ToHistoryItem(
+            (await _repository.GetPromptEvalRunsAsync(SignalHorizon.WEEK)).Single());
+
+        Assert.NotNull(history.VetoSummary);
+        Assert.Equal(6, history.VetoSummary!.TotalPicks);
+        Assert.Equal(0.42m, history.VetoSummary.MeanRealizedNetR);
+        Assert.NotNull(history.VetoDiagnostics);
+        Assert.Equal(4, history.VetoDiagnostics!.VetoedCount);
+        Assert.Equal(0.3333m, history.VetoDiagnostics.VetoedWinRate);
+        Assert.Equal(66.67m, history.VetoDiagnostics.VetoPrecisionPct);
+    }
+
+    [Fact]
+    public async Task PromptEvalRun_reads_a_stored_run_without_the_veto_arm_as_unmeasured_not_as_an_empty_book()
+    {
+        await _repository.SavePromptEvalRunAsync(
+            PromptEvalRunMapper.ToEntity(BuildResult("legacy-model", 50m, 25m), DateTime.UtcNow, 900));
+
+        var history = PromptEvalRunMapper.ToHistoryItem(
+            (await _repository.GetPromptEvalRunsAsync(SignalHorizon.WEEK)).Single());
+
+        // The veto arm did not exist when such a row was written: null, never a zero-pick book.
+        Assert.Null(history.VetoSummary);
+        Assert.Null(history.VetoDiagnostics);
+    }
+
     private static PromptEvalResultDto BuildResult(
         string model,
         decimal llmTop3WinRate,
         decimal quantTop3WinRate,
-        string horizon = "WEEK") =>
+        string horizon = "WEEK",
+        PromptEvalCohortSummaryDto? vetoSummary = null,
+        PromptEvalVetoDiagnosticsDto? vetoDiagnostics = null) =>
         new(
             horizon,
             "Ollama Cloud",
@@ -127,7 +169,9 @@ public sealed class SqlitePromptEvalPersistenceTests : IDisposable
                     120,
                     100,
                     50)
-            });
+            },
+            vetoSummary,
+            vetoDiagnostics);
 
     public void Dispose()
     {

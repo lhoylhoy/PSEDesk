@@ -1,11 +1,38 @@
 # Active Context — PSE Signal Desk
 
-**Last updated:** 2026-12-12 (latest: a read-only **signal-accuracy audit** of the stored ledger — no code, prompt
-or row changed; see the top note. Before it, the mobile **Scan** button shipped; earlier the same day, a
-provenance Q&A with no code change. The 2026-12-11 twenty-seventh pass was the owner's "mirror of the web app":
-the terminal's dashboards — scorecard, funnel, accuracy, model report cards, backtest, desk memory, feed health,
-macro calendar, screener, ticker history and the paper book — exist as Flutter screens behind one
-`ReportIndexPage`, reached from the home app bar).
+**Last updated:** 2026-12-14 (latest: the **veto arm** shipped — the LLM-versus-Quant benchmark now
+grades a third book, and every AI change has an instrument to convict it. See the note below. Before
+it, a read-only **signal-accuracy audit** of the stored ledger — no code, prompt or row changed.)
+
+**Session note (2026-12-14) — the benchmark now grades a third book: the screen's ranking with the model's refusals removed.**
+
+What changed, and why it is the only AI change made without first proving an edge:
+
+- **`PromptEvalService.EvaluateAsync` builds a veto arm per session.** `EndorsedTickers` reads the model's own
+  answer (ticker present with a thesis, drawn from the candidate set) and `BuildQuantBaselineItems` gained an
+  optional membership filter, so the veto arm prices **exactly the screen's order restricted to the model's
+  endorsements** — quant plans, quant stops, quant verdicts, cap 10, no promotion beyond what the screen would
+  have held. The **vetoed cohort** is the screen's own top ten names the model left out, priced and graded on the
+  same barrier ladder, so "was the refusal right?" has an answer.
+- **`PromptEvalVetoDiagnosticsDto`** carries `VetoedCount`, `VetoedResolvedCount`, `VetoedWinRate`,
+  `VetoedMeanRealizedNetR` and `VetoPrecisionPct` (share of resolved refusals that lost money after fees).
+  Nothing resolved → **null**, never a zero that would read as a flawless veto.
+- **Persistence is provenance-safe.** Migration `20261214092801_AddPromptEvalVetoCohort` adds the veto columns as
+  **nullable** (`VetoTotalPicks`/`VetoedCount` are the "measured at all" markers), so a pre-veto row reads
+  `VetoSummary = null` — not an empty book. `PromptEvalResultDto` / `PromptEvalHistoryItemDto` gained the two
+  optional fields; `PromptEvalSessionDto` gained `VetoPickCount`/`VetoedCount`.
+- **Terminal:** `AccuracyBenchmarkPanel` renders a third card beside AI and screen plus one plain sentence from
+  `describeVetoOutcome` (refused nothing / not measured / earned its place / cost more than it saved). Simple copy
+  explains the third replay; the run note names how many screen picks the model struck off.
+- **Verification:** `dotnet test PseSignalDesk.slnx` → **881 passed + 1 skipped**, 0 failed; `npm test` **121/121**;
+  `npm run build` (`tsc --noEmit` + Vite) clean; `dotnet ef migrations script` emits valid `ALTER TABLE … ADD …
+  NULL` SQL. No golden snapshot moved (the live pipeline is untouched), no new dependency.
+
+**Next:** accumulate graded sessions and run `POST /api/signals/eval-llm` on each book; treat the veto arm as the
+decider for whether the model may ever touch membership in `SignalPipelineService` (config-flagged, remove-only).
+If the veto arm does not beat the quant book on a stored benchmark, keep the model explanation-only and invest in
+structured filing-fact extraction instead.
+
 
 **Session note (2026-12-12) — the signals were audited against the live ledger; verdict FAILING, zero code changed.**
 The question was "are the returned signals actually accurate?" and it was answered read-only from

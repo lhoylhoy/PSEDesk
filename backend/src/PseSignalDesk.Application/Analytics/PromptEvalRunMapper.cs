@@ -65,6 +65,22 @@ public static class PromptEvalRunMapper
             QuantTop3Resolved = quant.Top3Resolved,
             QuantTop3WinRate = quant.Top3WinRate,
             QuantTop3MeanRealizedNetR = quant.Top3MeanRealizedNetR,
+            VetoTotalPicks = result.VetoSummary?.TotalPicks,
+            VetoFilledPicks = result.VetoSummary?.FilledPicks,
+            VetoUnfilledPicks = result.VetoSummary?.UnfilledPicks,
+            VetoFillRate = result.VetoSummary?.FillRate,
+            VetoWinRate = result.VetoSummary?.WinRate,
+            VetoMeanRealizedNetR = result.VetoSummary?.MeanRealizedNetR,
+            VetoProfitFactor = result.VetoSummary?.ProfitFactor,
+            VetoBrierScore = result.VetoSummary?.BrierScore,
+            VetoTop3Resolved = result.VetoSummary?.Top3Resolved,
+            VetoTop3WinRate = result.VetoSummary?.Top3WinRate,
+            VetoTop3MeanRealizedNetR = result.VetoSummary?.Top3MeanRealizedNetR,
+            VetoedCount = result.VetoDiagnostics?.VetoedCount,
+            VetoedResolvedCount = result.VetoDiagnostics?.VetoedResolvedCount,
+            VetoedWinRate = result.VetoDiagnostics?.VetoedWinRate,
+            VetoedMeanRealizedNetR = result.VetoDiagnostics?.VetoedMeanRealizedNetR,
+            VetoPrecisionPct = result.VetoDiagnostics?.VetoPrecisionPct,
             MeanSpearmanRho = result.MeanSpearmanRho,
             DeltaWinRatePct = result.DeltaWinRatePct,
             DeltaMeanRealizedNetR = result.DeltaMeanRealizedNetR,
@@ -125,7 +141,31 @@ public static class PromptEvalRunMapper
             run.TotalPromptTokens,
             run.TotalCompletionTokens,
             run.TotalLatencyMs,
-            ReadSessions(run.ResultPayloadJson));
+            ReadSessions(run.ResultPayloadJson),
+            // A pre-veto row must not read as a measured empty book: VetoTotalPicks is only set by a
+            // run that actually built the arm, so null means "not measured".
+            run.VetoTotalPicks is int vetoTotal
+                ? new PromptEvalCohortSummaryDto(
+                    vetoTotal,
+                    run.VetoFilledPicks ?? 0,
+                    run.VetoUnfilledPicks ?? 0,
+                    run.VetoFillRate ?? 0m,
+                    run.VetoWinRate ?? 0m,
+                    run.VetoMeanRealizedNetR ?? 0m,
+                    run.VetoProfitFactor ?? 0m,
+                    run.VetoBrierScore ?? 0m,
+                    run.VetoTop3Resolved ?? 0,
+                    run.VetoTop3WinRate ?? 0m,
+                    run.VetoTop3MeanRealizedNetR ?? 0m)
+                : null,
+            run.VetoedCount is int vetoedCount
+                ? new PromptEvalVetoDiagnosticsDto(
+                    vetoedCount,
+                    run.VetoedResolvedCount ?? 0,
+                    run.VetoedWinRate,
+                    run.VetoedMeanRealizedNetR,
+                    run.VetoPrecisionPct)
+                : null);
     }
 
     private static IReadOnlyList<PromptEvalSessionDto> ReadSessions(string payloadJson)

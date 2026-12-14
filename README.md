@@ -348,7 +348,7 @@ curl "http://localhost:5236/api/signals/accuracy"
 
 One payload for all four books: the live ledger, the endorsed-only record (TRADE + SMALL_SIZE), the funnel lift, the five-year holdout, the newest stored LLM-versus-Quant benchmark and a market-direction call re-graded from the stored tape — under five readiness gates (`SAMPLE_SIZE`, `POSITIVE_EXPECTANCY`, `CALIBRATION_HONEST`, `LLM_BEATS_QUANT`, `HOLDOUT_EDGE`) and one verdict. A gate is `PASS` only on evidence that exists, `PENDING` when the measurement is missing and `FAIL` when the evidence is negative, so a thin book reads "not proven yet" instead of a flattering zero. The verdict is `PROVEN` when every gate passes, `FAILING` when one fails and `UNPROVEN` otherwise.
 
-Every LLM-versus-Quant benchmark is persisted, so a run can be compared with the one before it and the `LLM_BEATS_QUANT` gate cites the newest one:
+Every LLM-versus-Quant benchmark is persisted, so a run can be compared with the one before it and the `LLM_BEATS_QUANT` gate cites the newest one. Each run grades **three** books, not two: the LLM ranker, the deterministic Quant Top-10, and a **veto arm** — the screen's own order restricted to the names the model endorsed, so the model can only strike names off and never promote one past the screen. The names it struck off the screen's top ten are priced and graded on the same barrier ladder, which turns "was the model right to refuse it?" into a measured `vetoPrecisionPct` instead of an opinion; a run that refused nothing reads as the plain screen again, and an unresolved refusal reads as not measured (never a flawless zero).
 
 ```bash
 curl "http://localhost:5236/api/signals/eval-llm?horizon=WEEK&limit=10"
@@ -455,7 +455,7 @@ The blotter is paper-only: no broker connection, no order routing. It exists so 
 | `POST` | `/api/portfolio/trades/{id}/trim` | Bank part of a position: whole board lots on both legs, own `CLOSED` slice |
 | `POST` | `/api/signals/run-now?date=...&horizon=WEEK&force=false` | Fetch live data, run the pipeline, grade open picks, persist the run; a stored session is reused (`reused: true`) unless `force=true` |
 | `POST` | `/api/signals/run-all?date=...&force=false` | Price the whole session (DAY, WEEK, MONTH, YEAR) under one busy-gate and one cache invalidation, reusing the books already stored and ranking the missing ones in a single model call |
-| `POST` | `/api/signals/eval-llm?horizon=WEEK&sessions=…&lookbackDays=…` | Offline walk-forward benchmark of the LLM ranker against the deterministic Quant Top-10 baseline (1–20 sessions, one paid model call each, so it is under the expensive-endpoint budget and the single-job gate) |
+| `POST` | `/api/signals/eval-llm?horizon=WEEK&sessions=…&lookbackDays=…` | Offline walk-forward benchmark of the LLM ranker, the deterministic Quant Top-10 baseline **and the veto arm** (the screen's order restricted to the model's endorsements, with the refused names graded too) (1–20 sessions, one paid model call each, so it is under the expensive-endpoint budget and the single-job gate) |
 | `POST` | `/api/signals/quotation-report` | Multipart upload of the official PSE Daily Quotation Report (PDF/CSV/TXT/TSV, ≤ 25 MB, optional `date`) to fill in net foreign flow |
 | `GET` | `/api/knowledge` | Indexed knowledge documents with horizons/categories/chunk counts |
 | `POST` | `/api/knowledge/reindex` | Re-scan `knowledge-base/` (content-hash aware) |

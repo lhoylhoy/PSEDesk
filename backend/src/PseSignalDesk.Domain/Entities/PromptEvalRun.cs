@@ -91,6 +91,46 @@ public class PromptEvalRun
 
     public decimal QuantTop3MeanRealizedNetR { get; set; }
 
+    // Veto arm: the screen's ranking restricted to the model's endorsements ------
+
+    // Every veto column is nullable on purpose. A row written before the veto arm existed reads
+    // null — "this run never measured it" — instead of an empty book or a zero win rate, which
+    // would be indistinguishable from a real result.
+
+    public int? VetoTotalPicks { get; set; }
+
+    public int? VetoFilledPicks { get; set; }
+
+    public int? VetoUnfilledPicks { get; set; }
+
+    public decimal? VetoFillRate { get; set; }
+
+    public decimal? VetoWinRate { get; set; }
+
+    public decimal? VetoMeanRealizedNetR { get; set; }
+
+    public decimal? VetoProfitFactor { get; set; }
+
+    public decimal? VetoBrierScore { get; set; }
+
+    public int? VetoTop3Resolved { get; set; }
+
+    public decimal? VetoTop3WinRate { get; set; }
+
+    public decimal? VetoTop3MeanRealizedNetR { get; set; }
+
+    // What the model refused, graded. VetoedCount is the "was it measured at all" marker: null on
+    // pre-veto rows, zero on a run where the model endorsed the whole book.
+    public int? VetoedCount { get; set; }
+
+    public int? VetoedResolvedCount { get; set; }
+
+    public decimal? VetoedWinRate { get; set; }
+
+    public decimal? VetoedMeanRealizedNetR { get; set; }
+
+    public decimal? VetoPrecisionPct { get; set; }
+
     // Model-versus-screen read --------------------------------------------------
 
     /// <summary>

@@ -161,3 +161,32 @@ export function describeBenchmarkOutcome(item: PromptEvalHistoryItem): string {
     ? 'The AI matched or beat the plain screen on realized R and top-three hit rate.'
     : 'The plain screen matched or beat the AI here; the model’s ranking is not yet earning its cost.';
 }
+
+/**
+ * One sentence on whether the model's refusals were right, for the veto card.
+ *
+ * The veto arm keeps the screen's own order and only removes the names the model refused, so its
+ * value is the losses it avoided minus the winners it threw away. A run that struck off nothing is
+ * simply the plain screen again, and a refusal that has not resolved is unmeasured rather than
+ * wrong — returning null for a pre-veto run lets the panel omit the line instead of inventing one.
+ */
+export function describeVetoOutcome(item: PromptEvalHistoryItem): string | null {
+  const diagnostics = item.vetoDiagnostics;
+  if (diagnostics === null) {
+    return null;
+  }
+
+  if (diagnostics.vetoedCount === 0) {
+    return 'The model refused nothing the screen wanted, so the veto test is the plain screen again.';
+  }
+
+  if (diagnostics.vetoPrecisionPct === null) {
+    return `The model struck off ${diagnostics.vetoedCount} name(s); none has resolved yet, so whether the refusals were right is not measured.`;
+  }
+
+  const precision = Math.round(diagnostics.vetoPrecisionPct);
+
+  return precision >= 50
+    ? `The model struck off ${diagnostics.vetoedCount} name(s) the screen wanted; ${precision}% of the graded refusals went on to lose money, so the veto earned its place on this run.`
+    : `The model struck off ${diagnostics.vetoedCount} name(s) the screen wanted; only ${precision}% of the graded refusals lost money, so the veto cost more than it saved on this run.`;
+}

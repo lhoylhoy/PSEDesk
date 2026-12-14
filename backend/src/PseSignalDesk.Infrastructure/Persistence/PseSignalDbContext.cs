@@ -338,6 +338,16 @@ public class PseSignalDbContext : DbContext
             entity.Property(e => e.QuantBrierScore).HasPrecision(9, 4);
             entity.Property(e => e.QuantTop3WinRate).HasPrecision(9, 4);
             entity.Property(e => e.QuantTop3MeanRealizedNetR).HasPrecision(9, 4);
+            entity.Property(e => e.VetoFillRate).HasPrecision(9, 4);
+            entity.Property(e => e.VetoWinRate).HasPrecision(9, 4);
+            entity.Property(e => e.VetoMeanRealizedNetR).HasPrecision(9, 4);
+            entity.Property(e => e.VetoProfitFactor).HasPrecision(9, 4);
+            entity.Property(e => e.VetoBrierScore).HasPrecision(9, 4);
+            entity.Property(e => e.VetoTop3WinRate).HasPrecision(9, 4);
+            entity.Property(e => e.VetoTop3MeanRealizedNetR).HasPrecision(9, 4);
+            entity.Property(e => e.VetoedWinRate).HasPrecision(9, 4);
+            entity.Property(e => e.VetoedMeanRealizedNetR).HasPrecision(9, 4);
+            entity.Property(e => e.VetoPrecisionPct).HasPrecision(9, 4);
             entity.Property(e => e.MeanSpearmanRho).HasPrecision(9, 4);
             entity.Property(e => e.DeltaWinRatePct).HasPrecision(9, 4);
             entity.Property(e => e.DeltaMeanRealizedNetR).HasPrecision(9, 4);

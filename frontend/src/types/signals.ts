@@ -1281,6 +1281,23 @@ export interface PromptEvalSession {
   latencyMs: number;
   promptTokens: number | null;
   completionTokens: number | null;
+  /** Names the veto arm held: the screen's ranking restricted to the model's endorsements. */
+  vetoPickCount: number;
+  /** Names the model struck off the screen's own top ten this session. */
+  vetoedCount: number;
+}
+
+/**
+ * What the model did to the screen's own top ten, graded. `vetoPrecisionPct` is the share of its
+ * refusals that were right — a high number means the names it struck off went on to lose money.
+ * A null rate means nothing resolved yet, which is not the same as a flawless veto.
+ */
+export interface PromptEvalVetoDiagnostics {
+  vetoedCount: number;
+  vetoedResolvedCount: number;
+  vetoedWinRate: number | null;
+  vetoedMeanRealizedNetR: number | null;
+  vetoPrecisionPct: number | null;
 }
 
 export interface PromptEvalResult {
@@ -1299,6 +1316,8 @@ export interface PromptEvalResult {
   totalCompletionTokens: number;
   totalLatencyMs: number;
   sessions: PromptEvalSession[];
+  vetoSummary: PromptEvalCohortSummary | null;
+  vetoDiagnostics: PromptEvalVetoDiagnostics | null;
 }
 
 /**
@@ -1325,6 +1344,10 @@ export interface PromptEvalHistoryItem {
   totalCompletionTokens: number;
   totalLatencyMs: number;
   sessions: PromptEvalSession[];
+  /** The screen's ranking restricted to the model's endorsements; null on a run that predates it. */
+  vetoSummary: PromptEvalCohortSummary | null;
+  /** How the model's refusals graded; null on a run that predates the veto arm. */
+  vetoDiagnostics: PromptEvalVetoDiagnostics | null;
 }
 
 /** PASS is earned evidence; FAIL is negative evidence; PENDING means nothing has been measured. */

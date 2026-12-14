@@ -143,6 +143,16 @@ public sealed record MarketDirectionCallBucketDto(
 /// the queryable answer; <see cref="Sessions"/> is the per-session breakdown that was stored with
 /// them, so a run can be audited session by session after the fact.
 /// </summary>
+/// <param name="VetoSummary">
+/// The third arm — the screen's ranking restricted to the names the model also endorsed — or null
+/// when the run predates the veto arm. A missing measurement stays null; it never reads as an empty
+/// book.
+/// </param>
+/// <param name="VetoDiagnostics">
+/// How the model's refusals graded, or null when the run predates the veto arm. A run that struck
+/// off nothing reports zero vetoes with null outcome rates rather than a zero that reads like a
+/// failure.
+/// </param>
 public sealed record PromptEvalHistoryItemDto(
     int Id,
     DateTime EvaluatedAtUtc,
@@ -161,7 +171,9 @@ public sealed record PromptEvalHistoryItemDto(
     int TotalPromptTokens,
     int TotalCompletionTokens,
     int TotalLatencyMs,
-    IReadOnlyList<PromptEvalSessionDto> Sessions);
+    IReadOnlyList<PromptEvalSessionDto> Sessions,
+    PromptEvalCohortSummaryDto? VetoSummary = null,
+    PromptEvalVetoDiagnosticsDto? VetoDiagnostics = null);
 
 /// <summary>The gate names, spelled once so the API and the terminal cannot drift.</summary>
 public static class AccuracyGateNames

@@ -1,9 +1,20 @@
 # Progress — PSE Signal Desk
 
+**Recent changes (2026-12-14):** the LLM-versus-Quant benchmark gained a **third book — the veto arm**: the
+screen's own ranking restricted to the names the model endorsed (`PromptEvalService` + `PromptEvalVetoDiagnosticsDto`),
+with the names the model struck off the screen's top ten priced and graded on the same barrier ladder, so the
+*veto's precision* is now measured instead of assumed. Persisted through migration `20261214092801_AddPromptEvalVetoCohort`
+as nullable columns (`VetoTotalPicks`/`VetoedCount` = "measured at all"), so a pre-veto row reads `null` — not an
+empty book — and `AccuracyBenchmarkPanel` shows the third card plus a plain sentence from `describeVetoOutcome`.
+The live pipeline is untouched and no golden snapshot moved. **Verification: `dotnet test` 881 passed + 1 skipped /
+0 failed; `npm test` 121/121; `npm run build` clean.**
+
 **Status snapshot:** 2026-12-12 — a four-horizon probabilistic PSE research desk with conglomerate look-through risk caps and horizon-appropriate trailing exits, implementing the full adapted 5-tier institutional workflow: Tier 1 PSE Edge fundamentals & Form 13-1 insider parsing, Tier 2 interactive Valuation & Factor Comps Screener vs. sector medians, Tier 3/4 point-in-time Ticker Research Vault & ticker-scoped RAG uploads, and Tier 5 multi-day DQR foreign streaks, 9 cross-asset macro dials & PH/global event calendar — built on live-only ingestion behind a per-URL download cache, deterministic point-in-time screening and tick-grid plans, server-owned odds / EV / Quarter-Kelly, one self-trained money-manager book per horizon, server-sized order tickets, a paper blotter with legal pyramiding/trims, a forward-outcome ledger, a **graded screening-funnel audit** (every name the screen evaluates is stored with the disposition that refused it and graded in R), benchmarked causal replay, on-demand research, a Simple/Pro terminal that reflows from 320px to 2560px, and a **Flutter companion client** in `mobile/` that reads every screen and can start one confirmed scan. The 2026-12-12 signal-accuracy audit (read-only, no code change) re-confirmed the ledger's **FAILING** verdict — 4 wins / 30 graded, endorsed 0-for-6 — and named the tape's 8-session depth, not the selection, as the binding constraint.
 
-**Latest verification:** **877 backend tests green + 1 skipped (878 total) / 120 frontend tests green /
-83 Flutter tests green** (2026-12-11; second pass of the day — a **live run on macOS**). The API was started on
+**Latest verification:** **881 backend tests green + 1 skipped (882 total) / 121 frontend tests green**
+(2026-12-14; the veto-arm pass — `dotnet test PseSignalDesk.slnx` 0 failed, `npm test` 121/121, `npm run build`
+clean, `dotnet ef migrations script` valid SQL, no golden moved). Before it, 2026-12-11: **877 backend tests
+green + 1 skipped (878 total) / 120 frontend tests green / 83 Flutter tests green** on a **live run on macOS**. The API was started on
 `127.0.0.1:5236`, the macOS client read four stored books over loopback and switched horizons live, then
 `POST /api/signals/run-all` was fired to age the desk forward. The first attempt returned **200 → then 500**
 because `PseMarketDataProvider.AttributeFilings` took the winning disclosure match with
